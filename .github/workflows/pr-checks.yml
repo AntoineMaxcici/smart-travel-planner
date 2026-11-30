@@ -75,8 +75,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v4
+        id: setup-dotnet
         with:
           dotnet-version: 9.0.x
+      # The runner image ships newer SDKs; without a pin, dotnet picks the newest one,
+      # whose MAUI workload does not define $(MauiVersion) for this net9.0 app (NU1015).
+      - name: Pin .NET 9 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.setup-dotnet.outputs.dotnet-version }} --roll-forward latestFeature --force
       - name: Install Windows MAUI workload
         run: dotnet workload install maui-windows
       - name: Build Windows app
