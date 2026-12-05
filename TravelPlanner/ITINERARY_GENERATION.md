@@ -48,6 +48,22 @@ Invalid input returns 400; anonymous calls return 401; provider quota returns 42
 
 Domain validation runs once in the controller after the generator returns, protecting the endpoint even when a different generator or fake is injected. Direct callers of `IItineraryGenerator`, including the live-check tool, validate the candidate days before using them.
 
+## Saved trip generation
+
+`POST /api/trips/{id}/generate` has no request body. It uses the saved trip and its interest names, requires the owner's bearer token, and shares the `ItineraryGeneration` user quota with the preview endpoint. Missing trips and other users' trips both return 404. Past/invalid trip details return 400 before a run is created.
+
+The endpoint commits a `Pending` GenerationRun and sets the trip to `Generating` before calling Gemini. Concurrent generation, editing, or deletion of that trip returns 409. A successful request returns 200 with `generationRunId`, `itineraryId`, `revisionNumber`, `status: "Ready"`, and `days` with their stops. This is a synchronous request; it returns when generation finishes rather than starting a background job.
+
+The workflow has a shared **20-second deadline** for generation, its retry, and enrichment/persistence. Malformed JSON, schema failures, or invalid generated days/stops get exactly one retry within the remaining time. Configuration, quota, blocked-content, availability and timeout failures are not retried. The preview endpoint's existing timeout remains unchanged.
+
+Each successful run saves the next revision (maximum existing revision + 1), its days/stops and `IsCurrent = true`. Previous revisions remain stored with `IsCurrent = false`. Saving, enrichment and publishing the revision are one transaction, so a failed attempt keeps the previous current revision intact. Runs finish as `Succeeded` with the trip `Ready`, or `Failed` with the trip `Failed`, completion time, duration, error code and safe message. Request cancellation also records failure using a separate short cleanup deadline. This is request-scoped execution; recovery after process termination is not a durable job/recovery system.
+
+Failures return `{ "generationRunId": 123, "code": "Timeout", "message": "Itinerary generation took too long. Please try again." }`. The app can show `message`. HTTP statuses are 504 for timeout, 502 for invalid/blocked output, 429 for provider quota, and 503 for unavailable/unconfigured services. Provider payloads and exception details are not returned or logged.
+
+`IPlacesEnricher.EnrichAsync(Itinerary, CancellationToken)` receives the saved aggregate, including stop IDs, inside the publication transaction. The workflow saves its modifications before marking success. The registered implementation is `PlacesEnricher` (Google Places lookups and stop ordering, see [PLACES_ENRICHMENT.md](PLACES_ENRICHMENT.md)); `NoOpPlacesEnricher` remains for tests. Enrichers must honor cancellation and should avoid irreversible external writes because database rollback cannot undo those.
+
+Verified on November 22, 2026 with PostgreSQL and fake generation/enrichment: 103 Core and 198 API tests passed (301 total). Coverage includes saved revisions, Pending visibility, ownership, shared rate limits, retry exhaustion/recovery, the shared timeout during both generation and enrichment, cancellation cleanup, concurrency, past dates and rollback after enrichment failure. These checks do not use Gemini quota.
+
 ## Automated and live verification
 
 Verified on November 17, 2026: 90 shared-code tests and 148 API tests passed (238 total), including per-user throttling, anonymous requests, quota isolation across users and refreshed tokens, invalid limit settings, and past/today/future trip dates. API Debug/Release and Windows MAUI Debug builds completed without warnings or errors; the Windows build used cached restored dependencies.
@@ -66,10 +82,26 @@ API integration tests need the same PostgreSQL setup as the authentication tests
 To test the real prompt with the saved key, run from `TravelPlanner`:
 
 ```powershell
-dotnet run --project tools/TravelPlanner.GeminiSmoke -- --live gemini-three-cities.json
+dotnet run --project tools/TravelPlanner.GeminiSmoke -- --live gemini-five-cities.json
 ```
 
-This makes one request each for Paris, Tokyo and Beirut using two-day trips next month, validates every returned itinerary and writes the inputs and outputs to a JSON report. All three must succeed for exit code 0. It returns exit code 2 when a city cannot be verified. A missing key stops immediately without making any requests. A local generated report is ignored by Git. Review the actual suggestions in the report in addition to the structural checks.
+This makes one request each for Paris, Tokyo, Beirut, Rome and Lisbon using two-day trips next month, validates every returned itinerary and writes inputs, outputs, elapsed milliseconds (including failures), and the 8-second comparison to a JSON report. Exit code 0 requires all five outputs to be valid and within target; 2 means at least one city was not verified, and 3 means all outputs were valid but at least one missed the target. A missing key stops immediately without making any requests. Review the actual suggestions in the report in addition to structural checks.
+
+### Five-city timing, November 28, 2026
+
+One sequential request per city, no warmup or automatic retry, `gemini-3.5-flash-lite`, prompt `itinerary-v3`, medium-budget trips for December 28–29, 2026:
+
+| City | Baseline v2 | Final v3 | Final stops | Valid / ≤8 seconds |
+| --- | ---: | ---: | ---: | --- |
+| Paris | 6.43s | 4.66s | 8 | Yes / Yes |
+| Tokyo | 4.24s | 3.75s | 8 | Yes / Yes |
+| Beirut | 3.74s | 2.96s | 6 | Yes / Yes |
+| Rome | 3.81s | 3.75s | 8 | Yes / Yes |
+| Lisbon | 4.03s | 4.42s | 8 | Yes / Yes |
+
+All final outputs passed date, count, order, time-gap, type, coordinate and cost validation. Baseline review found a mixed garden name and a late winter shrine visit in Tokyo. The revised prompt asks for one canonical venue per stop, morning temples/shrines/gated gardens, conservative closure-day planning, and 3–4 well-spaced stops. In the final Tokyo output those visits end by noon and venue names are separate. Runs now record the actual prompt version instead of a hardcoded value.
+
+These are individual observations, not a latency guarantee or percentile benchmark. Timing covers direct Gemini generation, parsing and domain validation; it excludes Places, persistence, API retries and client overhead. Valid structure does not establish venue existence, seasonal/holiday access, prices or current opening hours; those still need independent verification. No model speed setting or reduced token ceiling was needed. An intermediate v3 trial still scheduled two shrines late, so the prompt was tightened again before the final five-city run. Fifteen live requests were used across baseline, intermediate and final runs.
 
 Export the exact schema without contacting Google:
 
