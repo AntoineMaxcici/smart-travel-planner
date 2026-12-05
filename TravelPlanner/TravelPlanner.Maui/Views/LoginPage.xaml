@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              x:Class="TravelPlanner.Maui.Views.LoginPage"
              x:DataType="vm:LoginViewModel" Title="Sign in">
     <ScrollView>
@@ -14,19 +15,28 @@
                    IsEnabled="{Binding IsNotBusy}" ReturnType="Next" MaxLength="254"
                    AutomationId="LoginEmail" SemanticProperties.Description="Email address" />
             <Label Text="Password" />
-            <Entry Text="{Binding Password}" Placeholder="Password" IsPassword="True"
-                   IsEnabled="{Binding IsNotBusy}" ReturnType="Go" MaxLength="1024"
-                   ReturnCommand="{Binding LoginCommand}" AutomationId="LoginPassword"
-                   SemanticProperties.Description="Password" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                <Entry x:Name="PasswordEntry" Text="{Binding Password}" Placeholder="Password" IsPassword="True"
+                       IsEnabled="{Binding IsNotBusy}" ReturnType="Go" MaxLength="1024"
+                       ReturnCommand="{Binding LoginCommand}" AutomationId="LoginPassword"
+                       SemanticProperties.Description="Password" />
+                <ImageButton x:Name="PasswordEntryToggle" Grid.Column="1" Source="eye_open.png"
+                             Clicked="OnPasswordEntryToggleClicked" WidthRequest="44" HeightRequest="44" Padding="10"
+                             BackgroundColor="Transparent" VerticalOptions="Center"
+                             behaviors:HandCursor.IsEnabled="True" ToolTipProperties.Text="Show password"
+                             SemanticProperties.Description="Show password" AutomationId="PasswordEntryToggle" />
+            </Grid>
             <Label Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
                    TextColor="{AppThemeBinding Light=#B42318, Dark=#FFB4AB}" AutomationId="LoginError" />
             <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}"
                                SemanticProperties.Description="Signing in" />
-            <Button Text="Sign in" Command="{Binding LoginCommand}" AutomationId="LoginButton" />
+            <Button Text="Sign in" Command="{Binding LoginCommand}" AutomationId="LoginButton"
+                    behaviors:HandCursor.IsEnabled="True" />
             <Button Text="New here? Create an account" Command="{Binding GoToRegisterCommand}"
                     IsEnabled="{Binding IsNotBusy}" BackgroundColor="Transparent"
                     TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                    AutomationId="GoToRegisterButton" />
+                    AutomationId="GoToRegisterButton"
+                    behaviors:HandCursor.IsEnabled="True" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>
