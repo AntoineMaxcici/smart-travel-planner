@@ -103,12 +103,6 @@ All final outputs passed date, count, order, time-gap, type, coordinate and cost
 
 These are individual observations, not a latency guarantee or percentile benchmark. Timing covers direct Gemini generation, parsing and domain validation; it excludes Places, persistence, API retries and client overhead. Valid structure does not establish venue existence, seasonal/holiday access, prices or current opening hours; those still need independent verification. No model speed setting or reduced token ceiling was needed. An intermediate v3 trial still scheduled two shrines late, so the prompt was tightened again before the final five-city run. Fifteen live requests were used across baseline, intermediate and final runs.
 
-### Pull request checks and main protection
-
-The repository-level `.github/workflows/pr-checks.yml` runs on every PR (including forks), pushes to main and manual dispatch. It builds API/Core tests and the smoke tool in Release, runs both test suites against an isolated PostgreSQL 18 container, uploads TRX results, and builds the Windows MAUI app in Debug on a Windows runner. No Gemini, Google Places, SMTP or production database secrets are needed; the live city tool is built but never run in CI. Local verification: 103 Core + 223 API tests passed (326 total).
-
-Antoine must enable/update main protection after the first successful workflow run: require PRs, one approving review, an up-to-date branch, and required checks named `API and Core build and tests` and `Windows MAUI build`; disallow force pushes and branch deletion. The workflow defines checks but cannot make them mandatory by itself. GitHub references: [.NET build/test](https://docs.github.com/en/actions/tutorials/build-and-test-code/net), [PostgreSQL service containers](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers).
-
 Export the exact schema without contacting Google:
 
 ```powershell
