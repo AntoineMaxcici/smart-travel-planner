@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              x:Class="TravelPlanner.Maui.Views.LoginPage"
              x:DataType="vm:LoginViewModel" Title="Sign in"
              BackgroundColor="{StaticResource TourvexNavy}">
@@ -27,27 +28,36 @@
                        AutomationId="LoginEmail" SemanticProperties.Description="Email address" />
             </controls:PillField>
             <controls:PillField Icon="{x:Static controls:TvIcons.Lock}">
-                <Entry Text="{Binding Password}" Placeholder="Your password" IsPassword="True"
+                <Entry x:Name="PasswordEntry" Text="{Binding Password}" Placeholder="Your password" IsPassword="True"
                        Style="{StaticResource TvFieldInput}"
                        IsEnabled="{Binding IsNotBusy}" ReturnType="Go" MaxLength="1024"
                        ReturnCommand="{Binding LoginCommand}" AutomationId="LoginPassword"
                        SemanticProperties.Description="Password" />
+                <controls:PillField.Trailing>
+                    <ImageButton x:Name="PasswordEntryToggle" Source="eye_open.png"
+                                 Clicked="OnPasswordEntryToggleClicked" WidthRequest="44" HeightRequest="44" Padding="10"
+                                 BackgroundColor="Transparent"
+                                 behaviors:HandCursor.IsEnabled="True" ToolTipProperties.Text="Show password"
+                                 SemanticProperties.Description="Show password" AutomationId="PasswordEntryToggle" />
+                </controls:PillField.Trailing>
             </controls:PillField>
             <Button Text="Forgot password?" Command="{Binding GoToForgotPasswordCommand}"
                     Style="{StaticResource TvLinkButton}" HorizontalOptions="End" Margin="0,-6,0,0"
                     IsEnabled="{Binding IsNotBusy}" AutomationId="ForgotPasswordButton"
+                    behaviors:HandCursor.IsEnabled="True"
                     SemanticProperties.Hint="Get a code by email to choose a new password" />
             <Label Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}"
                    Style="{StaticResource TvError}" AutomationId="LoginError" />
             <controls:ArrowButton Text="Sign in" Command="{Binding LoginCommand}" IsBusy="{Binding IsBusy}"
-                                  AutomationId="LoginButton" />
+                                  AutomationId="LoginButton" behaviors:HandCursor.IsEnabled="True" />
         </VerticalStackLayout>
 
         <controls:AuthLayout.Footer>
             <VerticalStackLayout Spacing="12">
                 <Label Text="New to TravelPlanner?" Style="{StaticResource TvHeroNote}" />
                 <controls:ArrowButton Text="Create account" Variant="White"
-                                      Command="{Binding GoToRegisterCommand}" AutomationId="GoToRegisterButton" />
+                                      Command="{Binding GoToRegisterCommand}" AutomationId="GoToRegisterButton"
+                                      behaviors:HandCursor.IsEnabled="True" />
             </VerticalStackLayout>
         </controls:AuthLayout.Footer>
     </controls:AuthLayout>
