@@ -13,6 +13,9 @@ public partial class NewTripPage : ContentPage
         BindingContext = this.viewModel = viewModel;
     }
 
+    // While the trip is being created or planned, Back is held so the result can open the Trip page.
+    protected override bool OnBackButtonPressed() => viewModel.IsBusy || base.OnBackButtonPressed();
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();

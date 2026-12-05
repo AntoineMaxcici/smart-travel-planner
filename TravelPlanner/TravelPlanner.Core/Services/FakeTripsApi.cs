@@ -25,9 +25,16 @@ public sealed class FakeTripsApi : ITripsApi
 
     private readonly Lock gate = new();
     private readonly List<TripDetailDto> trips = [];
+    private readonly Dictionary<int, TripItineraryDto> itineraries = [];
+    private int nextItineraryId = 1;
     private readonly TimeProvider clock;
     private readonly TimeSpan delay;
     private int nextId = 1;
+
+    /// <summary>How many of the next generations fail (with a timeout message), to try the Retry button.</summary>
+    public int FailNextGenerations { get; set; }
+    /// <summary>Extra pause for a generation, which takes several seconds with the real API.</summary>
+    public TimeSpan GenerationDelay { get; set; }
 
     /// <param name="delay">Optional pause before each call, to show loading states while running the app.</param>
     public FakeTripsApi(TimeProvider? clock = null, TimeSpan delay = default, bool includeSampleTrips = true)
@@ -41,6 +48,9 @@ public sealed class FakeTripsApi : ITripsApi
         Add("Kyoto", "JP", today.AddDays(45), today.AddDays(52), TripBudgetLevel.High, TripStatusDto.Draft, [3, 4, 8], null);
         Add("Marrakesh", "MA", today.AddDays(80), today.AddDays(84), TripBudgetLevel.Low, TripStatusDto.Draft, [1, 6], null);
         Add("Reykjavík", "IS", today.AddDays(-20), today.AddDays(-15), TripBudgetLevel.High, TripStatusDto.Ready, [4], "Northern lights tour.");
+        // Ready trips already have a saved plan, like trips planned earlier with the real API.
+        foreach (var trip in trips.Where(t => t.Status == TripStatusDto.Ready))
+            itineraries[trip.Id] = new TripItineraryDto(nextItineraryId++, 1, IsSaved: true, SampleDays(trip));
     }
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -100,7 +110,14 @@ public sealed class FakeTripsApi : ITripsApi
     public async Task DeleteTripAsync(int id, CancellationToken cancellationToken = default)
     {
         await PauseAsync(cancellationToken);
-        lock (gate) trips.Remove(Find(id));
+        lock (gate)
+        {
+            var trip = Find(id);
+            if (trip.Status == TripStatusDto.Generating)
+                throw new TripsApiException("Wait for generation to finish before deleting this trip.");
+            trips.Remove(trip);
+            itineraries.Remove(id);
+        }
     }
 
     public async Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default)
@@ -108,6 +125,136 @@ public sealed class FakeTripsApi : ITripsApi
         await PauseAsync(cancellationToken);
         return SampleInterests;
     }
+
+    public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        TripDetailDto trip;
+        lock (gate)
+        {
+            trip = Find(id);
+            if (trip.Status == TripStatusDto.Generating)
+                throw new TripsApiException("This trip is already generating. Please wait for it to finish.");
+            if (TripRules.StartsInThePast(trip.StartDate, clock))
+                throw new TripsApiException("Check the trip dates and details before generating. The trip must start today or later.");
+            SetStatus(id, TripStatusDto.Generating);
+        }
+        try
+        {
+            if (GenerationDelay > TimeSpan.Zero) await Task.Delay(GenerationDelay, clock, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            lock (gate) SetStatus(id, TripStatusDto.Failed);
+            throw;
+        }
+        lock (gate)
+        {
+            if (FailNextGenerations > 0)
+            {
+                FailNextGenerations--;
+                SetStatus(id, TripStatusDto.Failed);
+                throw new TripsApiException("The itinerary service took too long to respond. Please try again.");
+            }
+            var revision = itineraries.TryGetValue(id, out var previous) ? previous.RevisionNumber + 1 : 1;
+            var itinerary = new TripItineraryDto(nextItineraryId++, revision, IsSaved: false, SampleDays(trip));
+            itineraries[id] = itinerary;
+            SetStatus(id, TripStatusDto.Ready);
+            return new TripGenerationDto(revision, itinerary.ItineraryId, revision, TripStatusDto.Ready, itinerary.Days);
+        }
+    }
+
+    public async Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            return itineraries.GetValueOrDefault(id);
+        }
+    }
+
+    public async Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            if (Find(id).Status == TripStatusDto.Generating)
+                throw new TripsApiException("Wait for generation to finish before saving this trip.");
+            if (!itineraries.TryGetValue(id, out var itinerary))
+                throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            return itineraries[id] = itinerary with { IsSaved = true };
+        }
+    }
+
+    private void SetStatus(int id, TripStatusDto status)
+    {
+        var index = trips.FindIndex(t => t.Id == id);
+        if (index >= 0) trips[index] = trips[index] with { Status = status, UpdatedAtUtc = clock.GetUtcNow().UtcDateTime };
+    }
+
+    // Plausible stops built from the trip's interests: three or four per day, morning to evening, with costs.
+    private static IReadOnlyList<ItineraryDayDto> SampleDays(TripDetailDto trip)
+    {
+        var city = trip.DestinationName;
+        var ideas = trip.Interests.Select(i => i.Name).DefaultIfEmpty("History")
+            .SelectMany(name => SampleStops(name, city)).ToArray();
+        var factor = trip.BudgetLevel switch { TripBudgetLevel.Low => 0.5m, TripBudgetLevel.High => 2.5m, _ => 1m };
+        var dayCount = trip.EndDate.DayNumber - trip.StartDate.DayNumber + 1;
+        var next = 0;
+        return Enumerable.Range(0, dayCount).Select(index =>
+        {
+            var count = index % 2 == 0 ? 4 : 3;
+            var slots = count == 4
+                ? new[] { (ItineraryTimeSlot.Morning, 9), (ItineraryTimeSlot.Afternoon, 12), (ItineraryTimeSlot.Afternoon, 15), (ItineraryTimeSlot.Evening, 19) }
+                : new[] { (ItineraryTimeSlot.Morning, 10), (ItineraryTimeSlot.Afternoon, 14), (ItineraryTimeSlot.Evening, 19) };
+            return new ItineraryDayDto
+            {
+                DayNumber = index + 1,
+                ItineraryDate = trip.StartDate.AddDays(index),
+                Theme = index == 0 ? $"First look at {city}" : $"More of {city}",
+                Notes = "Sample plan: check opening hours and prices before you go.",
+                Stops = slots.Select((slot, order) =>
+                {
+                    var idea = ideas[next++ % ideas.Length];
+                    return new ItineraryStopDto
+                    {
+                        SortOrder = order + 1,
+                        TimeSlot = slot.Item1,
+                        StartTimeLocal = new TimeOnly(slot.Item2, 0),
+                        EndTimeLocal = new TimeOnly(slot.Item2 + 1, 30),
+                        DisplayName = idea.Name,
+                        Category = idea.Category,
+                        ShortDescription = idea.Description,
+                        DisplayAddress = $"{city} city centre",
+                        DisplayLatitude = null,
+                        DisplayLongitude = null,
+                        EstimatedCost = idea.Cost * factor,
+                        CurrencyCode = "USD",
+                        EstimatedVisitMinutes = 90,
+                        TravelMinutesFromPrevious = order == 0 ? 0 : 20
+                    };
+                }).ToArray()
+            };
+        }).ToArray();
+    }
+
+    private static IEnumerable<(string Name, string Category, string Description, decimal Cost)> SampleStops(string interest, string city) =>
+        interest switch
+        {
+            "Food" => [($"{city} central market", "Food market", "Graze through local stalls and try the regional specialities.", 15m),
+                       ($"Family-run bistro in {city}", "Restaurant", "A long, relaxed meal of classic local dishes.", 35m)],
+            "Museums" => [($"{city} National Museum", "Museum", "The city's main collection, from early history to today.", 12m)],
+            "History" => [($"{city} Old Town", "Historic district", "Wander the oldest streets, squares and churches on foot.", 0m),
+                          ($"{city} Castle", "Landmark", "Fortress walls with sweeping views over the rooftops.", 10m)],
+            "Nature" => [($"{city} Botanical Garden", "Park", "Shaded paths, glasshouses and quiet corners.", 5m),
+                         ($"{city} viewpoint", "Viewpoint", "A short climb to the best panorama in town.", 0m)],
+            "Nightlife" => [($"Live music bar in {city}", "Bar", "Local bands and a lively crowd after dark.", 20m)],
+            "Shopping" => [($"{city} shopping street", "Shopping", "Boutiques, crafts and souvenirs along the main street.", 0m)],
+            "Beaches" => [($"{city} beachfront", "Beach", "Sand, sea breeze and a waterfront promenade.", 0m)],
+            "Art" => [($"{city} Contemporary Art Gallery", "Gallery", "Rotating exhibitions from local and international artists.", 8m)],
+            _ => [($"{city} landmark", "Sightseeing", $"A highlight for {interest.ToLowerInvariant()} lovers.", 10m)]
+        };
 
     private void Add(string destination, string country, DateOnly start, DateOnly end, TripBudgetLevel budget,
         TripStatusDto status, int[] interestIds, string? notes)

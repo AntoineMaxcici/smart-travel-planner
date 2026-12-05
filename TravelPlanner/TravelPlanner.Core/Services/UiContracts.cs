@@ -4,6 +4,8 @@ namespace TravelPlanner.Core.Services;
 public interface INavigationService
 {
     Task GoToNewTripAsync();
+    /// <summary>Opens the Trip page. <paramref name="replaceCurrent"/> removes the current page first (New Trip → Trip).</summary>
+    Task GoToTripAsync(int tripId, bool replaceCurrent = false);
     Task GoBackAsync();
 }
 

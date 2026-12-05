@@ -50,6 +50,23 @@ public static class TripMapping
         UpdatedAtUtc = trip.UpdatedAtUtc
     };
 
+    // Expects Days and their Stops to be loaded. Days and stops come back in order.
+    public static TripItineraryDto ToDto(this Itinerary itinerary) => new(
+        itinerary.Id, itinerary.RevisionNumber, itinerary.Status == ItineraryStatus.Saved,
+        itinerary.Days.OrderBy(d => d.DayNumber).Select(d => new ItineraryDayDto
+        {
+            DayNumber = d.DayNumber, ItineraryDate = d.ItineraryDate, Theme = d.Theme, Notes = d.Notes,
+            Stops = d.Stops.OrderBy(s => s.SortOrder).Select(s => new ItineraryStopDto
+            {
+                SortOrder = s.SortOrder, TimeSlot = Enum.Parse<ItineraryTimeSlot>(s.TimeSlot.ToString()),
+                StartTimeLocal = s.StartTimeLocal, EndTimeLocal = s.EndTimeLocal, DisplayName = s.DisplayName,
+                Category = s.Category, ShortDescription = s.ShortDescription, DisplayAddress = s.DisplayAddress,
+                DisplayLatitude = s.DisplayLatitude, DisplayLongitude = s.DisplayLongitude,
+                EstimatedCost = s.EstimatedCost, CurrencyCode = s.CurrencyCode,
+                EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious
+            }).ToArray()
+        }).ToArray());
+
     public static void Apply(this Trip trip, TripRequest request)
     {
         trip.DestinationName = request.DestinationName.Trim();
