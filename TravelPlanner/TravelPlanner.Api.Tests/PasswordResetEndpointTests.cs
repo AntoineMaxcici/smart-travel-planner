@@ -31,8 +31,7 @@ public sealed class PasswordResetEndpointTests(AuthApiFactory factory) : IClassF
     {
         using var response = await factory.Client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest { Email = email });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        return factory.Emails.LatestCodeFor(email);
-    }
+        return factory.Emails.LatestCodeFor(email.Trim());    }
 
     private Task<HttpResponseMessage> ResetAsync(string email, string code, string password = NewPassword) =>
         factory.Client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest
