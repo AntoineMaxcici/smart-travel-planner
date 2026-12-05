@@ -1,0 +1,258 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using TravelPlanner.Core.Dtos;
+using TravelPlanner.Core.Services;
+
+namespace TravelPlanner.Core.ViewModels;
+
+/// <summary>One stop card on the Trip page.</summary>
+public sealed class StopCardViewModel(ItineraryStopDto stop)
+{
+    public ItineraryStopDto Stop { get; } = stop;
+    public int Order => Stop.SortOrder;
+    public string Name => Stop.DisplayName;
+    public ItineraryTimeSlot TimeSlot => Stop.TimeSlot;
+    public string TimeSlotText => Stop.TimeSlot.ToString();
+
+    /// <summary>"09:00 – 10:30", or just the start time, or empty when the plan has no times.</summary>
+    public string TimeRangeText => (Stop.StartTimeLocal, Stop.EndTimeLocal) switch
+    {
+        ({ } start, { } end) => $"{start:HH\\:mm} – {end:HH\\:mm}",
+        ({ } start, null) => start.ToString("HH\\:mm", CultureInfo.InvariantCulture),
+        _ => ""
+    };
+    public bool HasTimeRange => TimeRangeText.Length > 0;
+    public string Category => string.IsNullOrWhiteSpace(Stop.Category) ? "Place to visit" : Stop.Category.Trim();
+    public string Address => string.IsNullOrWhiteSpace(Stop.DisplayAddress) ? "Address not available" : Stop.DisplayAddress.Trim();
+    public bool HasAddress => !string.IsNullOrWhiteSpace(Stop.DisplayAddress);
+    public string Description => Stop.ShortDescription?.Trim() ?? "";
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Stop.ShortDescription);
+
+    /// <summary>"Free", "$15", "€12.50", "1,500 LBP", or "Cost not available".</summary>
+    public string CostText => FormatCost(Stop.EstimatedCost, Stop.CurrencyCode);
+
+    public static string FormatCost(decimal? amount, string? currency)
+    {
+        if (amount is null) return "Cost not available";
+        if (amount == 0) return "Free";
+        var number = amount.Value == decimal.Truncate(amount.Value)
+            ? amount.Value.ToString("#,0", CultureInfo.CurrentCulture)
+            : amount.Value.ToString("#,0.00", CultureInfo.CurrentCulture);
+        return currency?.ToUpperInvariant() switch
+        {
+            null or "" => number,
+            "USD" => $"${number}",
+            "EUR" => $"€{number}",
+            "GBP" => $"£{number}",
+            "JPY" => $"¥{number}",
+            var code => $"{number} {code}"
+        };
+    }
+}
+
+/// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
+public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
+{
+    public ItineraryDayDto Day { get; } = day;
+    public int DayNumber => Day.DayNumber;
+    public string Label => $"Day {Day.DayNumber}";
+    public string DateText => Day.ItineraryDate.ToString("ddd d MMM", CultureInfo.CurrentCulture);
+    public string? Theme => string.IsNullOrWhiteSpace(Day.Theme) ? null : Day.Theme.Trim();
+    public bool HasTheme => Theme is not null;
+    public string? Notes => string.IsNullOrWhiteSpace(Day.Notes) ? null : Day.Notes.Trim();
+    public bool HasNotes => Notes is not null;
+    public IReadOnlyList<StopCardViewModel> Stops { get; } =
+        day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop)).ToArray();
+    public string StopCountText => Stops.Count == 1 ? "1 stop" : $"{Stops.Count} stops";
+
+    /// <summary>Total of the stops' known costs, e.g. "About $60 per person". Empty when no stop has a cost.</summary>
+    public string CostSummaryText
+    {
+        get
+        {
+            var priced = Stops.Where(s => s.Stop.EstimatedCost is not null).ToList();
+            if (priced.Count == 0) return "";
+            var currencies = priced.Select(s => s.Stop.CurrencyCode?.ToUpperInvariant()).Distinct().ToList();
+            if (currencies.Count > 1) return "";
+            var total = priced.Sum(s => s.Stop.EstimatedCost!.Value);
+            return total == 0 ? "Free day" : $"About {StopCardViewModel.FormatCost(total, currencies[0])} per person";
+        }
+    }
+
+    [ObservableProperty]
+    private bool isSelected;
+}
+
+/// <summary>
+/// The Trip page: the trip's header, a button per day and a card per stop of the selected day, with Save.
+/// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
+/// </summary>
+public partial class TripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock) : ObservableObject
+{
+    public ObservableCollection<TripDayViewModel> Days { get; } = [];
+
+    /// <summary>Set by the page from the route's id before <see cref="LoadCommand"/> runs.</summary>
+    public int TripId { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Title), nameof(ShowLoading), nameof(ShowNoItinerary)),
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand))]
+    private TripCardViewModel? header;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Stops), nameof(HasSelectedDay))]
+    private TripDayViewModel? selectedDay;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowLoading), nameof(ShowContent), nameof(ShowNoItinerary))]
+    private bool isLoading;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
+    private string? loadError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
+     NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private TripItineraryDto? itinerary;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)), NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private bool isSaving;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
+    private string? saveError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
+    private string? saveMessage;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand))]
+    private bool isGenerating;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
+    private string? generationError;
+
+    public string Title => Header?.Destination ?? "Trip";
+    public IReadOnlyList<StopCardViewModel> Stops => SelectedDay?.Stops ?? [];
+    public bool HasSelectedDay => SelectedDay is not null;
+    public bool HasItinerary => Itinerary is not null;
+    public bool HasLoadError => !string.IsNullOrWhiteSpace(LoadError);
+    public bool ShowLoading => IsLoading && Header is null && !HasLoadError;
+    public bool ShowContent => !IsLoading && !HasLoadError && HasItinerary;
+    public bool ShowNoItinerary => !IsLoading && !HasLoadError && Header is not null && !HasItinerary;
+    public bool ShowGenerateButton => !IsGenerating && !HasGenerationError;
+    public bool HasGenerationError => !string.IsNullOrWhiteSpace(GenerationError);
+    public bool HasSaveError => !string.IsNullOrWhiteSpace(SaveError);
+    public bool HasSaveMessage => !string.IsNullOrWhiteSpace(SaveMessage);
+    public bool IsNotSaving => !IsSaving;
+    public bool IsSaved => Itinerary?.IsSaved == true;
+    public string SaveButtonText => IsSaving ? "Saving…" : IsSaved ? "Saved" : "Save trip";
+    public string SavedStateText => IsSaved ? "Saved to your trips" : "Draft: save it to keep this plan";
+
+    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+
+    /// <summary>Loads the trip and its current itinerary. Also the Retry button when loading failed.</summary>
+    [RelayCommand]
+    private async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        if (IsLoading) return;
+        IsLoading = true;
+        LoadError = null;
+        try
+        {
+            var trip = await api.GetTripAsync(TripId, cancellationToken);
+            Header = new TripCardViewModel(ToSummary(trip), Today);
+            ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
+        catch (Exception ex) when (IsExpected(ex)) { LoadError = Describe(ex, "Loading this trip"); }
+        finally { IsLoading = false; }
+    }
+
+    [RelayCommand]
+    private void SelectDay(TripDayViewModel? day)
+    {
+        if (day is null) return;
+        foreach (var other in Days) other.IsSelected = ReferenceEquals(other, day);
+        SelectedDay = day;
+    }
+
+    private bool CanSave() => HasItinerary && !IsSaved && !IsSaving && !IsGenerating;
+
+    /// <summary>Keeps the generated plan: the draft becomes a saved itinerary.</summary>
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        if (!CanSave()) return;
+        IsSaving = true;
+        SaveError = null;
+        SaveMessage = null;
+        try
+        {
+            var saved = await api.SaveItineraryAsync(TripId, cancellationToken);
+            // Keep the selected day: saving doesn't change the plan.
+            Itinerary = saved;
+            OnPropertyChanged(nameof(IsSaved));
+            SaveMessage = "Trip saved. You'll find it in My Trips.";
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { SaveError = Describe(ex, "Saving"); }
+        finally
+        {
+            IsSaving = false;
+            SaveCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private bool CanGenerate() => !IsGenerating && Header is not null;
+
+    /// <summary>Plans a trip that has no itinerary yet. Also the Retry button after a failed generation.</summary>
+    [RelayCommand(CanExecute = nameof(CanGenerate))]
+    private async Task GenerateAsync(CancellationToken cancellationToken)
+    {
+        if (!CanGenerate()) return;
+        IsGenerating = true;
+        GenerationError = null;
+        try
+        {
+            await api.GenerateItineraryAsync(TripId, cancellationToken);
+            // Reload so the header status and the draft come from the server.
+            var trip = await api.GetTripAsync(TripId, cancellationToken);
+            Header = new TripCardViewModel(ToSummary(trip), Today);
+            ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { GenerationError = Describe(ex, "Planning your trip"); }
+        finally { IsGenerating = false; }
+    }
+
+    [RelayCommand]
+    private Task BackAsync() => navigation.GoBackAsync();
+
+    private void ShowItinerary(TripItineraryDto? value)
+    {
+        var previousDay = SelectedDay?.DayNumber;
+        Days.Clear();
+        SelectedDay = null;
+        Itinerary = value;
+        OnPropertyChanged(nameof(IsSaved));
+        SaveCommand.NotifyCanExecuteChanged();
+        if (value is null) return;
+        foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
+        SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
+    }
+
+    private static TripSummaryDto ToSummary(TripDetailDto trip) => new()
+    {
+        Id = trip.Id,
+        DestinationName = trip.DestinationName,
+        DestinationCountryCode = trip.DestinationCountryCode,
+        StartDate = trip.StartDate,
+        EndDate = trip.EndDate,
+        BudgetLevel = trip.BudgetLevel,
+        Status = trip.Status,
+        Interests = trip.Interests.Select(i => i.Name).ToList(),
+        UpdatedAtUtc = trip.UpdatedAtUtc
+    };
+
+    internal static bool IsExpected(Exception ex) =>
+        ex is TripsApiException or HttpRequestException or OperationCanceledException;
+
+    internal static string Describe(Exception ex, string action) => ex switch
+    {
+        TripsApiException api => api.Message,
+        HttpRequestException => "Cannot reach TravelPlanner. Check your connection and try again.",
+        _ => $"{action} took too long. Please try again."
+    };
+}

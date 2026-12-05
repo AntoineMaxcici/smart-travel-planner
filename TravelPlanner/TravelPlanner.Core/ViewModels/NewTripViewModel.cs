@@ -64,9 +64,17 @@ public partial class NewTripViewModel : ObservableObject
     private DateTime endDate;
     [ObservableProperty]
     private BudgetOption? selectedBudget;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(LoadInterestsCommand), nameof(CancelCommand))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanEdit), nameof(ShowCreateButton)),
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(LoadInterestsCommand), nameof(CancelCommand), nameof(RetryGenerationCommand))]
     private bool isBusy;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BusyText))]
+    private bool isGenerating;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError))]
+    private string? generationError;
+    /// <summary>The trip, once created. Retry generates it again instead of creating a second trip.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanEdit), nameof(ShowCreateButton)),
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RetryGenerationCommand))]
+    private int? createdTripId;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowInterestsLoading))]
     private bool isLoadingInterests;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasInterestsError))]
@@ -75,6 +83,13 @@ public partial class NewTripViewModel : ObservableObject
     private string? errorMessage;
 
     public bool IsNotBusy => !IsBusy;
+    /// <summary>The form can change until the trip exists; after that only Retry (or leaving) is possible.</summary>
+    public bool CanEdit => !IsBusy && CreatedTripId is null;
+    public bool ShowCreateButton => CreatedTripId is null;
+    public bool HasGenerationError => !string.IsNullOrWhiteSpace(GenerationError);
+    public string BusyText => IsGenerating
+        ? $"Planning your days in {Destination.Trim()}… This can take up to 20 seconds."
+        : "Creating your trip…";
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasInterestsError => !string.IsNullOrWhiteSpace(InterestsError);
     public bool ShowInterestsLoading => IsLoadingInterests && Interests.Count == 0;
@@ -134,7 +149,7 @@ public partial class NewTripViewModel : ObservableObject
     [RelayCommand]
     private void ToggleInterest(InterestChipViewModel? chip)
     {
-        if (chip is null || IsBusy) return;
+        if (chip is null || !CanEdit) return;
         if (!chip.IsSelected && SelectedInterestCount >= TripRequest.MaximumInterests)
         {
             ErrorMessage = $"Choose at most {TripRequest.MaximumInterests} interests.";
@@ -146,12 +161,13 @@ public partial class NewTripViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedInterestsText));
     }
 
-    private bool CanSave() => !IsBusy && !string.IsNullOrWhiteSpace(Destination) && Interests.Count > 0;
+    private bool CanSave() => !IsBusy && CreatedTripId is null && !string.IsNullOrWhiteSpace(Destination) && Interests.Count > 0;
 
+    /// <summary>Creates the trip, then generates its itinerary and opens the Trip page.</summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
-        if (IsBusy) return;
+        if (IsBusy || CreatedTripId is not null) return;
         ErrorMessage = null;
         var request = new TripRequest
         {
@@ -170,15 +186,49 @@ public partial class NewTripViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await api.CreateTripAsync(request, cancellationToken);
-            // My Trips reloads when it appears again, so the new trip shows up there.
-            await navigation.GoBackAsync();
+            var trip = await api.CreateTripAsync(request, cancellationToken);
+            CreatedTripId = trip.Id;
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
         catch (TripsApiException ex) { ErrorMessage = ex.Message; }
         catch (HttpRequestException) { ErrorMessage = "Cannot reach TravelPlanner. Check your connection and try again."; }
         catch (OperationCanceledException) { ErrorMessage = "Saving timed out. Please try again."; }
         finally { IsBusy = false; }
+        if (CreatedTripId is { } id) await GenerateAsync(id, cancellationToken);
+    }
+
+    private bool CanRetryGeneration() => !IsBusy && CreatedTripId is not null;
+
+    /// <summary>Generates the created trip's itinerary again after a failure.</summary>
+    [RelayCommand(CanExecute = nameof(CanRetryGeneration))]
+    private Task RetryGenerationAsync(CancellationToken cancellationToken) =>
+        CreatedTripId is { } id && !IsBusy ? GenerateAsync(id, cancellationToken) : Task.CompletedTask;
+
+    private async Task GenerateAsync(int tripId, CancellationToken cancellationToken)
+    {
+        IsBusy = true;
+        IsGenerating = true;
+        GenerationError = null;
+        ErrorMessage = null;
+        var generated = false;
+        try
+        {
+            await api.GenerateItineraryAsync(tripId, cancellationToken);
+            generated = true;
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
+        catch (TripsApiException ex) { GenerationError = ex.Message; }
+        catch (HttpRequestException) { GenerationError = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (OperationCanceledException) { GenerationError = "Planning your trip took too long. Please try again."; }
+        finally
+        {
+            IsGenerating = false;
+            IsBusy = false;
+        }
+        // Replace New Trip with the Trip page, so Back returns to My Trips.
+        if (generated && !cancellationToken.IsCancellationRequested) await navigation.GoToTripAsync(tripId, replaceCurrent: true);
     }
 
     [RelayCommand(CanExecute = nameof(IsNotBusy))]

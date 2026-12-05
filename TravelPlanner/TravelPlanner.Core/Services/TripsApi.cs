@@ -59,6 +59,38 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<List<InterestDto>>(response, cancellationToken);
     }
 
+    public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsync($"api/trips/{id}/generate", content: null, cancellationToken);
+        if (!response.IsSuccessStatusCode && response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.NotFound))
+        {
+            // 400 (past dates), 409 (already generating), 429 (quota or provider limit) and 502/503/504
+            // (provider failure or timeout) carry a readable { "message": ... }. The rate limiter's own 429 has no body.
+            var fallback = response.StatusCode == HttpStatusCode.TooManyRequests
+                ? "You've generated a lot of itineraries recently. Please wait a while and try again."
+                : "Your itinerary couldn't be generated. Please try again.";
+            throw new TripsApiException(await ReadErrorAsync(response, fallback, cancellationToken));
+        }
+        await EnsureSuccessAsync(response, "Your itinerary couldn't be generated. Please try again.", cancellationToken);
+        return await ReadAsync<TripGenerationDto>(response, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.GetAsync($"api/trips/{id}/itinerary", cancellationToken);
+        // 404 also means "trip not found"; callers load the trip first, so here it means "not planned yet".
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureSuccessAsync(response, "This itinerary couldn't be loaded. Please try again.", cancellationToken);
+        return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsync($"api/trips/{id}/itinerary/save", content: null, cancellationToken);
+        await EnsureSuccessAsync(response, "Your trip couldn't be saved. Please try again.", cancellationToken);
+        return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
     // 401 means the session ended: BearerTokenHandler has already signed the user out, so the app returns to login.
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, string fallback, CancellationToken cancellationToken)
     {
@@ -68,6 +100,7 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
             HttpStatusCode.Unauthorized => new UnauthorizedSessionException(),
             HttpStatusCode.NotFound => new TripsApiException(await ReadErrorAsync(response, "Trip not found.", cancellationToken)),
             HttpStatusCode.BadRequest => new TripsApiException(await ReadErrorAsync(response, "Check the trip details and try again.", cancellationToken)),
+            HttpStatusCode.Conflict => new TripsApiException(await ReadErrorAsync(response, "This trip is busy. Please try again in a moment.", cancellationToken)),
             HttpStatusCode.TooManyRequests => new TripsApiException("Too many requests. Please wait a moment and try again."),
             _ => new TripsApiException(fallback)
         };

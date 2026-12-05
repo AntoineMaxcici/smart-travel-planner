@@ -9,6 +9,7 @@ public partial class AppShell : Shell
     static AppShell()
     {
         Routing.RegisterRoute(AppRoutes.NewTrip, typeof(NewTripPage));
+        Routing.RegisterRoute(AppRoutes.Trip, typeof(TripPage));
     }
 
     public AppShell(MyTripsPage myTripsPage)

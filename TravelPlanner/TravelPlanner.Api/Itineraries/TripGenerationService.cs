@@ -82,7 +82,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             var itinerary = new Itinerary
             {
                 Trip = trip, GenerationRun = run, RevisionNumber = revision, IsCurrent = true,
-                Status = ItineraryStatus.Saved, CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
+                // A draft until the user presses Save (POST /api/trips/{id}/itinerary/save).
+                Status = ItineraryStatus.Draft, CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
                 UpdatedAtUtc = clock.GetUtcNow().UtcDateTime,
                 Days = days.Select(day => new ItineraryDay
                 {
