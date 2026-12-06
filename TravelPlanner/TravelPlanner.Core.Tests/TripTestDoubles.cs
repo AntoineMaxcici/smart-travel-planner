@@ -36,6 +36,10 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
     public int CreateCalls { get; private set; }
     public int DeleteCalls { get; private set; }
     public int InterestCalls { get; private set; }
+    public int GenerateCalls { get; private set; }
+    public int SaveItineraryCalls { get; private set; }
+    /// <summary>Runs before generation only (after OnCall), e.g. to hold it open or make just generation fail.</summary>
+    public Func<Task> OnGenerate { get; set; } = () => Task.CompletedTask;
     public List<(int Page, int PageSize)> PagesRequested { get; } = [];
     public TripRequest? LastCreate { get; private set; }
 
@@ -80,6 +84,27 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.GetInterestsAsync(cancellationToken);
     }
 
+    public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        GenerateCalls++;
+        await BeforeAsync();
+        await OnGenerate();
+        return await Inner.GenerateItineraryAsync(id, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.GetItineraryAsync(id, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default)
+    {
+        SaveItineraryCalls++;
+        await BeforeAsync();
+        return await Inner.SaveItineraryAsync(id, cancellationToken);
+    }
+
     // Adds a trip through the fake so it gets a real ID, starting the given number of days from TripTestData.Today.
     public TripDetailDto Seed(string destination, int startInDays, int days = 3, params int[] interestIds) =>
         Inner.CreateTripAsync(new TripRequest
@@ -101,6 +126,8 @@ internal sealed class StubNavigation : INavigationService
 {
     public int NewTripCalls { get; private set; }
     public int BackCalls { get; private set; }
+    public List<(int TripId, bool ReplaceCurrent)> TripsOpened { get; } = [];
+    public Task GoToTripAsync(int tripId, bool replaceCurrent = false) { TripsOpened.Add((tripId, replaceCurrent)); return Task.CompletedTask; }
     public Task GoToNewTripAsync() { NewTripCalls++; return Task.CompletedTask; }
     public Task GoBackAsync() { BackCalls++; return Task.CompletedTask; }
 }

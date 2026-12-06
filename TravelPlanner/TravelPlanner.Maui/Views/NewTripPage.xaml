@@ -39,7 +39,7 @@
                         <controls:PillField Icon="{x:Static controls:TvIcons.Pin}">
                             <Entry Text="{Binding Destination}" Placeholder="City or region, e.g. Lisbon"
                                    Style="{StaticResource TvFieldInput}" MaxLength="200" ReturnType="Next"
-                                   IsEnabled="{Binding IsNotBusy}" AutomationId="DestinationEntry"
+                                   IsEnabled="{Binding CanEdit}" AutomationId="DestinationEntry"
                                    SemanticProperties.Description="Destination" />
                         </controls:PillField>
                     </VerticalStackLayout>
@@ -63,7 +63,7 @@
                                 <Label Text="Start" Style="{StaticResource TvMetaLabel}" />
                                 <controls:PillField Icon="{x:Static controls:TvIcons.Calendar}">
                                     <DatePicker Date="{Binding StartDate}" MinimumDate="{Binding MinimumDate}"
-                                                Style="{StaticResource TvDatePicker}" IsEnabled="{Binding IsNotBusy}"
+                                                Style="{StaticResource TvDatePicker}" IsEnabled="{Binding CanEdit}"
                                                 AutomationId="StartDatePicker" SemanticProperties.Description="Start date" />
                                 </controls:PillField>
                             </VerticalStackLayout>
@@ -72,7 +72,7 @@
                                 <controls:PillField Icon="{x:Static controls:TvIcons.Calendar}">
                                     <DatePicker Date="{Binding EndDate}" MinimumDate="{Binding StartDate}"
                                                 MaximumDate="{Binding MaximumEndDate}"
-                                                Style="{StaticResource TvDatePicker}" IsEnabled="{Binding IsNotBusy}"
+                                                Style="{StaticResource TvDatePicker}" IsEnabled="{Binding CanEdit}"
                                                 AutomationId="EndDatePicker" SemanticProperties.Description="End date" />
                                 </controls:PillField>
                             </VerticalStackLayout>
@@ -156,7 +156,7 @@
                         <Label Text="Budget" Style="{StaticResource TvEyebrow}" />
                         <controls:PillField Icon="{x:Static controls:TvIcons.Wallet}">
                             <Picker Title="Choose a budget" ItemsSource="{Binding Budgets}" SelectedItem="{Binding SelectedBudget}"
-                                    Style="{StaticResource TvPicker}" IsEnabled="{Binding IsNotBusy}"
+                                    Style="{StaticResource TvPicker}" IsEnabled="{Binding CanEdit}"
                                     AutomationId="BudgetPicker" SemanticProperties.Description="Budget" />
                         </controls:PillField>
                     </VerticalStackLayout>
@@ -164,7 +164,33 @@
 
                 <Label Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Style="{StaticResource TvError}"
                        AutomationId="NewTripError" />
-                <HorizontalStackLayout Spacing="18">
+
+                <!-- Creating the trip, then planning its days -->
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding IsBusy}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                        <ActivityIndicator IsRunning="{Binding IsBusy}" Color="{StaticResource TourvexTeal}"
+                                           WidthRequest="28" HeightRequest="28" VerticalOptions="Center"
+                                           AutomationId="NewTripProgress" SemanticProperties.Description="Planning your trip" />
+                        <Label Grid.Column="1" Text="{Binding BusyText}" Style="{StaticResource TvBody}" VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Planning failed: the trip exists, so Retry only plans it again -->
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasGenerationError}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Your trip is saved, but its days couldn't be planned yet." Style="{StaticResource TvMetaValue}" />
+                        <Label Text="{Binding GenerationError}" Style="{StaticResource TvError}" AutomationId="GenerationError" />
+                        <HorizontalStackLayout Spacing="18">
+                            <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                                  Command="{Binding RetryGenerationCommand}" IsBusy="{Binding IsGenerating}"
+                                                  AutomationId="RetryGenerationButton" Glow="True" />
+                            <Button Text="Back to My Trips" Command="{Binding CancelCommand}" Style="{StaticResource TvLinkButton}"
+                                    VerticalOptions="Center" AutomationId="GenerationBackButton" />
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <HorizontalStackLayout Spacing="18" IsVisible="{Binding ShowCreateButton}">
                     <controls:ArrowButton Text="Create trip" Command="{Binding SaveCommand}" IsBusy="{Binding IsBusy}"
                                           AutomationId="CreateTripButton" Glow="True" />
                     <Button Text="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource TvLinkButton}"

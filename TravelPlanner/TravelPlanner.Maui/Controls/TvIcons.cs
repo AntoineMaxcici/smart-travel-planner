@@ -18,6 +18,10 @@ public static class TvIcons
     public const string Plus = "M8,2 L8,14 M2,8 L14,8";
     public const string Wallet = "M1.5,4.5 L14.5,4.5 L14.5,13.5 L1.5,13.5 Z M1.5,4.5 L11.5,1.5 L11.5,4.5 M11,9 L11.6,9";
     public const string Trash = "M2.5,4 L13.5,4 M6,4 L6,2 L10,2 L10,4 M3.8,4 L4.6,14.5 L11.4,14.5 L12.2,4";
+    public const string Check = "M2,8.5 L6,12.5 L14,3.5";
+    public const string Tag = "M1.5,1.5 L8,1.5 L14.5,8 L8,14.5 L1.5,8 Z M4.6,4.6 L4.7,4.7";
+    public const string Clock = "M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10";
+    public const string Retry = "M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6";
     public const string SignOut = "M6,2 L2,2 L2,14 L6,14 M10.5,4.5 L14,8 L10.5,11.5 M14,8 L5.5,8";
 
     private static readonly PathGeometryConverter Converter = new();

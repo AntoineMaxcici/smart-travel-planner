@@ -35,6 +35,44 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         return StatusCode(result.StatusCode, result.Body);
     }
 
+    public const string NoItineraryMessage = "This trip has no itinerary yet. Generate one first.";
+
+    // The trip's current itinerary (the newest successful generation), days and stops in order.
+    [HttpGet("{id:int}/itinerary")]
+    public async Task<ActionResult<TripItineraryDto>> GetItinerary(int id, CancellationToken cancellationToken)
+    {
+        if (!await MyTrips.AnyAsync(t => t.Id == id, cancellationToken)) return TripNotFound();
+        var itinerary = await CurrentItinerary(id).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        return itinerary is null ? NotFound(new ApiError(NoItineraryMessage)) : itinerary.ToDto();
+    }
+
+    // Keeps the current itinerary: a generated draft becomes saved. Saving again changes nothing.
+    [HttpPost("{id:int}/itinerary/save")]
+    public async Task<ActionResult<TripItineraryDto>> SaveItinerary(int id, CancellationToken cancellationToken)
+    {
+        // The trip row lock (also taken by generation) stops a new revision replacing the one being saved.
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
+        var trip = await LoadAsync(id, tracked: true, cancellationToken);
+        if (trip is null) return TripNotFound();
+        if (trip.Status == TripStatus.Generating)
+            return Conflict(new ApiError("Wait for generation to finish before saving this trip."));
+        var itinerary = await CurrentItinerary(id).SingleOrDefaultAsync(cancellationToken);
+        if (itinerary is null) return NotFound(new ApiError(NoItineraryMessage));
+        if (itinerary.Status != ItineraryStatus.Saved)
+        {
+            itinerary.Status = ItineraryStatus.Saved;
+            itinerary.UpdatedAtUtc = UtcNow();
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        await edit.CommitAsync(cancellationToken);
+        return itinerary.ToDto();
+    }
+
+    private IQueryable<Itinerary> CurrentItinerary(int tripId) => database.Itineraries
+        .Where(i => i.TripId == tripId && i.IsCurrent)
+        .Include(i => i.Days).ThenInclude(d => d.Stops)
+        .AsSplitQuery();
+
     [HttpGet]
     public async Task<ActionResult<PagedResult<TripSummaryDto>>> List(
         [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)

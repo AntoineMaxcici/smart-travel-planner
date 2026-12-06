@@ -98,6 +98,14 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         await navigation.GoToNewTripAsync();
     }
 
+    /// <summary>Opens the Trip page with the trip's days and stops.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task OpenTripAsync(TripCardViewModel? trip)
+    {
+        if (IsBusy || trip is null) return;
+        await navigation.GoToTripAsync(trip.Id);
+    }
+
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task DeleteTripAsync(TripCardViewModel? trip)
     {

@@ -97,6 +97,10 @@
                                     SemanticProperties.Description="{Binding Destination}">
                                 <Border.GestureRecognizers>
                                     <PointerGestureRecognizer PointerEntered="OnCardPointerEntered" PointerExited="OnCardPointerExited" />
+                                    <!-- Tapping a card opens its Trip page (days and stops). -->
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=OpenTripCommand}"
+                                        CommandParameter="{Binding .}" />
                                 </Border.GestureRecognizers>
                                 <Border.Shadow>
                                     <Shadow Brush="#0F2454" Opacity="0.10" Radius="24" Offset="0,12" />

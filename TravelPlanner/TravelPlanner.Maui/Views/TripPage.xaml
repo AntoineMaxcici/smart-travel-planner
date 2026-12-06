@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             x:Class="TravelPlanner.Maui.Views.TripPage"
+             x:DataType="vm:TripViewModel"
+             Style="{StaticResource TvPage}"
+             Title="{Binding Title}">
+    <!-- Icon paths are written out (same as Controls/TvIcons.cs): Path.Data needs a literal string for its converter. -->
+    <ScrollView>
+        <VerticalStackLayout Spacing="0" Padding="0,0,0,40">
+
+            <!-- Header: the template hero in compact form -->
+            <controls:PageHero x:Name="Hero">
+                <VerticalStackLayout Spacing="8" MaximumWidthRequest="760">
+                    <Button Text="‹  My trips" Command="{Binding BackCommand}" Style="{StaticResource TvLinkButton}"
+                            TextColor="White" FontFamily="BarlowSemiRegular" Margin="-4,0,0,4" AutomationId="TripBackButton" />
+                    <Label Text="{Binding Header.DateRangeText}" Style="{StaticResource TvHeroEyebrow}" />
+                    <Label Text="{Binding Title}" TextTransform="Uppercase" FontFamily="BarlowCondensedMedium" FontSize="50"
+                           CharacterSpacing="-1" TextColor="White" LineHeight="1.0" LineBreakMode="TailTruncation"
+                           SemanticProperties.HeadingLevel="Level1" AutomationId="TripTitle" />
+                    <Label Text="your day-by-day plan" FontFamily="BarlowCondensedRegular" FontSize="24"
+                           TextColor="{StaticResource TourvexTeal}" />
+                    <HorizontalStackLayout Spacing="8" Margin="0,6,0,0" IsVisible="{Binding HasItinerary}">
+                        <Border Style="{StaticResource TvPill}" BackgroundColor="#26FFFFFF" Padding="14,6">
+                            <Label Text="{Binding Header.DurationText}" TextColor="White" FontSize="14" FontFamily="BarlowSemiRegular" />
+                        </Border>
+                        <Border Style="{StaticResource TvPill}" Padding="14,6">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsSaved}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsSaved}" Value="False">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexSunset}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Label Text="{Binding SavedStateText}" TextColor="White" FontSize="14" FontFamily="BarlowSemiSemibold"
+                                   AutomationId="TripSavedState" />
+                        </Border>
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </controls:PageHero>
+
+            <VerticalStackLayout x:Name="Body" Padding="20,22,20,0" Spacing="18" MaximumWidthRequest="760">
+
+                <!-- First load -->
+                <ActivityIndicator IsRunning="{Binding ShowLoading}" IsVisible="{Binding ShowLoading}"
+                                   Color="{StaticResource TourvexTeal}" HorizontalOptions="Center" Margin="0,40"
+                                   SemanticProperties.Description="Loading the trip" />
+
+                <!-- Load error -->
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasLoadError}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="{Binding LoadError}" Style="{StaticResource TvError}" AutomationId="TripLoadError" />
+                        <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                              Command="{Binding LoadCommand}" AutomationId="TripLoadRetryButton" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- No itinerary yet (new, failed or never planned) -->
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding ShowNoItinerary}">
+                    <Border.Shadow>
+                        <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                    </Border.Shadow>
+                    <VerticalStackLayout Spacing="14">
+                        <Label Text="No plan yet" Style="{StaticResource TvEyebrow}" />
+                        <Label Text="Let TravelPlanner suggest places to visit for each day, based on your interests and budget."
+                               Style="{StaticResource TvBody}" />
+                        <controls:ArrowButton Text="Plan my days" Command="{Binding GenerateCommand}"
+                                              IsVisible="{Binding ShowGenerateButton}" Glow="True" AutomationId="PlanTripButton" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" IsVisible="{Binding IsGenerating}">
+                            <ActivityIndicator IsRunning="{Binding IsGenerating}" Color="{StaticResource TourvexTeal}"
+                                               WidthRequest="28" HeightRequest="28" VerticalOptions="Center"
+                                               SemanticProperties.Description="Planning your trip" />
+                            <Label Grid.Column="1" Text="Planning your days… This can take up to 20 seconds."
+                                   Style="{StaticResource TvBody}" VerticalOptions="Center" />
+                        </Grid>
+                        <VerticalStackLayout Spacing="12" IsVisible="{Binding HasGenerationError}">
+                            <Label Text="{Binding GenerationError}" Style="{StaticResource TvError}" AutomationId="TripGenerationError" />
+                            <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                                  Command="{Binding GenerateCommand}" AutomationId="TripGenerationRetryButton" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- The itinerary -->
+                <VerticalStackLayout Spacing="18" IsVisible="{Binding ShowContent}">
+
+                    <!-- Day buttons -->
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" Margin="-20,0" Padding="20,0">
+                        <HorizontalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Days}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TripDayViewModel">
+                                    <Border StrokeShape="RoundRectangle 22" Padding="18,9" StrokeThickness="1"
+                                            SemanticProperties.Description="{Binding Label}"
+                                            SemanticProperties.Hint="Shows this day's stops">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="BackgroundColor" Value="White" />
+                                                <Setter Property="Stroke" Value="#DEE2F0" />
+                                                <Style.Triggers>
+                                                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                                        <Setter Property="Stroke" Value="{StaticResource TourvexTeal}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <VerticalStackLayout Spacing="0">
+                                            <Label Text="{Binding Label}" FontFamily="BarlowCondensedMedium" FontSize="18"
+                                                   HorizontalTextAlignment="Center">
+                                                <Label.Style>
+                                                    <Style TargetType="Label">
+                                                        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter Property="TextColor" Value="White" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Label.Style>
+                                            </Label>
+                                            <Label Text="{Binding DateText}" FontFamily="BarlowSemiRegular" FontSize="12"
+                                                   HorizontalTextAlignment="Center">
+                                                <Label.Style>
+                                                    <Style TargetType="Label">
+                                                        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                                                <Setter Property="TextColor" Value="#D9FFFFFF" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Label.Style>
+                                            </Label>
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+
+                    <!-- Selected day -->
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="{Binding SelectedDay.Theme}" IsVisible="{Binding SelectedDay.HasTheme}"
+                               Style="{StaticResource TvCardTitle}" LineBreakMode="WordWrap" />
+                        <HorizontalStackLayout Spacing="10">
+                            <Label Text="{Binding SelectedDay.StopCountText}" Style="{StaticResource TvBody}" FontSize="14" />
+                            <Label Text="{Binding SelectedDay.CostSummaryText}" Style="{StaticResource TvBody}" FontSize="14"
+                                   TextColor="{StaticResource TourvexTeal}" />
+                        </HorizontalStackLayout>
+                        <Label Text="{Binding SelectedDay.Notes}" IsVisible="{Binding SelectedDay.HasNotes}"
+                               Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
+                    </VerticalStackLayout>
+
+                    <!-- One card per stop -->
+                    <VerticalStackLayout x:Name="StopList" Spacing="16" BindableLayout.ItemsSource="{Binding Stops}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:StopCardViewModel">
+                                <Border Style="{StaticResource TvCard}" Padding="0" Loaded="OnStopLoaded"
+                                        SemanticProperties.Description="{Binding Name}">
+                                    <Border.Shadow>
+                                        <Shadow Brush="#0F2454" Opacity="0.08" Radius="20" Offset="0,10" />
+                                    </Border.Shadow>
+                                    <Grid ColumnDefinitions="6,*">
+                                        <!-- Coloured edge by time of day -->
+                                        <BoxView>
+                                            <BoxView.Style>
+                                                <Style TargetType="BoxView">
+                                                    <Setter Property="Color" Value="{StaticResource TourvexTeal}" />
+                                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger TargetType="BoxView" Binding="{Binding TimeSlotText}" Value="Morning">
+                                                            <Setter Property="Color" Value="{StaticResource TourvexSunset}" />
+                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexSunset}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="BoxView" Binding="{Binding TimeSlotText}" Value="Evening">
+                                                            <Setter Property="Color" Value="{StaticResource TourvexNavy}" />
+                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexNavy}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </BoxView.Style>
+                                        </BoxView>
+                                        <VerticalStackLayout Grid.Column="1" Padding="20,18" Spacing="8">
+                                            <!-- Time slot and times -->
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                                <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="12,4"
+                                                        VerticalOptions="Center">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger TargetType="Border" Binding="{Binding TimeSlotText}" Value="Morning">
+                                                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexSunsetSoft}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger TargetType="Border" Binding="{Binding TimeSlotText}" Value="Evening">
+                                                                    <Setter Property="BackgroundColor" Value="#E3E8F4" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <Label Text="{Binding TimeSlotText}" FontFamily="BarlowSemiSemibold" FontSize="13"
+                                                           TextColor="{StaticResource TourvexNavy}" />
+                                                </Border>
+                                                <HorizontalStackLayout Grid.Column="1" Spacing="6" IsVisible="{Binding HasTimeRange}"
+                                                                       VerticalOptions="Center">
+                                                    <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10"
+                                                          Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13" />
+                                                    <Label Text="{Binding TimeRangeText}" Style="{StaticResource TvBody}" FontSize="14"
+                                                           VerticalOptions="Center" />
+                                                </HorizontalStackLayout>
+                                                <Label Grid.Column="2" Text="{Binding Order, StringFormat='#{0}'}" Style="{StaticResource TvBody}"
+                                                       FontSize="13" VerticalOptions="Center" />
+                                            </Grid>
+                                            <!-- Name -->
+                                            <Label Text="{Binding Name}" Style="{StaticResource TvCardTitle}" FontSize="24"
+                                                   LineBreakMode="WordWrap" />
+                                            <!-- Category -->
+                                            <HorizontalStackLayout Spacing="7">
+                                                <Path Data="M1.5,1.5 L8,1.5 L14.5,8 L8,14.5 L1.5,8 Z M4.6,4.6 L4.7,4.7"
+                                                      Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13" />
+                                                <Label Text="{Binding Category}" Style="{StaticResource TvBody}" FontSize="14"
+                                                       VerticalOptions="Center" />
+                                            </HorizontalStackLayout>
+                                            <!-- Address -->
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z"
+                                                      Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13"
+                                                      VerticalOptions="Start" Margin="0,3,0,0" />
+                                                <Label Grid.Column="1" Text="{Binding Address}" Style="{StaticResource TvBody}" FontSize="14" />
+                                            </Grid>
+                                            <!-- Description -->
+                                            <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
+                                                   Style="{StaticResource TvBody}" FontSize="15" />
+                                            <!-- Cost -->
+                                            <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,4,0,0" />
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                <Path Data="M1.5,4.5 L14.5,4.5 L14.5,13.5 L1.5,13.5 Z M1.5,4.5 L11.5,1.5 L11.5,4.5 M11,9 L11.6,9"
+                                                      Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
+                                                <Label Grid.Column="1" Text="Estimated cost" Style="{StaticResource TvBody}" FontSize="14"
+                                                       VerticalOptions="Center" />
+                                                <Label Grid.Column="2" Text="{Binding CostText}" Style="{StaticResource TvPrice}" FontSize="22"
+                                                       VerticalOptions="Center" />
+                                            </Grid>
+                                        </VerticalStackLayout>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!-- Save -->
+                    <Border Style="{StaticResource TvSection}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="AI suggestions: check opening hours, prices and bookings before you go."
+                                   Style="{StaticResource TvBody}" FontSize="13" />
+                            <controls:ArrowButton Text="{Binding SaveButtonText}" Command="{Binding SaveCommand}"
+                                                  IsBusy="{Binding IsSaving}" Glow="True" AutomationId="SaveTripButton">
+                                <controls:ArrowButton.Triggers>
+                                    <DataTrigger TargetType="controls:ArrowButton" Binding="{Binding IsSaved}" Value="True">
+                                        <Setter Property="Icon" Value="M2,8.5 L6,12.5 L14,3.5" />
+                                        <Setter Property="Glow" Value="False" />
+                                    </DataTrigger>
+                                </controls:ArrowButton.Triggers>
+                            </controls:ArrowButton>
+                            <Label Text="{Binding SaveError}" IsVisible="{Binding HasSaveError}" Style="{StaticResource TvError}"
+                                   AutomationId="TripSaveError" />
+                            <Label Text="{Binding SaveMessage}" IsVisible="{Binding HasSaveMessage}" Style="{StaticResource TvInfo}"
+                                   AutomationId="TripSaveMessage" />
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

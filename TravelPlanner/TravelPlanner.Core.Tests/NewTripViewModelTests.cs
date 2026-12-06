@@ -102,7 +102,7 @@ public sealed class NewTripViewModelTests
     }
 
     [Fact]
-    public async Task SuccessfulSaveSendsTheTripAndGoesBack()
+    public async Task SuccessfulSaveCreatesGeneratesAndOpensTheTripPage()
     {
         var vm = await ReadyAsync("  Lisbon  ", "Food", "Beaches");
         vm.StartDate = Day(12);
@@ -115,7 +115,13 @@ public sealed class NewTripViewModelTests
         Assert.Equal(TripTestData.Today.AddDays(16), request.EndDate);
         Assert.Equal(TripBudgetLevel.Low, request.BudgetLevel);
         Assert.Equal(new[] { 1, 7 }, request.InterestIds);
-        Assert.Equal(1, navigation.BackCalls);
+        Assert.Equal(1, api.GenerateCalls);
+        var saved0 = Assert.Single((await api.Inner.GetTripsAsync()).Items);
+        // New Trip is replaced by the Trip page, so Back returns to My Trips.
+        Assert.Equal((saved0.Id, true), Assert.Single(navigation.TripsOpened));
+        Assert.Equal(0, navigation.BackCalls);
+        Assert.Equal(TripStatusDto.Ready, saved0.Status);
+        Assert.NotNull(await api.Inner.GetItineraryAsync(saved0.Id));
         Assert.False(vm.HasError);
         Assert.False(vm.IsBusy);
         var saved = Assert.Single((await api.Inner.GetTripsAsync()).Items);
@@ -189,7 +195,7 @@ public sealed class NewTripViewModelTests
         api.Error = null;
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.False(vm.HasError);
-        Assert.Equal(1, navigation.BackCalls);
+        Assert.Single(navigation.TripsOpened);
     }
 
     [Fact]
@@ -227,5 +233,99 @@ public sealed class NewTripViewModelTests
         await vm.CancelCommand.ExecuteAsync(null);
         Assert.Equal(1, navigation.BackCalls);
         Assert.Equal(0, api.CreateCalls);
+    }
+
+    [Fact]
+    public async Task GenerationShowsTheActivityIndicatorAndLocksTheForm()
+    {
+        var vm = await ReadyAsync("Lisbon");
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.OnGenerate = () => pending.Task;
+        var save = vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(vm.IsGenerating);
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.CanEdit);
+        Assert.Contains("Planning your days in Lisbon", vm.BusyText);
+        Assert.False(vm.CancelCommand.CanExecute(null));
+        Assert.Empty(navigation.TripsOpened);
+        pending.SetResult();
+        await save;
+        Assert.False(vm.IsGenerating);
+        Assert.Single(navigation.TripsOpened);
+    }
+
+    [Theory]
+    [InlineData("api")]
+    [InlineData("network")]
+    [InlineData("timeout")]
+    public async Task GenerationFailureShowsTheErrorAndRetryGeneratesTheSameTrip(string failure)
+    {
+        var vm = await ReadyAsync();
+        Exception error = failure switch
+        {
+            "api" => new TripsApiException("The itinerary service took too long to respond. Please try again."),
+            "network" => new HttpRequestException(),
+            _ => new TaskCanceledException()
+        };
+        api.OnGenerate = () => Task.FromException(error);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasGenerationError);
+        Assert.False(vm.HasError);
+        Assert.False(vm.IsGenerating);
+        Assert.Empty(navigation.TripsOpened);
+        // The trip exists now: the form is locked, Create is replaced by Retry, and leaving is allowed.
+        Assert.Equal(1, api.CreateCalls);
+        Assert.NotNull(vm.CreatedTripId);
+        Assert.False(vm.CanEdit);
+        Assert.False(vm.ShowCreateButton);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.True(vm.RetryGenerationCommand.CanExecute(null));
+        Assert.True(vm.CancelCommand.CanExecute(null));
+
+        api.OnGenerate = () => Task.CompletedTask;
+        await vm.RetryGenerationCommand.ExecuteAsync(null);
+        Assert.False(vm.HasGenerationError);
+        Assert.Equal(1, api.CreateCalls);
+        Assert.Equal(2, api.GenerateCalls);
+        Assert.Equal((vm.CreatedTripId!.Value, true), Assert.Single(navigation.TripsOpened));
+    }
+
+    [Fact]
+    public async Task GenerationFailureFromTheFakeApiCanBeRetried()
+    {
+        var vm = await ReadyAsync();
+        api.Inner.FailNextGenerations = 1;
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("The itinerary service took too long to respond. Please try again.", vm.GenerationError);
+        Assert.Equal(TripStatusDto.Failed, (await api.Inner.GetTripAsync(vm.CreatedTripId!.Value)).Status);
+        await vm.RetryGenerationCommand.ExecuteAsync(null);
+        Assert.False(vm.HasGenerationError);
+        Assert.Equal(TripStatusDto.Ready, (await api.Inner.GetTripAsync(vm.CreatedTripId!.Value)).Status);
+    }
+
+    [Fact]
+    public async Task ClosingThePageDuringGenerationDoesNotNavigateOrShowAnError()
+    {
+        var vm = await ReadyAsync();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.OnGenerate = () => pending.Task;
+        var save = vm.SaveCommand.ExecuteAsync(null);
+        vm.SaveCommand.Cancel();
+        pending.SetException(new TaskCanceledException());
+        await save;
+        Assert.Empty(navigation.TripsOpened);
+        Assert.False(vm.HasGenerationError);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task ExpiredSessionDuringGenerationShowsNoError()
+    {
+        var vm = await ReadyAsync();
+        api.OnGenerate = () => Task.FromException(new UnauthorizedSessionException());
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.HasGenerationError);
+        Assert.Empty(navigation.TripsOpened);
     }
 }

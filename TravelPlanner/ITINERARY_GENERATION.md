@@ -84,6 +84,15 @@ The workflow has a shared **20-second deadline** for generation, its retry, and 
 
 Each successful run saves the next revision (maximum existing revision + 1), its days/stops and `IsCurrent = true`. Previous revisions remain stored with `IsCurrent = false`. Saving, enrichment and publishing the revision are one transaction, so a failed attempt keeps the previous current revision intact. Runs finish as `Succeeded` with the trip `Ready`, or `Failed` with the trip `Failed`, completion time, duration, error code and safe message. Request cancellation also records failure using a separate short cleanup deadline. This is request-scoped execution; recovery after process termination is not a durable job/recovery system.
 
+### Reading and saving the itinerary
+
+A new revision is saved as a **draft** (`ItineraryStatus.Draft`). The app's Trip page shows it with a Save button:
+
+- `GET /api/trips/{id}/itinerary` returns the current revision: `{ "itineraryId", "revisionNumber", "isSaved", "days" }`, with days in order and each day's stops by `sortOrder`. It returns 404 `"Trip not found."` for missing or other users' trips, and 404 `"This trip has no itinerary yet. Generate one first."` when the trip has never been generated successfully.
+- `POST /api/trips/{id}/itinerary/save` (no body) marks the current revision saved and returns the same shape. Saving again is harmless. It returns 409 while the trip is generating, and the same 404s as above.
+
+Generating again creates a new draft revision that replaces the saved one as current; the older revision stays stored.
+
 Failures return `{ "generationRunId": 123, "code": "Timeout", "message": "Itinerary generation took too long. Please try again." }`. The app can show `message`. HTTP statuses are 504 for timeout, 502 for invalid/blocked output, 429 for provider quota, and 503 for unavailable/unconfigured services. Provider payloads and exception details are not returned or logged.
 
 `IPlacesEnricher.EnrichAsync(Itinerary, CancellationToken)` receives the saved aggregate, including stop IDs, inside the publication transaction. The workflow saves its modifications before marking success. The registered implementation is `PlacesEnricher` (Google Places lookups and stop ordering, see [PLACES_ENRICHMENT.md](PLACES_ENRICHMENT.md)); `NoOpPlacesEnricher` remains for tests. Enrichers must honor cancellation and should avoid irreversible external writes because database rollback cannot undo those.

@@ -13,6 +13,16 @@ public interface ITripsApi
     Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, CancellationToken cancellationToken = default);
     Task DeleteTripAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// POST /api/trips/{id}/generate: plans the trip's days with AI and saves them as a draft itinerary.
+    /// Can take up to about 20 seconds. Failures throw <see cref="TripsApiException"/> with the server's message.
+    /// </summary>
+    Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>GET /api/trips/{id}/itinerary: the current itinerary, or null when the trip hasn't been planned yet.</summary>
+    Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>POST /api/trips/{id}/itinerary/save: keeps the current (draft) itinerary.</summary>
+    Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A trip request failed. The message is safe to show to the user.</summary>

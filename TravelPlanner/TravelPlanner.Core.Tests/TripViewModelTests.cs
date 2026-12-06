@@ -1,0 +1,489 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using TravelPlanner.Core.Dtos;
+using TravelPlanner.Core.Services;
+using TravelPlanner.Core.ViewModels;
+
+namespace TravelPlanner.Core.Tests;
+
+public sealed class TripViewModelTests
+{
+    private readonly StubTripsApi api = new();
+    private readonly StubNavigation navigation = new();
+
+    private TripViewModel Create(int id) => new(api, navigation, TripTestData.Clock()) { TripId = id };
+
+    private async Task<(TripViewModel Vm, int Id)> PlannedTripAsync(int days = 3)
+    {
+        var trip = api.Seed("Lisbon", 10, days, 1, 3);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        var vm = Create(trip.Id);
+        await vm.LoadCommand.ExecuteAsync(null);
+        return (vm, trip.Id);
+    }
+
+    [Fact]
+    public async Task LoadShowsOneButtonPerDayAndSelectsTheFirstDay()
+    {
+        var (vm, _) = await PlannedTripAsync(days: 3);
+        Assert.True(vm.ShowContent);
+        Assert.False(vm.ShowLoading);
+        Assert.False(vm.ShowNoItinerary);
+        Assert.Equal("Lisbon", vm.Title);
+        Assert.Equal(new[] { "Day 1", "Day 2", "Day 3" }, vm.Days.Select(d => d.Label));
+        Assert.Same(vm.Days[0], vm.SelectedDay);
+        Assert.True(vm.Days[0].IsSelected);
+        Assert.False(vm.Days[1].IsSelected);
+        Assert.Same(vm.Days[0].Stops, vm.Stops);
+        Assert.NotEmpty(vm.Stops);
+    }
+
+    [Fact]
+    public async Task SelectingADayShowsItsStopsInOrder()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.SelectDayCommand.Execute(vm.Days[1]);
+        Assert.Same(vm.Days[1], vm.SelectedDay);
+        Assert.False(vm.Days[0].IsSelected);
+        Assert.True(vm.Days[1].IsSelected);
+        Assert.Contains(nameof(TripViewModel.Stops), changed);
+        Assert.Equal(vm.Stops.Select(s => s.Order).Order(), vm.Stops.Select(s => s.Order));
+        Assert.Equal(vm.Days[1].Day.Stops.Count, vm.Stops.Count);
+    }
+
+    [Fact]
+    public async Task StopCardsShowTimeSlotNameCategoryAddressDescriptionAndCost()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        var card = vm.Stops[0];
+        Assert.Equal("Morning", card.TimeSlotText);
+        Assert.Equal("09:00 – 10:30", card.TimeRangeText);
+        Assert.False(string.IsNullOrWhiteSpace(card.Name));
+        Assert.False(string.IsNullOrWhiteSpace(card.Category));
+        Assert.Equal("Lisbon city centre", card.Address);
+        Assert.True(card.HasDescription);
+        Assert.Matches(@"^(Free|\$[\d,.]+)$", card.CostText);
+    }
+
+    [Fact]
+    public async Task NewItineraryIsADraftAndSaveKeepsIt()
+    {
+        var (vm, id) = await PlannedTripAsync();
+        vm.SelectDayCommand.Execute(vm.Days[2]);
+        Assert.False(vm.IsSaved);
+        Assert.Equal("Save trip", vm.SaveButtonText);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(vm.IsSaved);
+        Assert.Equal("Saved", vm.SaveButtonText);
+        Assert.Equal("Saved to your trips", vm.SavedStateText);
+        Assert.True(vm.HasSaveMessage);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.Same(vm.Days[2], vm.SelectedDay);
+        Assert.True((await api.Inner.GetItineraryAsync(id))!.IsSaved);
+        Assert.Equal(1, api.SaveItineraryCalls);
+    }
+
+    [Fact]
+    public async Task SavedItineraryOpensAsSaved()
+    {
+        var (first, id) = await PlannedTripAsync();
+        await first.SaveCommand.ExecuteAsync(null);
+        var vm = Create(id);
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.True(vm.IsSaved);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData("api")]
+    [InlineData("network")]
+    [InlineData("timeout")]
+    public async Task SaveErrorsAreVisibleAndSaveCanBeTriedAgain(string failure)
+    {
+        var (vm, _) = await PlannedTripAsync();
+        api.Error = failure switch
+        {
+            "api" => new TripsApiException("Wait for generation to finish before saving this trip."),
+            "network" => new HttpRequestException(),
+            _ => new TaskCanceledException()
+        };
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(vm.HasSaveError);
+        Assert.False(vm.IsSaved);
+        Assert.False(vm.IsSaving);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        api.Error = null;
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.HasSaveError);
+        Assert.True(vm.IsSaved);
+    }
+
+    [Fact]
+    public async Task SavingStateBlocksDuplicateSaves()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.OnCall = () => pending.Task;
+        var save = vm.SaveCommand.ExecuteAsync(null);
+        Assert.True(vm.IsSaving);
+        Assert.Equal("Saving…", vm.SaveButtonText);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        pending.SetResult();
+        await save;
+        Assert.Equal(1, api.SaveItineraryCalls);
+    }
+
+    [Fact]
+    public async Task TripWithoutItineraryOffersToPlanItAndShowsTheResult()
+    {
+        var trip = api.Seed("Kyoto", 20, 2, 4);
+        var vm = Create(trip.Id);
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowNoItinerary);
+        Assert.False(vm.ShowContent);
+        Assert.True(vm.ShowGenerateButton);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+
+        await vm.GenerateCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowContent);
+        Assert.Equal(2, vm.Days.Count);
+        Assert.False(vm.IsSaved);
+        Assert.Equal("Itinerary ready", vm.Header!.StatusText);
+    }
+
+    [Fact]
+    public async Task FailedPlanningShowsTheErrorAndRetryWorks()
+    {
+        var trip = api.Seed("Kyoto", 20, 2, 4);
+        var vm = Create(trip.Id);
+        await vm.LoadCommand.ExecuteAsync(null);
+        api.Inner.FailNextGenerations = 1;
+        await vm.GenerateCommand.ExecuteAsync(null);
+        Assert.True(vm.HasGenerationError);
+        Assert.False(vm.ShowGenerateButton);
+        Assert.True(vm.ShowNoItinerary);
+        Assert.True(vm.GenerateCommand.CanExecute(null));
+
+        await vm.GenerateCommand.ExecuteAsync(null);
+        Assert.False(vm.HasGenerationError);
+        Assert.True(vm.ShowContent);
+        Assert.Equal(2, api.GenerateCalls);
+    }
+
+    [Fact]
+    public async Task GeneratingShowsProgressAndBlocksSaveAndDuplicates()
+    {
+        var trip = api.Seed("Kyoto", 20, 2, 4);
+        var vm = Create(trip.Id);
+        await vm.LoadCommand.ExecuteAsync(null);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.OnGenerate = () => pending.Task;
+        var generate = vm.GenerateCommand.ExecuteAsync(null);
+        Assert.True(vm.IsGenerating);
+        Assert.False(vm.ShowGenerateButton);
+        Assert.False(vm.GenerateCommand.CanExecute(null));
+        pending.SetResult();
+        await generate;
+        Assert.False(vm.IsGenerating);
+        Assert.Equal(1, api.GenerateCalls);
+    }
+
+    [Theory]
+    [InlineData("api", "Trip not found.")]
+    [InlineData("network", "Cannot reach TravelPlanner. Check your connection and try again.")]
+    [InlineData("timeout", "Loading this trip took too long. Please try again.")]
+    public async Task LoadErrorsAreVisibleAndRetryWorks(string failure, string message)
+    {
+        var trip = api.Seed("Lisbon", 10);
+        var vm = Create(trip.Id);
+        api.Error = failure switch
+        {
+            "api" => new TripsApiException("Trip not found."),
+            "network" => new HttpRequestException(),
+            _ => new TaskCanceledException()
+        };
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(message, vm.LoadError);
+        Assert.False(vm.ShowContent);
+        Assert.False(vm.ShowNoItinerary);
+        api.Error = null;
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.False(vm.HasLoadError);
+        Assert.True(vm.ShowNoItinerary);
+    }
+
+    [Fact]
+    public async Task ExpiredSessionShowsNoError()
+    {
+        var trip = api.Seed("Lisbon", 10);
+        var vm = Create(trip.Id);
+        api.Error = new UnauthorizedSessionException();
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.False(vm.HasLoadError);
+    }
+
+    [Fact]
+    public async Task LoadingShowsTheSpinnerUntilTheTripArrives()
+    {
+        var trip = api.Seed("Lisbon", 10);
+        var vm = Create(trip.Id);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.OnCall = () => pending.Task;
+        var load = vm.LoadCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowLoading);
+        pending.SetResult();
+        await load;
+        Assert.False(vm.ShowLoading);
+    }
+
+    [Fact]
+    public async Task BackGoesBack()
+    {
+        var vm = Create(1);
+        await vm.BackCommand.ExecuteAsync(null);
+        Assert.Equal(1, navigation.BackCalls);
+    }
+
+    [Fact]
+    public void OpenTripFromMyTripsNavigatesToTheTripPage()
+    {
+        var trips = new MyTripsViewModel(api, new StubSession(), navigation, new StubDialogs(), TripTestData.Clock());
+        trips.OpenTripCommand.Execute(new TripCardViewModel(TripTestData.Summary(7, "Rome", 5), TripTestData.Today));
+        Assert.Equal((7, false), Assert.Single(navigation.TripsOpened));
+    }
+}
+
+public sealed class StopCardViewModelTests
+{
+    private static ItineraryStopDto Stop(decimal? cost = 12m, string? currency = "EUR", TimeOnly? start = null, TimeOnly? end = null,
+        string? category = "Museum", string? address = "Rua Augusta 1", string? description = "Tiles and history.") => new()
+    {
+        SortOrder = 1, TimeSlot = ItineraryTimeSlot.Afternoon, StartTimeLocal = start, EndTimeLocal = end,
+        DisplayName = "Tile Museum", Category = category, ShortDescription = description, DisplayAddress = address,
+        DisplayLatitude = null, DisplayLongitude = null, EstimatedCost = cost, CurrencyCode = currency,
+        EstimatedVisitMinutes = 60, TravelMinutesFromPrevious = 0
+    };
+
+    [Theory]
+    [InlineData(null, "EUR", "Cost not available")]
+    [InlineData("0", "EUR", "Free")]
+    [InlineData("12", "EUR", "€12")]
+    [InlineData("12.5", "USD", "$12.50")]
+    [InlineData("1500", "JPY", "¥1,500")]
+    [InlineData("250000", "LBP", "250,000 LBP")]
+    [InlineData("8", null, "8")]
+    public void CostIsFormattedWithTheCurrency(string? amount, string? currency, string expected)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            var cost = amount is null ? (decimal?)null : decimal.Parse(amount, CultureInfo.InvariantCulture);
+            Assert.Equal(expected, new StopCardViewModel(Stop(cost, currency)).CostText);
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
+    public void MissingDetailsHaveFriendlyText()
+    {
+        var card = new StopCardViewModel(Stop(category: " ", address: null, description: null));
+        Assert.Equal("Place to visit", card.Category);
+        Assert.Equal("Address not available", card.Address);
+        Assert.False(card.HasAddress);
+        Assert.False(card.HasDescription);
+        Assert.False(card.HasTimeRange);
+        Assert.Equal("Afternoon", card.TimeSlotText);
+    }
+
+    [Fact]
+    public void TimeRangeUsesTwentyFourHourTimes()
+    {
+        Assert.Equal("14:00 – 15:30", new StopCardViewModel(Stop(start: new TimeOnly(14, 0), end: new TimeOnly(15, 30))).TimeRangeText);
+        Assert.Equal("14:00", new StopCardViewModel(Stop(start: new TimeOnly(14, 0))).TimeRangeText);
+    }
+
+    [Fact]
+    public void DayTotalsKnownCostsInOneCurrency()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            var day = new ItineraryDayDto
+            {
+                DayNumber = 2, ItineraryDate = new DateOnly(2026, 12, 29), Theme = "Old town", Notes = null,
+                Stops = [Stop(10m) with { SortOrder = 2 }, Stop(null) with { SortOrder = 1 }, Stop(5.5m) with { SortOrder = 3 }]
+            };
+            var vm = new TripDayViewModel(day);
+            Assert.Equal("Day 2", vm.Label);
+            Assert.Equal(new[] { 1, 2, 3 }, vm.Stops.Select(s => s.Order));
+            Assert.Equal("About €15.50 per person", vm.CostSummaryText);
+            Assert.Equal("3 stops", vm.StopCountText);
+            var mixed = new TripDayViewModel(day with { Stops = [Stop(10m), Stop(5m, "USD") with { SortOrder = 2 }] });
+            Assert.Equal("", mixed.CostSummaryText);
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+}
+
+public sealed class FakeTripsApiItineraryTests
+{
+    [Fact]
+    public async Task ReadySampleTripsAlreadyHaveSavedItineraries()
+    {
+        var fake = new FakeTripsApi(TripTestData.Clock());
+        var trips = (await fake.GetTripsAsync()).Items;
+        foreach (var trip in trips)
+        {
+            var itinerary = await fake.GetItineraryAsync(trip.Id);
+            Assert.Equal(trip.Status == TripStatusDto.Ready, itinerary is not null);
+            if (itinerary is not null)
+            {
+                Assert.True(itinerary.IsSaved);
+                Assert.Equal(trip.EndDate.DayNumber - trip.StartDate.DayNumber + 1, itinerary.Days.Count);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GenerateCreatesADraftRevisionPerDayAndSaveKeepsIt()
+    {
+        var fake = new FakeTripsApi(TripTestData.Clock(), includeSampleTrips: false);
+        var trip = await fake.CreateTripAsync(new TripRequest
+        {
+            DestinationName = "Rome", StartDate = TripTestData.Today.AddDays(5), EndDate = TripTestData.Today.AddDays(7), InterestIds = [1, 3]
+        });
+        var first = await fake.GenerateItineraryAsync(trip.Id);
+        Assert.Equal(1, first.RevisionNumber);
+        Assert.Equal(3, first.Days.Count);
+        Assert.All(first.Days, day => Assert.InRange(day.Stops.Count, 3, 6));
+        Assert.False((await fake.GetItineraryAsync(trip.Id))!.IsSaved);
+        Assert.Equal(TripStatusDto.Ready, (await fake.GetTripAsync(trip.Id)).Status);
+
+        Assert.True((await fake.SaveItineraryAsync(trip.Id)).IsSaved);
+        var second = await fake.GenerateItineraryAsync(trip.Id);
+        Assert.Equal(2, second.RevisionNumber);
+        Assert.False((await fake.GetItineraryAsync(trip.Id))!.IsSaved);
+    }
+
+    [Fact]
+    public async Task SaveWithoutItineraryAndUnknownTripsFail()
+    {
+        var fake = new FakeTripsApi(TripTestData.Clock(), includeSampleTrips: false);
+        var trip = await fake.CreateTripAsync(new TripRequest
+        {
+            DestinationName = "Rome", StartDate = TripTestData.Today.AddDays(5), EndDate = TripTestData.Today.AddDays(5), InterestIds = [1]
+        });
+        Assert.Null(await fake.GetItineraryAsync(trip.Id));
+        var error = await Assert.ThrowsAsync<TripsApiException>(() => fake.SaveItineraryAsync(trip.Id));
+        Assert.Equal("This trip has no itinerary yet. Generate one first.", error.Message);
+        await Assert.ThrowsAsync<TripsApiException>(() => fake.GenerateItineraryAsync(999));
+        await Assert.ThrowsAsync<TripsApiException>(() => fake.GetItineraryAsync(999));
+    }
+
+    [Fact]
+    public async Task PastTripsCannotBeGenerated()
+    {
+        var fake = new FakeTripsApi(TripTestData.Clock());
+        var past = (await fake.GetTripsAsync()).Items.Single(t => t.DestinationName == "Reykjavík");
+        var error = await Assert.ThrowsAsync<TripsApiException>(() => fake.GenerateItineraryAsync(past.Id));
+        Assert.Contains("must start today or later", error.Message);
+    }
+}
+
+public sealed class TripsApiItineraryTests
+{
+    private static HttpClient Client(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) =>
+        new(new StubHttpHandler(send)) { BaseAddress = new Uri("https://api.example/") };
+
+    private static HttpClient Returning(HttpStatusCode status, string body = "") =>
+        Client(_ => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") }));
+
+    private static readonly ItineraryDayDto Day = new()
+    {
+        DayNumber = 1, ItineraryDate = new DateOnly(2026, 12, 1), Theme = null, Notes = null, Stops = []
+    };
+
+    [Fact]
+    public async Task GeneratePostsToTheTripAndReadsTheResult()
+    {
+        var expected = new TripGenerationDto(4, 9, 2, TripStatusDto.Ready, [Day]);
+        using var client = Client(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/api/trips/5/generate", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(expected) });
+        });
+        var result = await new TripsApi(client).GenerateItineraryAsync(5);
+        Assert.Equal(9, result.ItineraryId);
+        Assert.Equal(2, result.RevisionNumber);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.GatewayTimeout, "{\"generationRunId\":3,\"code\":\"Timeout\",\"message\":\"The itinerary service timed out.\"}", "The itinerary service timed out.")]
+    [InlineData(HttpStatusCode.BadGateway, "{\"generationRunId\":3,\"code\":\"InvalidResponse\",\"message\":\"The itinerary service returned an invalid response.\"}", "The itinerary service returned an invalid response.")]
+    [InlineData(HttpStatusCode.Conflict, "{\"message\":\"This trip is already generating. Please wait for it to finish.\"}", "This trip is already generating. Please wait for it to finish.")]
+    [InlineData(HttpStatusCode.BadRequest, "{\"message\":\"Check the trip dates and details before generating.\"}", "Check the trip dates and details before generating.")]
+    [InlineData(HttpStatusCode.TooManyRequests, "", "You've generated a lot of itineraries recently. Please wait a while and try again.")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "", "Your itinerary couldn't be generated. Please try again.")]
+    [InlineData(HttpStatusCode.NotFound, "{\"message\":\"Trip not found.\"}", "Trip not found.")]
+    public async Task GenerateErrorsUseTheServerMessage(HttpStatusCode status, string body, string expected)
+    {
+        using var client = Returning(status, body);
+        var error = await Assert.ThrowsAsync<TripsApiException>(() => new TripsApi(client).GenerateItineraryAsync(5));
+        Assert.Equal(expected, error.Message);
+    }
+
+    [Fact]
+    public async Task GenerateWithAnEndedSessionThrowsUnauthorized()
+    {
+        using var client = Returning(HttpStatusCode.Unauthorized);
+        await Assert.ThrowsAsync<UnauthorizedSessionException>(() => new TripsApi(client).GenerateItineraryAsync(5));
+    }
+
+    [Fact]
+    public async Task GetItineraryReadsItOrReturnsNullWhenNotPlanned()
+    {
+        var expected = new TripItineraryDto(9, 1, false, [Day]);
+        using var client = Client(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            return Task.FromResult(request.RequestUri!.AbsolutePath == "/api/trips/5/itinerary"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(expected) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = JsonContent.Create(new ApiError("This trip has no itinerary yet. Generate one first.")) });
+        });
+        var api = new TripsApi(client);
+        Assert.Equal(9, (await api.GetItineraryAsync(5))!.ItineraryId);
+        Assert.Null(await api.GetItineraryAsync(6));
+    }
+
+    [Fact]
+    public async Task SavePostsAndReadsTheSavedItinerary()
+    {
+        using var client = Client(request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/api/trips/5/itinerary/save", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new TripItineraryDto(9, 1, true, [Day])) });
+        });
+        Assert.True((await new TripsApi(client).SaveItineraryAsync(5)).IsSaved);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "{\"message\":\"Wait for generation to finish before saving this trip.\"}", "Wait for generation to finish before saving this trip.")]
+    [InlineData(HttpStatusCode.NotFound, "{\"message\":\"This trip has no itinerary yet. Generate one first.\"}", "This trip has no itinerary yet. Generate one first.")]
+    [InlineData(HttpStatusCode.InternalServerError, "", "Your trip couldn't be saved. Please try again.")]
+    public async Task SaveErrorsBecomeReadableMessages(HttpStatusCode status, string body, string expected)
+    {
+        using var client = Returning(status, body);
+        var error = await Assert.ThrowsAsync<TripsApiException>(() => new TripsApi(client).SaveItineraryAsync(5));
+        Assert.Equal(expected, error.Message);
+    }
+}

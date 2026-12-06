@@ -9,6 +9,10 @@ public static class ApiSettings
     public static bool UseFakeTrips =>
         UseFakeTripsByDefault || Environment.GetEnvironmentVariable("TRAVELPLANNER_FAKE_TRIPS") == "1";
 
+    /// <summary>With sample trips: how many generations fail first (TRAVELPLANNER_FAKE_FAIL_GENERATIONS), to try Retry.</summary>
+    public static int FakeFailedGenerations =>
+        int.TryParse(Environment.GetEnvironmentVariable("TRAVELPLANNER_FAKE_FAIL_GENERATIONS"), out var count) ? Math.Max(0, count) : 0;
+
     public static Uri BaseAddress
     {
         get
