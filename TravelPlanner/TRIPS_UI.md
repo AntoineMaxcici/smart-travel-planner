@@ -1,4 +1,4 @@
-# My Trips and New Trip pages
+# My Trips, New Trip and Trip pages
 
 After signing in, users land on **My Trips** (`MyTripsPage` + `MyTripsViewModel`). It lists their trips from
 `GET /api/trips`, newest start date first, 20 at a time (more load as you scroll), with pull to refresh. Each card
@@ -7,8 +7,29 @@ shows the destination, dates, duration, interests, budget, status and a countdow
 
 **New Trip** (`NewTripPage` + `NewTripViewModel`) has a destination entry, start and end DatePickers, interest chips
 loaded from `GET /api/interests`, and a budget Picker. It checks the same rules as the API before sending
-(`TripRequest` validation, no start date in the past, at most 14 days, at least one interest), creates the trip with
-`POST /api/trips`, and returns to My Trips, which reloads.
+(`TripRequest` validation, no start date in the past, at most 14 days, at least one interest). **Create trip** then:
+
+1. creates the trip with `POST /api/trips`;
+2. plans it with `POST /api/trips/{id}/generate`, showing an ActivityIndicator and "Planning your days in Lisbon… This
+   can take up to 20 seconds." The form is locked and Back is held meanwhile;
+3. on success, replaces New Trip with the **Trip** page, so Back returns to My Trips.
+
+If planning fails (timeout, provider error, quota, no connection), the page shows the server's message with **Retry**,
+which only calls generate again: the trip already exists, so it is never created twice. **Back to My Trips** leaves the
+trip there unplanned; it can be planned later from its Trip page.
+
+**Trip** (`TripPage` + `TripViewModel`) opens from New Trip or by tapping a card on My Trips (route `trip?id=5`). It
+loads `GET /api/trips/{id}` and `GET /api/trips/{id}/itinerary` and shows:
+
+- **day buttons** at the top ("Day 1", "Mon 28 Dec"), the selected one in teal;
+- the day's theme, number of stops and estimated total;
+- **one card per stop** with the time slot (coloured edge and pill: Morning, Afternoon, Evening) and times, name,
+  category, address, description and estimated cost ("Free", "$15", "€12.50", "250,000 LBP", or "Cost not available");
+- a **Save trip** button. A new plan is a draft; Save calls `POST /api/trips/{id}/itinerary/save` and the button turns
+  into "Saved" with a check. Opening a saved trip shows it as saved.
+
+A trip without a plan (still a draft, or its planning failed) shows **Plan my days**, with the same ActivityIndicator,
+error message and Retry.
 
 ## Code
 
@@ -18,9 +39,9 @@ loaded from `GET /api/interests`, and a budget Picker. It checks the same rules 
 | `TripsApi` (HTTP client for `/api/trips` and `/api/interests`) | `TravelPlanner.Core/Services/TripsApi.cs` |
 | `FakeTripsApi` (in-memory sample trips) | `TravelPlanner.Core/Services/FakeTripsApi.cs` |
 | `INavigationService`, `IDialogService` | `TravelPlanner.Core/Services/UiContracts.cs`, implemented in `TravelPlanner.Maui/Services` with Shell |
-| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `NewTripViewModel.cs`, `TripCardViewModel.cs` |
-| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml` |
-| Shell routes | `mytrips` (root, `AppShell.xaml`) and `newtrip` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
+| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `NewTripViewModel.cs`, `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`) |
+| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `TripPage.xaml` |
+| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip` and `trip?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
 | Styles | `TravelPlanner.Maui/Resources/Styles/Tourvex.xaml` and the palette in `Colors.xaml` |
 
 `TripsApi` uses the app's authenticated `HttpClient`, so `BearerTokenHandler` adds the access token. A 401 becomes
@@ -28,11 +49,17 @@ loaded from `GET /api/interests`, and a budget Picker. It checks the same rules 
 pages show no error for it. Other failures become `TripsApiException` with a message that is safe to show, including
 the API's validation messages.
 
-## Running without the API
+## Real API and running without it
 
-`FakeTripsApi` returns four sample trips and the eight seeded interests, and supports create, save and delete until
-the app closes. To use it, set the environment variable `TRAVELPLANNER_FAKE_TRIPS=1`, or change
-`UseFakeTripsByDefault` to `true` in `TravelPlanner.Maui/Services/ApiSettings.cs`. You still sign in normally.
+The app uses the real API (`TripsApi`) by default: the trip, generate and itinerary endpoints are all on `main`.
+Its HTTP client allows 60 seconds per request, because generation can take the API up to 20 seconds.
+
+`FakeTripsApi` is still there for working on the UI without the API, Gemini or Google keys. It returns four sample
+trips (the two "Ready" ones with saved plans) and the eight seeded interests, and supports create, save, delete,
+generate (about 3 seconds, sample stops built from the trip's interests), and loading and saving itineraries until the
+app closes. To use it, set the environment variable `TRAVELPLANNER_FAKE_TRIPS=1`, or change `UseFakeTripsByDefault`
+to `true` in `TravelPlanner.Maui/Services/ApiSettings.cs`. You still sign in normally. To see the error and Retry, also
+set `TRAVELPLANNER_FAKE_FAIL_GENERATIONS=1` (the first generation fails).
 
 ## Look
 
