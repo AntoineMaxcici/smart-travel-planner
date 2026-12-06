@@ -134,6 +134,9 @@ public sealed class TripsApiTests
     [InlineData(HttpStatusCode.BadRequest, "not json", "Check the trip details and try again.")]
     [InlineData(HttpStatusCode.NotFound, "{\"message\":\"Trip not found.\"}", "Trip not found.")]
     [InlineData(HttpStatusCode.NotFound, "", "Trip not found.")]
+    [InlineData(HttpStatusCode.GatewayTimeout, "{\"message\":\"Generation timed out. Retry your trip.\",\"code\":\"Timeout\",\"generationRunId\":12}", "Generation timed out. Retry your trip.")]
+    [InlineData(HttpStatusCode.Conflict, "{\"message\":\"This trip is already generating.\"}", "This trip is already generating.")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "{\"message\":\"The itinerary service is unavailable.\"}", "The itinerary service is unavailable.")]
     [InlineData(HttpStatusCode.TooManyRequests, "", "Too many requests. Please wait a moment and try again.")]
     [InlineData(HttpStatusCode.InternalServerError, "", "Your trip couldn't be created. Please try again.")]
     public async Task TranslatesErrorsIntoReadableMessages(HttpStatusCode status, string body, string expected)

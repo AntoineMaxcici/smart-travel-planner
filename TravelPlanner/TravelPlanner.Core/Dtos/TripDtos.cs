@@ -25,6 +25,8 @@ public sealed record TripSummaryDto
 // GET /api/trips/{id}, and the response of create and save.
 public sealed record TripDetailDto
 {
+    // Present on successful PUT regeneration; GET and save-only responses leave this null.
+    public TripGenerationDto? Generation { get; init; }
     public required int Id { get; init; }
     public required string DestinationName { get; init; }
     public required string? DestinationCountryCode { get; init; }

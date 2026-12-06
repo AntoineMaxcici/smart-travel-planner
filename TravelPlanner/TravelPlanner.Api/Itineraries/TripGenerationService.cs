@@ -11,7 +11,7 @@ using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Api.Itineraries;
 
-public sealed record TripGenerationResult(int StatusCode, object Body);
+public sealed record TripGenerationResult(int StatusCode, object Body, TripDetailDto? Trip = null);
 
 public sealed class TripGenerationService(AppDbContext database, IItineraryGenerator generator,
     IPlacesEnricher enricher, TimeProvider clock, IOptions<GeminiOptions> settings,
@@ -19,7 +19,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
-    public async Task<TripGenerationResult> GenerateAsync(int id, string userId, CancellationToken cancellationToken)
+    public async Task<TripGenerationResult> GenerateAsync(int id, string userId, CancellationToken cancellationToken,
+        TripRequest? changes = null)
     {
         Trip trip;
         GenerationRun run;
@@ -34,6 +35,21 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             trip = found;
             if (trip.Status == TripStatus.Generating)
                 return new(409, new ApiError("This trip is already generating. Please wait for it to finish."));
+            if (changes is not null)
+            {
+                var validation = new List<ValidationResult>();
+                if (!Validator.TryValidateObject(changes, new ValidationContext(changes), validation, true))
+                    return new(400, new ApiError(string.Join(" ", validation.Select(v => v.ErrorMessage))));
+                var interests = await database.Interests.Where(i => changes.InterestIds.Contains(i.Id))
+                    .ToListAsync(cancellationToken);
+                if (interests.Count != changes.InterestIds.Count)
+                    return new(400, new ApiError("Choose interests from the available interest list."));
+                trip.Apply(changes);
+                var wanted = changes.InterestIds.ToHashSet();
+                trip.TripInterests.RemoveAll(ti => !wanted.Contains(ti.InterestId));
+                foreach (var interest in interests.Where(i => trip.TripInterests.All(ti => ti.InterestId != i.Id)))
+                    trip.TripInterests.Add(new TripInterest { Interest = interest });
+            }
             input = trip.ToDetailDto().ToTripInput();
             try { ItineraryValidation.ValidateInput(input); }
             catch (ValidationException)
@@ -122,7 +138,7 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                         EstimatedCost = s.EstimatedCost, CurrencyCode = s.CurrencyCode,
                         EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious
                     }).ToArray()
-                }).ToArray()));
+                }).ToArray()), trip.ToDetailDto());
         }
         catch (Exception error)
         {
@@ -133,6 +149,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 : error is ItineraryGenerationException known ? known.Failure : GenerationFailure.Unavailable;
             var message = cancelled ? "Generation was cancelled. Please try again."
                 : new ItineraryGenerationException(failure).Message;
+            if (changes is not null)
+                message = $"Your changes were saved. Regeneration failed: {message}";
             // Do not log provider payloads, input or exception text.
             logger.LogWarning("Generation run {RunId} failed ({Code}).", run.Id, failure);
             database.ChangeTracker.Clear();

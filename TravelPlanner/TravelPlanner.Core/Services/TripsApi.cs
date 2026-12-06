@@ -102,6 +102,8 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
             HttpStatusCode.BadRequest => new TripsApiException(await ReadErrorAsync(response, "Check the trip details and try again.", cancellationToken)),
             HttpStatusCode.Conflict => new TripsApiException(await ReadErrorAsync(response, "This trip is busy. Please try again in a moment.", cancellationToken)),
             HttpStatusCode.TooManyRequests => new TripsApiException("Too many requests. Please wait a moment and try again."),
+            HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
+                => new TripsApiException(await ReadErrorAsync(response, fallback, cancellationToken)),
             _ => new TripsApiException(fallback)
         };
     }

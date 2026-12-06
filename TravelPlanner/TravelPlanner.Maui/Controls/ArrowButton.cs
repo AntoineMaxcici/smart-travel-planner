@@ -38,9 +38,13 @@ public sealed class ArrowButton : ContentView
         propertyChanged: (b, _, value) => ((ArrowButton)b).OnBusyChanged((bool)value));
     public static readonly BindableProperty GlowProperty = BindableProperty.Create(
         nameof(Glow), typeof(bool), typeof(ArrowButton), false,
-        propertyChanged: (b, _, value) => ((ArrowButton)b).pill.Shadow = (bool)value
-            ? new Shadow { Brush = new SolidColorBrush(Color.FromArgb("#2095AE")), Opacity = 0.4f, Radius = 18, Offset = new Point(0, 8) }
-            : null);
+        propertyChanged: (b, _, value) =>
+        {
+            var border = ((ArrowButton)b).pill;
+            if ((bool)value)
+                border.Shadow = new Shadow { Brush = new SolidColorBrush(Color.FromArgb("#2095AE")), Opacity = 0.4f, Radius = 18, Offset = new Point(0, 8) };
+            else border.ClearValue(ShadowProperty);
+        });
     public static readonly BindableProperty IconProperty = BindableProperty.Create(
         nameof(Icon), typeof(string), typeof(ArrowButton), TvIcons.ArrowRight,
         propertyChanged: (b, _, value) => ((ArrowButton)b).OnIconChanged((string?)value ?? TvIcons.ArrowRight));

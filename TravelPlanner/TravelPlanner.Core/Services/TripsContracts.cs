@@ -9,6 +9,7 @@ public interface ITripsApi
         CancellationToken cancellationToken = default);
     Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default);
     Task<TripDetailDto> CreateTripAsync(TripRequest request, CancellationToken cancellationToken = default);
+    // Saves and regenerates. Success includes Generation; failure may leave edits saved with the old current itinerary.
     Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, CancellationToken cancellationToken = default);
     Task DeleteTripAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default);

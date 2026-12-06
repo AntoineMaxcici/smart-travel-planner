@@ -77,6 +77,8 @@ Authorization: Bearer {{accessToken}}
 
 ###
 
+### Save and regenerate (response includes generation.revisionNumber and generation.days).
+### For save-only use /api/trips/1?regenerate=false instead.
 PUT {{TravelPlanner.Api_HostAddress}}/api/trips/1
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json

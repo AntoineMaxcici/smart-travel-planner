@@ -119,7 +119,7 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
             DestinationName = "Lyon", EndDate = Start.AddDays(4), BudgetLevel = TripBudgetLevel.Low,
             InterestIds = [3, 8], Notes = null
         };
-        using var response = await client.PutAsJsonAsync($"/api/trips/{created.Id}", changes);
+        using var response = await client.PutAsJsonAsync($"/api/trips/{created.Id}?regenerate=false", changes);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var saved = await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{created.Id}");
@@ -143,9 +143,9 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await database.Trips.Where(t => t.Id == created.Id).ExecuteUpdateAsync(t => t.SetProperty(x => x.StartDate, yesterday));
         }
-        using var unchangedStart = await client.PutAsJsonAsync($"/api/trips/{created.Id}", Paris() with { StartDate = yesterday, EndDate = yesterday.AddDays(3), Notes = "Day 2 notes" });
+        using var unchangedStart = await client.PutAsJsonAsync($"/api/trips/{created.Id}?regenerate=false", Paris() with { StartDate = yesterday, EndDate = yesterday.AddDays(3), Notes = "Day 2 notes" });
         Assert.Equal(HttpStatusCode.OK, unchangedStart.StatusCode);
-        using var movedIntoPast = await client.PutAsJsonAsync($"/api/trips/{created.Id}", Paris() with { StartDate = yesterday.AddDays(-1), EndDate = yesterday.AddDays(3) });
+        using var movedIntoPast = await client.PutAsJsonAsync($"/api/trips/{created.Id}?regenerate=false", Paris() with { StartDate = yesterday.AddDays(-1), EndDate = yesterday.AddDays(3) });
         Assert.Equal(HttpStatusCode.BadRequest, movedIntoPast.StatusCode);
     }
 
