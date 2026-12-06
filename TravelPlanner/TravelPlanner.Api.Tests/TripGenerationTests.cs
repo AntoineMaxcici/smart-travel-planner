@@ -19,6 +19,108 @@ namespace TravelPlanner.Api.Tests;
 
 public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
+    [Fact]
+    public async Task PutRegeneratesChangedDatesAndInterestsAndPreservesOldRevision()
+    {
+        TripInput? received = null;
+        var generator = new Generator { Work = (input, _) =>
+        {
+            received = input;
+            return Task.FromResult(ItineraryTestData.Days(input));
+        } };
+        using var host = Host(generator, new Enricher());
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using var first = await client.PostAsync($"/api/trips/{id}/generate", null);
+        first.EnsureSuccessStatusCode();
+        var old = (await first.Content.ReadFromJsonAsync<TripGenerationDto>())!;
+        var changes = Request() with { StartDate = Request().StartDate.AddDays(4), EndDate = Request().StartDate.AddDays(6), InterestIds = [4, 8] };
+        using var response = await client.PutAsJsonAsync($"/api/trips/{id}", changes);
+        response.EnsureSuccessStatusCode();
+        var saved = (await response.Content.ReadFromJsonAsync<TripDetailDto>())!;
+        Assert.Equal(TripStatusDto.Ready, saved.Status);
+        Assert.Equal(changes.StartDate, saved.StartDate);
+        Assert.Equal([4, 8], saved.Interests.Select(i => i.Id));
+        Assert.Equal(changes.StartDate, received!.StartDate);
+        Assert.Equal(["Nature", "Art"], received.Interests);
+        Assert.Equal(2, saved.Generation!.RevisionNumber);
+        Assert.Equal(3, saved.Generation.Days.Count);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var revisions = await db.Itineraries.Where(i => i.TripId == id).Include(i => i.Days).ThenInclude(d => d.Stops).OrderBy(i => i.RevisionNumber).ToListAsync();
+        Assert.Equal(2, revisions.Count);
+        Assert.False(revisions[0].IsCurrent);
+        Assert.Equal(old.ItineraryId, revisions[0].Id);
+        Assert.Equal(Request().StartDate, revisions[0].Days.Min(d => d.ItineraryDate));
+        Assert.Equal(6, revisions[0].Days.Sum(d => d.Stops.Count));
+        Assert.True(revisions[1].IsCurrent);
+        Assert.Equal(changes.StartDate, revisions[1].Days.Min(d => d.ItineraryDate));
+    }
+
+    [Fact]
+    public async Task FailedPutKeepsOldCurrentAndNewEditsCanBeRetried()
+    {
+        var generator = new Generator();
+        using var host = Host(generator, new Enricher());
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using var initial = await client.PostAsync($"/api/trips/{id}/generate", null);
+        initial.EnsureSuccessStatusCode();
+        generator.Work = (_, _) => throw new ItineraryGenerationException(GenerationFailure.Unavailable);
+        var changes = Request() with { EndDate = Request().StartDate.AddDays(2), InterestIds = [8] };
+        using var failed = await client.PutAsJsonAsync($"/api/trips/{id}", changes);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+        Assert.StartsWith("Your changes were saved.", (await failed.Content.ReadFromJsonAsync<TripGenerationErrorDto>())!.Message);
+        await CheckFailed(id, "Unavailable", 1);
+        var stored = (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{id}"))!;
+        Assert.Equal(changes.EndDate, stored.EndDate);
+        Assert.Equal([8], stored.Interests.Select(i => i.Id));
+        using (var scope = factory.Services.CreateScope())
+            Assert.True((await scope.ServiceProvider.GetRequiredService<AppDbContext>().Itineraries.SingleAsync(i => i.TripId == id)).IsCurrent);
+        generator.Work = (input, _) => Task.FromResult(ItineraryTestData.Days(input));
+        using var retry = await client.PostAsync($"/api/trips/{id}/generate", null);
+        retry.EnsureSuccessStatusCode();
+        Assert.Equal(2, (await retry.Content.ReadFromJsonAsync<TripGenerationDto>())!.RevisionNumber);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidPutDoesNotChangeTripOrCreateRun(bool past)
+    {
+        var generator = new Generator();
+        using var host = Host(generator);
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        var changes = past ? Request() with { StartDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1), EndDate = DateOnly.FromDateTime(DateTime.UtcNow) }
+            : Request() with { InterestIds = [999] };
+        using var response = await client.PutAsJsonAsync($"/api/trips/{id}", changes);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(Request().StartDate, (await db.Trips.FindAsync(id))!.StartDate);
+        Assert.False(await db.GenerationRuns.AnyAsync(r => r.TripId == id));
+        var interestIds = await db.TripInterests.Where(t => t.TripId == id).OrderBy(t => t.InterestId).Select(t => t.InterestId).ToArrayAsync();
+        Assert.Equal([1, 3], interestIds);
+        Assert.Equal(0, generator.Calls);
+    }
+
+    [Fact]
+    public async Task PutSharesGenerationQuotaAndCannotModifyWhenLimited()
+    {
+        var generator = new Generator();
+        using var host = Host(generator, limit: 1);
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using var initial = await client.PostAsync($"/api/trips/{id}/generate", null);
+        initial.EnsureSuccessStatusCode();
+        using var response = await client.PutAsJsonAsync($"/api/trips/{id}", Request() with { InterestIds = [8] });
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.NotNull(response.Headers.RetryAfter);
+        Assert.Equal(1, generator.Calls);
+        Assert.Equal([1, 3], (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{id}"))!.Interests.Select(i => i.Id));
+    }
+
     private sealed class Generator : IItineraryGenerator
     {
         public int Calls;

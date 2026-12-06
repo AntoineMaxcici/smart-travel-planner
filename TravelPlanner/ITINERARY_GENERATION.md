@@ -48,6 +48,32 @@ Invalid input returns 400; anonymous calls return 401; provider quota returns 42
 
 Domain validation runs once in the controller after the generator returns, protecting the endpoint even when a different generator or fake is injected. Direct callers of `IItineraryGenerator`, including the live-check tool, validate the candidate days before using them.
 
+## Edit and regenerate (Week 4)
+
+`PUT /api/trips/{id}` now accepts the existing full `TripRequest` (destination, dates, budget, interest IDs and notes) and regenerates by default. The owner check, input/interest validation, edit, and Pending run claim happen under the same row lock/transaction. The generator receives the new dates and resolved interest names. The response is still a `TripDetailDto`, with an additional `generation` object containing the run ID, itinerary ID, revision number, Ready status and generated days/stops.
+
+Successful regeneration saves `max(revisionNumber) + 1`, marks only that revision current, and keeps the old itinerary days/stops. Failed regeneration keeps the previous current revision, persists the edited trip and Failed run, and returns an error explaining that the changes were saved. Retry with `POST /api/trips/{id}/generate` to use those edits. This intentionally creates a new run for each PUT; automatically replaying PUT is not an idempotent retry.
+
+For explicit save-only behavior use `PUT /api/trips/{id}?regenerate=false`. It retains the existing rule allowing edits to an already-started trip when its start date is unchanged. Regeneration requires a trip starting today or later. Both PUT modes share the generation rate-limit policy; rejected/invalid requests cannot change trip data or create a run. Concurrent generation/edit/delete continues to return 409.
+
+The client reads safe 409/502/503/504 API messages, and its authenticated HTTP timeout is 35 seconds so the API's 20-second workflow plus bounded cleanup can return an error. The authentication client retains its separate 20-second timeout. There is no schema migration.
+
+Verified December 6, 2026: 209 Core tests and 246 PostgreSQL-backed API tests pass (455 total), covering new dates/interest names, preserved revisions, one current revision, failed PUT and retry, invalid input rollback, quotas, ownership and existing cancellation/concurrency behavior. Windows UI nullable/compiled-binding warnings were also corrected.
+
+### Week 4 prompt timing
+
+Two-day medium-budget trips for January 6–7, 2027, sequential single direct calls with no warmup or retry, same configured `gemini-3.5-flash-lite` model:
+
+| City | Existing v3 | Tuned v4 | v4 stops | ≤8 seconds / valid |
+| --- | ---: | ---: | ---: | --- |
+| Paris | 6.80s | 4.44s | 7 | Yes / Yes |
+| Tokyo | 3.26s | 4.35s | 6 | Yes / Yes |
+| Beirut | 4.45s | 2.94s | 7 | Yes / Yes |
+| Rome | 3.74s | 5.03s | 8 | Yes / Yes |
+| Lisbon | 4.65s | 4.19s | 8 | Yes / Yes |
+
+Prompt v4 favors three focused stops (allows up to six when needed), short themes and descriptions of at most 15 words, while retaining the full DTO schema, travel gaps and validation. Every response passed structural/domain validation. Individual timings vary; this is a small observed sample, not evidence of a guaranteed speedup. Measurement excludes Places, persistence, API retry and client overhead. Ten live calls were used. Model advice about opening hours, holiday access, names and costs still needs independent verification; prompt instructions alone cannot guarantee venue availability.
+
 ## Saved trip generation
 
 `POST /api/trips/{id}/generate` has no request body. It uses the saved trip and its interest names, requires the owner's bearer token, and shares the `ItineraryGeneration` user quota with the preview endpoint. Missing trips and other users' trips both return 404. Past/invalid trip details return 400 before a run is created.

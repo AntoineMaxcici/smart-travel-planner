@@ -162,7 +162,7 @@
                                         <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,8,0,0" />
                                         <Button Text="Delete trip" Style="{StaticResource TvLinkButton}" HorizontalOptions="End"
                                                 TextColor="{StaticResource TourvexDanger}" FontSize="14"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=DeleteTripCommand}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=DeleteTripCommand, x:DataType=vm:MyTripsViewModel}"
                                                 CommandParameter="{Binding .}"
                                                 SemanticProperties.Description="{Binding Destination, StringFormat='Delete trip to {0}'}" />
                                     </VerticalStackLayout>

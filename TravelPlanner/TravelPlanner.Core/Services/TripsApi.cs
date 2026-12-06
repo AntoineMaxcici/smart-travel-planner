@@ -69,6 +69,8 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
             HttpStatusCode.NotFound => new TripsApiException(await ReadErrorAsync(response, "Trip not found.", cancellationToken)),
             HttpStatusCode.BadRequest => new TripsApiException(await ReadErrorAsync(response, "Check the trip details and try again.", cancellationToken)),
             HttpStatusCode.TooManyRequests => new TripsApiException("Too many requests. Please wait a moment and try again."),
+            HttpStatusCode.Conflict or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
+                => new TripsApiException(await ReadErrorAsync(response, fallback, cancellationToken)),
             _ => new TripsApiException(fallback)
         };
     }

@@ -89,10 +89,19 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         return CreatedAtAction(nameof(Get), new { id = trip.Id }, trip.ToDetailDto());
     }
 
-    // Saves changes to a trip. The whole trip is sent, including the full list of interests.
+    // Default: save and regenerate in one serialized workflow. Explicit save-only remains available.
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<TripDetailDto>> Save(int id, TripRequest request, CancellationToken cancellationToken)
+    [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
+    public async Task<ActionResult<TripDetailDto>> Save(int id, TripRequest request,
+        [FromServices] TripGenerationService generation, CancellationToken cancellationToken,
+        [FromQuery] bool regenerate = true)
     {
+        if (regenerate)
+        {
+            var result = await generation.GenerateAsync(id, UserId, cancellationToken, request);
+            if (result.StatusCode != 200) return StatusCode(result.StatusCode, result.Body);
+            return Ok(result.Trip! with { Generation = (TripGenerationDto)result.Body });
+        }
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: true, cancellationToken);
         if (trip is null) return TripNotFound();

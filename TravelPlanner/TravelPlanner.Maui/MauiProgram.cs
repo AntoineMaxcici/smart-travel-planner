@@ -38,7 +38,8 @@ public static class MauiProgram
             services.GetRequiredService<ISessionService>(), ApiSettings.BaseAddress)
         {
             InnerHandler = new HttpClientHandler { AllowAutoRedirect = false }
-        }) { BaseAddress = ApiSettings.BaseAddress, Timeout = TimeSpan.FromSeconds(20) });
+        // Allow the API's 20-second workflow and bounded failure cleanup to return a readable error.
+        }) { BaseAddress = ApiSettings.BaseAddress, Timeout = TimeSpan.FromSeconds(35) });
         // Trips go through the authenticated client above, so BearerTokenHandler adds the token.
         // Set TRAVELPLANNER_FAKE_TRIPS=1 (or ApiSettings.UseFakeTripsByDefault) to use sample trips without the API.
         builder.Services.AddSingleton<ITripsApi>(services => ApiSettings.UseFakeTrips
