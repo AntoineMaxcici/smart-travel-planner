@@ -1,0 +1,104 @@
+name: Deploy API to Azure
+
+# Runs after "PR checks" passes on main (so every merge that builds and passes its tests goes live),
+# or by hand from the Actions tab. It publishes the API, uploads it to App Service, applies any new
+# EF Core migrations from inside Azure and checks /health.
+on:
+  workflow_run:
+    workflows: [PR checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # Lets azure/login exchange GitHub's OIDC token; no Azure password is stored.
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+env:
+  # Identifiers, not secrets: Azure only accepts GitHub sign-ins from this repo's main branch,
+  # through the managed identity travelplanner-github-deploy (Website Contributor on the web app only).
+  AZURE_CLIENT_ID: cc70999a-eafa-4131-836e-8dda6377832a
+  AZURE_TENANT_ID: 2ad96934-43e5-41c2-9761-f335fe214cc3
+  AZURE_SUBSCRIPTION_ID: aacd5e7d-a33d-4b52-a9d9-388a65b10564
+  RESOURCE_GROUP: travelplanner-rg
+  WEBAPP_NAME: travelplanner-api-4ey9g
+
+jobs:
+  deploy:
+    name: Deploy API to Azure App Service
+    # Deploys only code pushed to this repository's main after its checks passed. A pull request
+    # from a fork's own "main" branch also matches `branches: [main]`, so the event and repository
+    # checks stop fork code from ever being deployed.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No `environment:` here: it would change the OIDC subject Azure trusts (refs/heads/main).
+    defaults:
+      run:
+        working-directory: TravelPlanner
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The exact commit the checks passed on, not whatever main points to now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Publish API
+        run: dotnet publish TravelPlanner.Api/TravelPlanner.Api.csproj --configuration Release --output "$RUNNER_TEMP/publish"
+
+      - name: Build migrations bundle
+        run: |
+          dotnet tool restore
+          dotnet ef migrations bundle --project TravelPlanner.Api --configuration Release \
+            --target-runtime linux-x64 --self-contained --output "$RUNNER_TEMP/publish/efbundle" --force
+
+      - name: Zip package
+        working-directory: ${{ runner.temp }}/publish
+        run: zip -qr "$RUNNER_TEMP/api.zip" .
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload to App Service
+        run: az webapp deploy --resource-group "$RESOURCE_GROUP" --name "$WEBAPP_NAME" --src-path "$RUNNER_TEMP/api.zip" --type zip --async false --output none
+
+      # The database firewall only admits Azure services, so the bundle runs inside the web app's
+      # Kudu container, where the connection string is already an App setting.
+      - name: Apply database migrations
+        run: |
+          token=$(az account get-access-token --query accessToken --output tsv)
+          body='{"command":"sh -c \"chmod +x ./efbundle && ./efbundle --connection \\\"$ConnectionStrings__DefaultConnection\\\"\"","dir":"/home/site/wwwroot"}'
+          curl --silent --show-error --fail --max-time 600 \
+            -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+            -d "$body" "https://$WEBAPP_NAME.scm.azurewebsites.net/api/command" > "$RUNNER_TEMP/migrate.json"
+          jq -r '.Output, .Error' "$RUNNER_TEMP/migrate.json" | grep -E 'Applying migration|No migrations were applied|Done\.|[Ee]rror|[Ff]ail' | sort -u || true
+          exit_code=$(jq -r '.ExitCode' "$RUNNER_TEMP/migrate.json")
+          if [ "$exit_code" != "0" ] || ! jq -r '.Output' "$RUNNER_TEMP/migrate.json" | grep -q 'Done\.'; then
+            echo "::error::Migrations failed (exit code $exit_code). See the output above."
+            exit 1
+          fi
+
+      - name: Check /health
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 60 "https://$WEBAPP_NAME.azurewebsites.net/health" || true)
+            echo "Attempt $attempt: /health returned $status"
+            if [ "$status" = "200" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::/health did not return 200 after deploying."
+          exit 1
