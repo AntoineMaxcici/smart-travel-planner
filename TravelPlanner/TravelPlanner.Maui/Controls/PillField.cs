@@ -20,7 +20,13 @@ public sealed class PillField : ContentView
         nameof(Icon), typeof(string), typeof(PillField), TvIcons.Email,
         propertyChanged: (b, _, value) => ((PillField)b).icon.Data = TvIcons.Parse((string?)value ?? TvIcons.Email));
 
+    /// <summary>Optional view at the right end of the pill, after the input (e.g. a show-password button).</summary>
+    public static readonly BindableProperty TrailingProperty = BindableProperty.Create(
+        nameof(Trailing), typeof(View), typeof(PillField),
+        propertyChanged: (b, oldValue, newValue) => ((PillField)b).OnTrailingChanged((View?)oldValue, (View?)newValue));
+
     public View? Field { get => (View?)GetValue(FieldProperty); set => SetValue(FieldProperty, value); }
+    public View? Trailing { get => (View?)GetValue(TrailingProperty); set => SetValue(TrailingProperty, value); }
     public string Icon { get => (string)GetValue(IconProperty); set => SetValue(IconProperty, value); }
 
     private readonly Border frame;
@@ -33,7 +39,7 @@ public sealed class PillField : ContentView
     {
         icon = TvIcons.Create(TvIcons.Email, Active, 16, 1.4);
         icon.HorizontalOptions = LayoutOptions.Start;
-        row = new Grid { ColumnDefinitions = { new ColumnDefinition(30), new ColumnDefinition(GridLength.Star) } };
+        row = new Grid { ColumnDefinitions = { new ColumnDefinition(30), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         row.Add(icon, 0, 0);
         frame = new Border
         {
@@ -69,6 +75,14 @@ public sealed class PillField : ContentView
         newField.Focused += OnFocused;
         newField.Unfocused += OnUnfocused;
         row.Add(newField, 1, 0);
+    }
+
+    private void OnTrailingChanged(View? oldView, View? newView)
+    {
+        if (oldView is not null) row.Remove(oldView);
+        if (newView is null) return;
+        newView.VerticalOptions = LayoutOptions.Center;
+        row.Add(newView, 2, 0);
     }
 
     private void OnFocused(object? sender, FocusEventArgs e) { focused = true; UpdateOutline(); }
