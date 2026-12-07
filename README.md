@@ -14,6 +14,17 @@ GitHub references: [.NET build/test](https://docs.github.com/en/actions/tutorial
 
 Verified December 6, 2026: both exact job names are enforced by the active main ruleset, strict up-to-date checking is enabled, and the [main workflow run](https://github.com/AntoineMaxcici/smart-travel-planner/actions/runs/47530421016) passed both jobs. PRs require one approval; new changes dismiss old approvals. Force pushes and branch deletion are blocked. Point 9 is complete.
 
+## Deploying to Azure
+
+The API runs at https://travelplanner-api-4ey9g.azurewebsites.net (Azure App Service, Linux F1, with Azure Database for PostgreSQL Flexible Server B1ms, UAE North). `/health` returns `Healthy` when the API can reach its database.
+
+`.github/workflows/deploy-azure.yml` deploys `main` automatically: after **PR checks** passes on a push to `main`, it publishes the API, uploads it to App Service, applies any new EF Core migrations and checks `/health`. If the checks fail, nothing is deployed. It can also be run by hand from the Actions tab (**Deploy API to Azure**, then **Run workflow** on `main`).
+
+- GitHub signs in to Azure with OIDC through the managed identity `travelplanner-github-deploy`. Azure only accepts tokens from this repository's `main` branch, and the identity can only manage this one web app. No Azure password or publish profile is stored in GitHub.
+- Migrations run inside the web app's Kudu container, because the database firewall only admits Azure services. The migrations bundle only applies migrations the database doesn't have yet.
+- Secrets (database connection string, JWT key, Gemini and Places keys, Gmail SMTP) live only in the App Service's App settings, never in the repository or in GitHub.
+- Azure's Linux App Service no longer offers .NET 9, so the app runs on the .NET 10 runtime through the `DOTNET_ROLL_FORWARD=Major` App setting until the projects move to .NET 10.
+
 ## Week 4: edit and regenerate
 
 `PUT /api/trips/{id}` saves the full trip request and generates a new current itinerary revision. Old revisions are retained. Its existing trip response now includes `generation` with the generated days, revision and IDs. Explicit `?regenerate=false` retains save-only behavior. See [generation setup and verification](TravelPlanner/ITINERARY_GENERATION.md) for failure/retry behavior, API examples and the five-city 8-second measurements.
