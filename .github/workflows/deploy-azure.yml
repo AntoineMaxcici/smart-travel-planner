@@ -30,8 +30,14 @@ env:
 jobs:
   deploy:
     name: Deploy API to Azure App Service
-    # Skips the run when the checks on main failed or were cancelled.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Deploys only code pushed to this repository's main after its checks passed. A pull request
+    # from a fork's own "main" branch also matches `branches: [main]`, so the event and repository
+    # checks stop fork code from ever being deployed.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # No `environment:` here: it would change the OIDC subject Azure trusts (refs/heads/main).
