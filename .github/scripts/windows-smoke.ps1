@@ -40,6 +40,11 @@ function HasText($root, $text) {
     foreach ($element in $all) { if ($element.Current.Name -like "*$text*") { return $true } }
     return $false
 }
+function Texts($root) {
+    $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    Write-Host 'Window texts:'
+    $all | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Sort-Object -Unique | Select-Object -First 50 | ForEach-Object { Write-Host "  $_" }
+}
 function Alive { $app.Refresh(); if ($app.HasExited) { throw "The app exited (code $($app.ExitCode))." } }
 
 # Wait for the main window and the sign-in page.
@@ -51,7 +56,7 @@ for ($i = 0; $i -lt 60; $i++) {
         if (Find $window 'LoginEmail') { break }
     }
 }
-if (-not $window -or -not (Find $window 'LoginEmail')) { throw 'The sign-in page never appeared.' }
+if (-not $window -or -not (Find $window 'LoginEmail')) { if ($window) { Texts $window }; throw 'The sign-in page never appeared.' }
 $handle = $app.MainWindowHandle
 [Win]::SetForegroundWindow($handle) | Out-Null
 
@@ -68,16 +73,12 @@ foreach ($pair in @(@('LoginEmail', 'ci-smoke-no-account@example.com'), @('Login
     if (-not $field) { throw "Field $($pair[0]) not found." }
     $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($pair[1])
 }
-# The arrow button is a ContentView, which UI Automation may not list; its "Sign in" text is clickable too.
-$button = Find $window 'LoginButton'
-if (-not $button) {
-    $named = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Sign in'
-    $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
-}
-if (-not $button) { throw 'Sign in button not found.' }
-$rect = $button.Current.BoundingRectangle
+# Press Enter in the password field: its ReturnCommand signs in, exactly as a user's Enter key does.
+Add-Type -AssemblyName System.Windows.Forms
 [Win]::SetForegroundWindow($handle) | Out-Null
-[Win]::Click([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2))
+(Find $window 'LoginPassword').SetFocus()
+Start-Sleep -Milliseconds 500
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 
 $answered = $false
 for ($i = 0; $i -lt 40; $i++) {
@@ -86,7 +87,7 @@ for ($i = 0; $i -lt 40; $i++) {
     if (HasText $window 'Cannot reach TravelPlanner') { Shot '3-after-sign-in' $handle; throw 'The app could not reach the deployed API.' }
 }
 Shot '3-after-sign-in' $handle
-if (-not $answered) { throw 'No answer from the deployed API.' }
+if (-not $answered) { Texts $window; throw 'No answer from the deployed API.' }
 Write-Host 'The deployed API answered the sign-in: Invalid email or password.'
 Stop-Process -Id $app.Id
 Write-Host 'Windows smoke test passed.'

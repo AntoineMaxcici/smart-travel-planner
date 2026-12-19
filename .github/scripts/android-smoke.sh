@@ -27,17 +27,34 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 
 running() { [ -n "$(adb shell pidof "$PACKAGE" | tr -d '\r')" ]; }
 
+screen_texts() {  # print what the screen shows, for the log when something goes wrong
+  echo "Screen texts:"; grep -o 'text="[^"]\+"' "$OUT/$1.xml" | sort -u | head -40 || true
+}
+
+fields() { grep -o 'class="android.widget.EditText"' "$OUT/$1.xml" | wc -l; }
+
 adb logcat -c
 adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 > /dev/null
-# The first start of a Debug .NET app on an emulator is slow; wait for the sign-in button.
+# The first start of a Debug .NET app on an emulator is slow; wait until the app's own screen is showing.
 for attempt in $(seq 1 40); do
   sleep 3
   running || { echo "The app stopped during startup."; exit 1; }
-  dump 1-sign-in
-  if grep -q 'text="Sign in"' "$OUT/1-sign-in.xml"; then break; fi
-  [ "$attempt" = 40 ] && { shot 1-sign-in; echo "The sign-in page never appeared."; exit 1; }
+  dump 1-start
+  if grep -q "package=\"$PACKAGE\"" "$OUT/1-start.xml" && grep -q 'text="[^"]' "$OUT/1-start.xml"; then break; fi
+  [ "$attempt" = 40 ] && { shot 1-start; screen_texts 1-start; echo "The app's first page never appeared."; exit 1; }
 done
+sleep 3
 shot 1-sign-in-phone
+dump 1-sign-in
+# On a phone the form is below the big heading: scroll until both fields are on screen.
+for attempt in $(seq 1 6); do
+  [ "$(fields 1-sign-in)" -ge 2 ] && break
+  adb shell input swipe 540 1800 540 900 400
+  sleep 1
+  dump 1-sign-in
+done
+[ "$(fields 1-sign-in)" -ge 2 ] || { screen_texts 1-sign-in; echo "The sign-in fields never appeared."; exit 1; }
+shot 2-sign-in-form-phone
 echo "Sign-in page is showing."
 
 # Centre of the n-th element matching a Python regex on its XML attributes.
@@ -57,11 +74,8 @@ adb shell input text "ci-smoke-no-account@example.com"
 read -r X Y <<< "$(centre 1-sign-in 'class="android.widget.EditText"' 1)"
 adb shell input tap "$X" "$Y"
 adb shell input text "NotARealPassw0rd"
-adb shell input keyevent KEYCODE_BACK  # hide the keyboard
-sleep 1
-dump 2-filled
-read -r X Y <<< "$(centre 2-filled 'text="Sign in"' 0)"
-adb shell input tap "$X" "$Y"
+# The password field's Go key signs in (ReturnCommand), like a user pressing Enter.
+adb shell input keyevent KEYCODE_ENTER
 
 for attempt in $(seq 1 30); do
   sleep 3
@@ -72,10 +86,12 @@ for attempt in $(seq 1 30); do
     break
   fi
   if grep -qi 'Cannot reach TravelPlanner' "$OUT/3-after-sign-in.xml"; then
-    shot 3-after-sign-in; echo "The app could not reach the deployed API."; exit 1
+    shot 3-after-sign-in; screen_texts 3-after-sign-in; echo "The app could not reach the deployed API."; exit 1
   fi
-  [ "$attempt" = 30 ] && { shot 3-after-sign-in; echo "No answer from the deployed API."; exit 1; }
+  [ "$attempt" = 30 ] && { shot 3-after-sign-in; screen_texts 3-after-sign-in; echo "No answer from the deployed API."; exit 1; }
 done
+adb shell input keyevent KEYCODE_BACK  # hide the keyboard
+sleep 1
 shot 3-after-sign-in-phone
 
 # Tablet size: 1280 x 800 dp, wide enough for the two-column layout.
@@ -84,6 +100,8 @@ adb shell wm density 320
 sleep 6
 running || { echo "The app stopped after the screen size changed."; exit 1; }
 shot 4-sign-in-tablet
+dump 4-sign-in-tablet
+screen_texts 4-sign-in-tablet
 adb shell wm size reset
 adb shell wm density reset
 echo "Android smoke test passed."

@@ -99,7 +99,7 @@
                                     <PointerGestureRecognizer PointerEntered="OnCardPointerEntered" PointerExited="OnCardPointerExited" />
                                     <!-- Tapping a card opens its Trip page (days and stops). -->
                                     <TapGestureRecognizer
-                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=OpenTripCommand}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=OpenTripCommand, x:DataType=vm:MyTripsViewModel}"
                                         CommandParameter="{Binding .}" />
                                 </Border.GestureRecognizers>
                                 <Border.Shadow>

@@ -121,7 +121,7 @@
                                         </Border.Style>
                                         <Border.GestureRecognizers>
                                             <TapGestureRecognizer
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand, x:DataType=vm:TripViewModel}"
                                                 CommandParameter="{Binding .}" />
                                         </Border.GestureRecognizers>
                                         <VerticalStackLayout Spacing="0">
@@ -261,7 +261,7 @@
                                                     ToolTipProperties.Text="Open in Google Maps">
                                                 <Border.GestureRecognizers>
                                                     <TapGestureRecognizer
-                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenMapCommand}"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenMapCommand, x:DataType=vm:TripViewModel}"
                                                         CommandParameter="{Binding .}" />
                                                 </Border.GestureRecognizers>
                                                 <HorizontalStackLayout Spacing="7">

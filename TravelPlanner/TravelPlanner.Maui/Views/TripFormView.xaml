@@ -92,7 +92,7 @@
                                         ToolTipProperties.Text="{Binding Description}">
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFormViewModel}}, Path=ToggleInterestCommand, x:DataType=vm:NewTripViewModel}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFormViewModel}}, Path=ToggleInterestCommand, x:DataType=vm:TripFormViewModel}"
                                             CommandParameter="{Binding .}" />
                                     </Border.GestureRecognizers>
                                     <Border.Style>
