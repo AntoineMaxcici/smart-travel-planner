@@ -1,4 +1,4 @@
-# My Trips, New Trip and Trip pages
+# My Trips, New Trip, Trip and Edit Trip pages
 
 After signing in, users land on **My Trips** (`MyTripsPage` + `MyTripsViewModel`). It lists their trips from
 `GET /api/trips`, newest start date first, 20 at a time (more load as you scroll), with pull to refresh. Each card
@@ -29,19 +29,62 @@ loads `GET /api/trips/{id}` and `GET /api/trips/{id}/itinerary` and shows:
   into "Saved" with a check. Opening a saved trip shows it as saved.
 
 A trip without a plan (still a draft, or its planning failed) shows **Plan my days**, with the same ActivityIndicator,
-error message and Retry.
+error message and Retry. Each stop card also has **Open in Google Maps**, and the header has **Edit trip** (below).
+The page reloads when you come back to it, so edits and a new plan show straight away.
+
+**Edit Trip** (`EditTripPage` + `EditTripViewModel`, route `edittrip?id=5`) opens from the Trip page's **Edit trip**
+button. It uses the same form as New Trip, filled with the trip, and saves with Selim's `PUT /api/trips/{id}`:
+
+- **Save changes** saves the edits and plans the trip again (a new draft revision; the old plan is kept as an older
+  version), with an ActivityIndicator, then returns to the Trip page, which shows the new plan.
+- **Save without re-planning** sends `?regenerate=false`: the edits are saved and the current plan stays.
+- If the edits were saved but planning failed (the API answers with a generation run, e.g. a timeout), the page says
+  so, keeps the old plan and offers **Retry**, which calls `POST /api/trips/{id}/generate`. Other errors (validation,
+  409 while generating, no connection) leave the form editable and nothing saved.
+- A trip that has already started keeps its start date: the date picker allows it, and the start date is only checked
+  against today when it changes, as on the API.
+
+**Google Maps.** Each stop's **Open in Google Maps** opens `StopCardViewModel.MapUri` with `Launcher.OpenAsync`
+(through `IUrlLauncher`, implemented by `Services/MauiUrlLauncher.cs`): the Maps app if it is installed, otherwise the
+browser. The link is the matched place's own Google Maps link when Places enrichment found one (the API returns it as
+`googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
+its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
+
+## Phones and desktops
+
+Pages use one column on narrow screens and two on wide ones:
+
+| Page | Narrow | Wide |
+|---|---|---|
+| Sign in, Create account, Confirm email, Forgot password | text, form, photos stacked | template hero: text and form left, photo columns right (from 960 wide) |
+| My Trips | one card per row | two cards per row (from 900 wide, `MyTripsPage.TwoColumnWidth`) |
+| New Trip, Edit Trip | form sections stacked | where and when left, interests and budget right (from 760 wide) |
+| Trip | days, summary, stops, Save | days, summary and Save left, stop cards right (from 900 wide) |
+
+The form and Trip page use `Controls/AdaptiveColumns.cs`: a layout that stacks its children below `Breakpoint` and,
+from it up, puts each child in the column named by `controls:AdaptiveColumns.Column` (a child with
+`controls:AdaptiveColumns.Span="True"` uses the full width). The New Trip and Edit Trip form is one shared view,
+`Views/TripFormView.xaml`, bound to `TripFormViewModel`, the base class of both view models.
+
+Dates shown in the app (today, defaults, countdowns) use the device's local day, so a trip shows "Starts tomorrow"
+correctly after midnight in Beirut; the API keeps checking start dates against the UTC date, which local "today"
+always passes in UTC+ time zones.
+
+**Testing.** The **App smoke tests** workflow runs the app on an Android emulator (phone and tablet sizes) and on
+Windows (430 and 1400 wide) on every pull request, and uploads the screenshots; see the README.
 
 ## Code
 
 | Piece | Where |
 |---|---|
-| `ITripsApi`, `TripsApiException` | `TravelPlanner.Core/Services/TripsContracts.cs` |
+| `ITripsApi`, `TripsApiException`, `TripChangesSavedException` | `TravelPlanner.Core/Services/TripsContracts.cs` |
 | `TripsApi` (HTTP client for `/api/trips` and `/api/interests`) | `TravelPlanner.Core/Services/TripsApi.cs` |
 | `FakeTripsApi` (in-memory sample trips) | `TravelPlanner.Core/Services/FakeTripsApi.cs` |
-| `INavigationService`, `IDialogService` | `TravelPlanner.Core/Services/UiContracts.cs`, implemented in `TravelPlanner.Maui/Services` with Shell |
-| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `NewTripViewModel.cs`, `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`) |
-| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `TripPage.xaml` |
-| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip` and `trip?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
+| `INavigationService`, `IDialogService`, `IUrlLauncher` | `TravelPlanner.Core/Services/UiContracts.cs`, implemented in `TravelPlanner.Maui/Services` with Shell and Launcher |
+| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`) |
+| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `EditTripPage.xaml`, `TripFormView.xaml` (the shared form), `TripPage.xaml` |
+| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip`, `trip?id=…` and `edittrip?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
+| Layout | `TravelPlanner.Maui/Controls/AdaptiveColumns.cs` |
 | Styles | `TravelPlanner.Maui/Resources/Styles/Tourvex.xaml` and the palette in `Colors.xaml` |
 
 `TripsApi` uses the app's authenticated `HttpClient`, so `BearerTokenHandler` adds the access token. A 401 becomes
@@ -51,8 +94,12 @@ the API's validation messages.
 
 ## Real API and running without it
 
-The app uses the real API (`TripsApi`) by default: the trip, generate and itinerary endpoints are all on `main`.
-Its HTTP client allows 60 seconds per request, because generation can take the API up to 20 seconds.
+The app uses the real API (`TripsApi`) by default, and every build (Debug and Release, Windows and Android) talks to the
+deployed API at `https://travelplanner-api-4ey9g.azurewebsites.net/` (`ApiSettings.DeployedApiUrl`). To use the API on
+your own computer instead, set `UseLocalApiInDebug` to `true` in `TravelPlanner.Maui/Services/ApiSettings.cs` (Debug
+builds then use `http://localhost:5082/`, or `http://10.0.2.2:5082/` on the Android emulator), or set
+`TRAVELPLANNER_API_URL`. Both HTTP clients allow 60 seconds per request: generation can take the API up to 20 seconds,
+and the free Azure plan stops the API when idle, so the first request after a pause can take much longer than usual.
 
 `FakeTripsApi` is still there for working on the UI without the API, Gemini or Google keys. It returns four sample
 trips (the two "Ready" ones with saved plans) and the eight seeded interests, and supports create, save, delete,

@@ -88,7 +88,7 @@ Each successful run saves the next revision (maximum existing revision + 1), its
 
 A new revision is saved as a **draft** (`ItineraryStatus.Draft`). The app's Trip page shows it with a Save button:
 
-- `GET /api/trips/{id}/itinerary` returns the current revision: `{ "itineraryId", "revisionNumber", "isSaved", "days" }`, with days in order and each day's stops by `sortOrder`. It returns 404 `"Trip not found."` for missing or other users' trips, and 404 `"This trip has no itinerary yet. Generate one first."` when the trip has never been generated successfully.
+- `GET /api/trips/{id}/itinerary` returns the current revision: `{ "itineraryId", "revisionNumber", "isSaved", "days" }`, with days in order and each day's stops by `sortOrder`. It returns 404 `"Trip not found."` for missing or other users' trips, and 404 `"This trip has no itinerary yet. Generate one first."` when the trip has never been generated successfully. Each stop also has `googleMapsUri`: the matched Google place's Maps link from Places enrichment (HTTPS links only), or null. The field is removed from Gemini's response schema in `ItineraryPrompt.CreateSchema`, so generated stops never carry an invented link; the app falls back to a Maps search when it is null.
 - `POST /api/trips/{id}/itinerary/save` (no body) marks the current revision saved and returns the same shape. Saving again is harmless. It returns 409 while the trip is generating, and the same 404s as above.
 
 Generating again creates a new draft revision that replaces the saved one as current; the older revision stays stored.
