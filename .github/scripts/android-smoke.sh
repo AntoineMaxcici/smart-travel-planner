@@ -19,8 +19,15 @@ finish() {
 trap finish EXIT
 
 dump() {  # dump NAME: the screen's UI tree, for finding fields and checking text
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null
+  # uiautomator sometimes has no window yet ("null root node") just after a launch; retry, and leave an empty
+  # tree rather than failing, so the caller's own wait loop decides.
+  for try in 1 2 3; do
+    if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo '<hierarchy/>' > "$OUT/$1.xml"
 }
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
