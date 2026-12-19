@@ -64,10 +64,15 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.CreateTripAsync(request, cancellationToken);
     }
 
-    public async Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, CancellationToken cancellationToken = default)
+    public int SaveTripCalls { get; private set; }
+    public List<(TripRequest Request, bool Regenerate)> SavedTrips { get; } = [];
+    public async Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true, CancellationToken cancellationToken = default)
     {
+        SaveTripCalls++;
+        SavedTrips.Add((request, regenerate));
         await BeforeAsync();
-        return await Inner.SaveTripAsync(id, request, cancellationToken);
+        if (regenerate) await OnGenerate();
+        return await Inner.SaveTripAsync(id, request, regenerate, cancellationToken);
     }
 
     public async Task DeleteTripAsync(int id, CancellationToken cancellationToken = default)
@@ -127,9 +132,18 @@ internal sealed class StubNavigation : INavigationService
     public int NewTripCalls { get; private set; }
     public int BackCalls { get; private set; }
     public List<(int TripId, bool ReplaceCurrent)> TripsOpened { get; } = [];
+    public List<int> EditsOpened { get; } = [];
+    public Task GoToEditTripAsync(int tripId) { EditsOpened.Add(tripId); return Task.CompletedTask; }
     public Task GoToTripAsync(int tripId, bool replaceCurrent = false) { TripsOpened.Add((tripId, replaceCurrent)); return Task.CompletedTask; }
     public Task GoToNewTripAsync() { NewTripCalls++; return Task.CompletedTask; }
     public Task GoBackAsync() { BackCalls++; return Task.CompletedTask; }
+}
+
+internal sealed class StubLauncher : IUrlLauncher
+{
+    public bool Result { get; set; } = true;
+    public List<Uri> Opened { get; } = [];
+    public Task<bool> OpenAsync(Uri uri) { Opened.Add(uri); return Task.FromResult(Result); }
 }
 
 internal sealed class StubDialogs : IDialogService

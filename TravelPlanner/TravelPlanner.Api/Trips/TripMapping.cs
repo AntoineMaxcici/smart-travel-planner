@@ -63,9 +63,14 @@ public static class TripMapping
                 Category = s.Category, ShortDescription = s.ShortDescription, DisplayAddress = s.DisplayAddress,
                 DisplayLatitude = s.DisplayLatitude, DisplayLongitude = s.DisplayLongitude,
                 EstimatedCost = s.EstimatedCost, CurrencyCode = s.CurrencyCode,
-                EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious
+                EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious,
+                GoogleMapsUri = SafeMapsLink(s.Place?.GoogleMapsUri)
             }).ToArray()
         }).ToArray());
+
+    // Only an absolute HTTPS link is passed to the app, which opens it in the browser or Maps.
+    private static string? SafeMapsLink(string? link) =>
+        Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri.AbsoluteUri : null;
 
     public static void Apply(this Trip trip, TripRequest request)
     {

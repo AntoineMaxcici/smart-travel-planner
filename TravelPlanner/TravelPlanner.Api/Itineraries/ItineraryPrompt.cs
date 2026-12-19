@@ -92,6 +92,11 @@ public static class ItineraryPrompt
         days["description"] = $"Exactly {count} consecutive days from {trip.StartDate:yyyy-MM-dd} through {trip.EndDate:yyyy-MM-dd}, numbered from 1.";
         var stops = days["items"]!["properties"]!["stops"]!;
         stops["description"] = "Between 3 and 6 stops in chronological order, numbered from 1.";
+        // The Maps link comes from Google Places after generation; never ask Gemini for it.
+        var stop = stops["items"]!.AsObject();
+        stop["properties"]!.AsObject().Remove("googleMapsUri");
+        if (stop["required"] is JsonArray required && required.FirstOrDefault(n => (string?)n == "googleMapsUri") is { } entry)
+            required.Remove(entry);
         return schema;
     }
 

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:views="clr-namespace:TravelPlanner.Maui.Views"
+             x:Class="TravelPlanner.Maui.Views.EditTripPage"
+             x:DataType="vm:EditTripViewModel"
+             Style="{StaticResource TvPage}"
+             Title="Edit trip">
+    <ScrollView>
+        <VerticalStackLayout Spacing="0">
+
+            <!-- Header: the template hero in compact form -->
+            <controls:PageHero x:Name="Hero">
+                <VerticalStackLayout Spacing="8" MaximumWidthRequest="1060">
+                    <Button Text="‹  Back to the trip" Command="{Binding CancelCommand}" Style="{StaticResource TvLinkButton}"
+                            TextColor="White" FontFamily="BarlowSemiRegular" Margin="-4,0,0,4" AutomationId="EditBackButton" />
+                    <Label Text="Edit trip" Style="{StaticResource TvHeroEyebrow}" />
+                    <Label Style="{StaticResource TvHeroTitle}">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span Text="CHANGE OF" Style="{StaticResource TvHeroTitleSpan}" />
+                                <Span Text=" plans?" Style="{StaticResource TvHeroAccentSpan}" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
+                </VerticalStackLayout>
+            </controls:PageHero>
+
+            <VerticalStackLayout x:Name="Body" Padding="20,22,20,32" Spacing="18" MaximumWidthRequest="1100">
+
+                <!-- Loading the trip -->
+                <ActivityIndicator IsRunning="{Binding ShowLoading}" IsVisible="{Binding ShowLoading}"
+                                   Color="{StaticResource TourvexTeal}" HorizontalOptions="Center" Margin="0,40"
+                                   SemanticProperties.Description="Loading the trip" />
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasLoadError}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="{Binding LoadError}" Style="{StaticResource TvError}" AutomationId="EditLoadError" />
+                        <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                              Command="{Binding LoadCommand}" AutomationId="EditLoadRetryButton" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <VerticalStackLayout Spacing="18" IsVisible="{Binding ShowForm}">
+                    <!-- Where, when, interests and budget (shared with New Trip) -->
+                    <views:TripFormView />
+
+                    <Label Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" Style="{StaticResource TvError}"
+                           AutomationId="EditTripError" />
+
+                    <!-- Saving, and planning the edited trip -->
+                    <Border Style="{StaticResource TvSection}" IsVisible="{Binding IsBusy}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                            <ActivityIndicator IsRunning="{Binding IsBusy}" Color="{StaticResource TourvexTeal}"
+                                               WidthRequest="28" HeightRequest="28" VerticalOptions="Center"
+                                               AutomationId="EditTripProgress" SemanticProperties.Description="Saving your changes" />
+                            <Label Grid.Column="1" Text="{Binding BusyText}" Style="{StaticResource TvBody}" VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+
+                    <!-- The edits are saved but planning failed: the old plan stays until Retry works -->
+                    <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasPlanningError}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="{Binding PlanningError}" Style="{StaticResource TvError}" AutomationId="EditPlanningError" />
+                            <Label Text="Your previous plan is still there until planning works."
+                                   Style="{StaticResource TvBody}" FontSize="14" />
+                            <HorizontalStackLayout Spacing="18">
+                                <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                                      Command="{Binding RetryPlanningCommand}" IsBusy="{Binding IsPlanning}"
+                                                      Glow="True" AutomationId="EditRetryPlanningButton" />
+                                <Button Text="Back to the trip" Command="{Binding CancelCommand}" Style="{StaticResource TvLinkButton}"
+                                        VerticalOptions="Center" AutomationId="EditPlanningBackButton" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <VerticalStackLayout Spacing="10" IsVisible="{Binding ShowSaveButtons}">
+                        <Label Text="Saving plans your days again with the changes. The current plan is kept as an older version."
+                               Style="{StaticResource TvBody}" FontSize="14" />
+                        <FlexLayout Wrap="Wrap" AlignItems="Center">
+                            <controls:ArrowButton Text="Save changes" Command="{Binding SaveCommand}" IsBusy="{Binding IsPlanning}"
+                                                  Glow="True" Margin="0,0,18,10" AutomationId="SaveTripChangesButton" />
+                            <Button Text="Save without re-planning" Command="{Binding SaveWithoutPlanningCommand}"
+                                    Style="{StaticResource TvLinkButton}" Margin="0,0,18,10" AutomationId="SaveWithoutPlanningButton" />
+                            <Button Text="Cancel" Command="{Binding CancelCommand}" Style="{StaticResource TvLinkButton}"
+                                    Margin="0,0,0,10" AutomationId="CancelEditTripButton" />
+                        </FlexLayout>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

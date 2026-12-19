@@ -10,4 +10,6 @@ public sealed class ShellNavigationService : INavigationService
     // "../trip?id=5" pops the current page and pushes Trip in one step, so Back from Trip returns to My Trips.
     public Task GoToTripAsync(int tripId, bool replaceCurrent = false) =>
         Shell.Current.GoToAsync($"{(replaceCurrent ? "../" : "")}{AppRoutes.Trip}?id={tripId}");
+
+    public Task GoToEditTripAsync(int tripId) => Shell.Current.GoToAsync($"{AppRoutes.EditTrip}?id={tripId}");
 }

@@ -12,8 +12,9 @@ public sealed class TripViewModelTests
 {
     private readonly StubTripsApi api = new();
     private readonly StubNavigation navigation = new();
+    private readonly StubLauncher launcher = new();
 
-    private TripViewModel Create(int id) => new(api, navigation, TripTestData.Clock()) { TripId = id };
+    private TripViewModel Create(int id) => new(api, navigation, launcher, TripTestData.Clock()) { TripId = id };
 
     private async Task<(TripViewModel Vm, int Id)> PlannedTripAsync(int days = 3)
     {
@@ -243,6 +244,72 @@ public sealed class TripViewModelTests
     }
 
     [Fact]
+    public async Task EditOpensEditTripForThisTrip()
+    {
+        var (vm, id) = await PlannedTripAsync();
+        Assert.True(vm.EditCommand.CanExecute(null));
+        await vm.EditCommand.ExecuteAsync(null);
+        Assert.Equal(id, Assert.Single(navigation.EditsOpened));
+    }
+
+    [Fact]
+    public async Task EditWaitsForTheTripToLoadAndForPlanningToFinish()
+    {
+        var trip = api.Seed("Kyoto", 20, 2, 4);
+        var vm = Create(trip.Id);
+        Assert.False(vm.EditCommand.CanExecute(null));
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.True(vm.EditCommand.CanExecute(null));
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.OnGenerate = () => pending.Task;
+        var generate = vm.GenerateCommand.ExecuteAsync(null);
+        Assert.False(vm.EditCommand.CanExecute(null));
+        pending.SetResult();
+        await generate;
+        Assert.True(vm.EditCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task OpenMapOpensTheStopsGoogleMapsLink()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        var stop = vm.Stops[1];
+        await vm.OpenMapCommand.ExecuteAsync(stop);
+        Assert.Equal(stop.MapUri, Assert.Single(launcher.Opened));
+        Assert.False(vm.HasMapError);
+    }
+
+    [Fact]
+    public async Task MapThatCannotOpenShowsAMessage()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        launcher.Result = false;
+        await vm.OpenMapCommand.ExecuteAsync(vm.Stops[0]);
+        Assert.True(vm.HasMapError);
+        Assert.Contains(vm.Stops[0].Name, vm.MapError);
+        launcher.Result = true;
+        await vm.OpenMapCommand.ExecuteAsync(vm.Stops[0]);
+        Assert.False(vm.HasMapError);
+    }
+
+    [Fact]
+    public async Task ReloadingKeepsTheSelectedDayAndShowsEditedDetails()
+    {
+        var (vm, id) = await PlannedTripAsync(days: 3);
+        vm.SelectDayCommand.Execute(vm.Days[2]);
+        var trip = await api.Inner.GetTripAsync(id);
+        await api.Inner.SaveTripAsync(id, new TripRequest
+        {
+            DestinationName = "Porto", StartDate = trip.StartDate, EndDate = trip.EndDate,
+            BudgetLevel = trip.BudgetLevel, InterestIds = [1]
+        }, regenerate: false);
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.Equal("Porto", vm.Title);
+        Assert.Equal(3, vm.SelectedDay!.DayNumber);
+        Assert.False(vm.ShowLoading);
+    }
+
+    [Fact]
     public async Task BackGoesBack()
     {
         var vm = Create(1);
@@ -288,6 +355,34 @@ public sealed class StopCardViewModelTests
             Assert.Equal(expected, new StopCardViewModel(Stop(cost, currency)).CostText);
         }
         finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
+    public void MapUsesThePlacesOwnGoogleMapsLink()
+    {
+        var card = new StopCardViewModel(Stop() with { GoogleMapsUri = "https://maps.google.com/?cid=42" });
+        Assert.Equal("https://maps.google.com/?cid=42", card.MapUri.AbsoluteUri);
+    }
+
+    [Fact]
+    public void MapFallsBackToCoordinatesThenToNameAndAddress()
+    {
+        var withCoordinates = new StopCardViewModel(Stop() with { DisplayLatitude = 38.7223, DisplayLongitude = -9.139337 });
+        Assert.Equal("https://www.google.com/maps/search/?api=1&query=38.7223%2C-9.139337", withCoordinates.MapUri.AbsoluteUri);
+        var byName = new StopCardViewModel(Stop());
+        Assert.Equal("https://www.google.com/maps/search/?api=1&query=Tile%20Museum%2C%20Rua%20Augusta%201", byName.MapUri.AbsoluteUri);
+        var nameOnly = new StopCardViewModel(Stop(address: null));
+        Assert.Equal("https://www.google.com/maps/search/?api=1&query=Tile%20Museum", nameOnly.MapUri.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("http://maps.google.com/?cid=1")]
+    [InlineData("not a link")]
+    public void UnsafeOrInvalidLinksAreReplacedByASearch(string link)
+    {
+        var card = new StopCardViewModel(Stop() with { GoogleMapsUri = link });
+        Assert.StartsWith("https://www.google.com/maps/search/?api=1&query=", card.MapUri.AbsoluteUri);
     }
 
     [Fact]

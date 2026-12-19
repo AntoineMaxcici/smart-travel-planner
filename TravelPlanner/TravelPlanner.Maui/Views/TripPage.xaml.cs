@@ -19,10 +19,12 @@ public partial class TripPage : ContentPage, IQueryAttributable
         if (query.TryGetValue("id", out var value) && int.TryParse(Convert.ToString(value), out var id)) viewModel.TripId = id;
     }
 
+    // Loads the first time, and reloads on the way back from Edit Trip so the edits and the new plan show.
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        if (loaded || viewModel.TripId <= 0) return;
+        if (viewModel.TripId <= 0) return;
+        if (loaded && viewModel.IsGenerating) return;
         loaded = true;
         viewModel.LoadCommand.Execute(null);
     }

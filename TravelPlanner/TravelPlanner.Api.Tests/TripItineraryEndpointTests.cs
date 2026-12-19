@@ -189,6 +189,43 @@ public sealed class TripItineraryEndpointTests(AuthApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task StopsCarryTheMatchedPlacesGoogleMapsLinkWhenItIsHttps()
+    {
+        using var host = Host(new FakeItineraryGenerator());
+        using var client = await SignIn(host);
+        var id = await CreateTrip(client);
+        var generated = await Generate(client, id);
+        string[] names;
+        using (var scope = host.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stops = await database.ItineraryStops
+                .Where(s => s.ItineraryDay!.ItineraryId == generated.ItineraryId)
+                .OrderBy(s => s.ItineraryDay!.DayNumber).ThenBy(s => s.SortOrder).Take(2).ToListAsync();
+            stops[0].Place = new Place { Name = stops[0].DisplayName, GoogleMapsUri = "https://maps.google.com/?cid=123" };
+            stops[1].Place = new Place { Name = stops[1].DisplayName, GoogleMapsUri = "javascript:alert(1)" };
+            await database.SaveChangesAsync();
+            names = stops.Select(s => s.DisplayName).ToArray();
+        }
+
+        using var response = await client.GetAsync($"/api/trips/{id}/itinerary");
+        var all = (await response.Content.ReadFromJsonAsync<TripItineraryDto>())!.Days.SelectMany(d => d.Stops).ToList();
+        Assert.Equal("https://maps.google.com/?cid=123", all.First(s => s.DisplayName == names[0]).GoogleMapsUri);
+        Assert.Null(all.First(s => s.DisplayName == names[1]).GoogleMapsUri);
+        Assert.All(all.Where(s => !names.Contains(s.DisplayName)), s => Assert.Null(s.GoogleMapsUri));
+    }
+
+    [Fact]
+    public void GeminiIsNeverAskedForAMapsLink()
+    {
+        var schema = ItineraryPrompt.CreateSchema(ItineraryTestData.Trip());
+        var stop = schema["properties"]!["days"]!["items"]!["properties"]!["stops"]!["items"]!;
+        Assert.False(stop["properties"]!.AsObject().ContainsKey("googleMapsUri"));
+        Assert.True(stop["properties"]!.AsObject().ContainsKey("displayName"));
+        Assert.DoesNotContain("googleMapsUri", schema.ToJsonString());
+    }
+
+    [Fact]
     public async Task ItineraryEndpointsNeedSignIn()
     {
         using var host = Host(new FakeItineraryGenerator());

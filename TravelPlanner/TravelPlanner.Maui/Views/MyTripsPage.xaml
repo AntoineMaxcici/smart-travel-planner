@@ -54,7 +54,7 @@
                 </CollectionView.ItemsLayout>
 
                 <CollectionView.Header>
-                    <VerticalStackLayout Padding="20,20,20,0" Spacing="12" MaximumWidthRequest="760">
+                    <VerticalStackLayout x:Name="ListHeader" Padding="20,20,20,0" Spacing="12" MaximumWidthRequest="760">
                         <Label Text="Your journeys" Style="{StaticResource TvHeroEyebrow}" />
                         <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasError}" BackgroundColor="#FFF4ED">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
