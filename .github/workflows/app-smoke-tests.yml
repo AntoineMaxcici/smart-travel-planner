@@ -1,7 +1,10 @@
-name: Android checks
+name: App smoke tests
 
-# Separate from "PR checks" on purpose: deploy-azure.yml waits for "PR checks", and an emulator run is slower and
-# occasionally flaky, so it should never hold up a deployment. It still reports on every pull request.
+# Runs the MAUI app for real: on an Android emulator and on Windows. Each run starts the app, checks it keeps running,
+# signs in with a made-up account against the deployed API (expecting "Invalid email or password.", so nothing is
+# created on the server) and saves phone- and desktop-sized screenshots as an artifact.
+# Separate from "PR checks" on purpose: deploy-azure.yml waits for "PR checks", and UI runs are slower and sometimes
+# flaky, so they should never hold up a deployment or a merge. They still report on every pull request.
 on:
   pull_request:
   push:
@@ -12,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-checks-${{ github.event.pull_request.number || github.ref }}
+  group: app-smoke-tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -73,4 +76,34 @@ jobs:
         with:
           name: android-smoke
           path: TravelPlanner/android-smoke/
+          if-no-files-found: warn
+
+  windows-app:
+    name: Windows app smoke test
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: TravelPlanner
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v4
+        id: setup-dotnet
+        with:
+          dotnet-version: 9.0.x
+      - name: Pin .NET 9 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.setup-dotnet.outputs.dotnet-version }} --roll-forward latestFeature --force
+      - name: Install Windows MAUI workload
+        run: dotnet workload install maui-windows
+      - name: Build Windows app
+        run: dotnet build TravelPlanner.Maui/TravelPlanner.Maui.csproj --configuration Debug --framework net9.0-windows10.0.19041.0 -p:MauiTargetFrameworks=net9.0-windows10.0.19041.0
+      - name: Run the app and sign in with a made-up account
+        shell: pwsh
+        run: ../.github/scripts/windows-smoke.ps1
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: TravelPlanner/windows-smoke/
           if-no-files-found: warn
