@@ -90,8 +90,7 @@ for attempt in $(seq 1 30); do
   fi
   [ "$attempt" = 30 ] && { shot 3-after-sign-in; screen_texts 3-after-sign-in; echo "No answer from the deployed API."; exit 1; }
 done
-adb shell input keyevent KEYCODE_BACK  # hide the keyboard
-sleep 1
+# Not Back to hide the keyboard: on the first page Back closes the app.
 shot 3-after-sign-in-phone
 
 # Tablet size: 1280 x 800 dp, wide enough for the two-column layout.
@@ -101,7 +100,8 @@ sleep 6
 running || { echo "The app stopped after the screen size changed."; exit 1; }
 shot 4-sign-in-tablet
 dump 4-sign-in-tablet
-screen_texts 4-sign-in-tablet
+grep -q "package=\"$PACKAGE\"" "$OUT/4-sign-in-tablet.xml" || { screen_texts 4-sign-in-tablet; echo "The app is not on screen at tablet size."; exit 1; }
+echo "The app still shows at tablet size."
 adb shell wm size reset
 adb shell wm density reset
 echo "Android smoke test passed."

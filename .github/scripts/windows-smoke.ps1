@@ -67,17 +67,21 @@ Shot '1-sign-in-desktop' $handle
 Shot '2-sign-in-narrow' $handle
 [Win]::MoveWindow($handle, 0, 0, 1400, 900, $true) | Out-Null; Start-Sleep -Seconds 3
 
+# Type like a user: focus each field and send key presses (UI Automation's SetValue bypasses MAUI's password box).
+Add-Type -AssemblyName System.Windows.Forms
 $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
 foreach ($pair in @(@('LoginEmail', 'ci-smoke-no-account@example.com'), @('LoginPassword', 'NotARealPassw0rd'))) {
     $field = Find $window $pair[0]
     if (-not $field) { throw "Field $($pair[0]) not found." }
-    $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($pair[1])
+    [Win]::SetForegroundWindow($handle) | Out-Null
+    $field.SetFocus()
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait($pair[1])
+    Start-Sleep -Milliseconds 400
 }
-# Press Enter in the password field: its ReturnCommand signs in, exactly as a user's Enter key does.
-Add-Type -AssemblyName System.Windows.Forms
-[Win]::SetForegroundWindow($handle) | Out-Null
-(Find $window 'LoginPassword').SetFocus()
-Start-Sleep -Milliseconds 500
+$typed = (Find $window 'LoginEmail').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+Write-Host "Email field now holds: $typed"
+# Enter in the password field signs in (its ReturnCommand), as it does for a user.
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 
 $answered = $false
