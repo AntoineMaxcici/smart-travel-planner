@@ -57,6 +57,10 @@ jobs:
         run: dotnet publish TravelPlanner.Api/TravelPlanner.Api.csproj --configuration Release --output "$RUNNER_TEMP/publish"
 
       - name: Build migrations bundle
+        # Building the bundle starts the API's design-time host, which requires a connection string but never
+        # connects. The real one is an App setting in Azure and is passed to the bundle when it runs there.
+        env:
+          ConnectionStrings__DefaultConnection: Host=localhost;Database=placeholder
         run: |
           dotnet tool restore
           dotnet ef migrations bundle --project TravelPlanner.Api --configuration Release \
