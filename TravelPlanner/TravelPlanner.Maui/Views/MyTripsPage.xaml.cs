@@ -7,10 +7,29 @@ public partial class MyTripsPage : ContentPage
     private readonly MyTripsViewModel viewModel;
     private bool introPlayed;
 
+    private bool? twoColumns;
+
     public MyTripsPage(MyTripsViewModel viewModel)
     {
         InitializeComponent();
         BindingContext = this.viewModel = viewModel;
+        SizeChanged += (_, _) => ApplyColumns(Width);
+    }
+
+    /// <summary>The narrowest window that shows the trip cards in two columns.</summary>
+    public const double TwoColumnWidth = 900;
+
+    // Phones and narrow windows: one card per row. Wide windows: two, with the header as wide as the grid.
+    private void ApplyColumns(double width)
+    {
+        if (width <= 0) return;
+        var wide = width >= TwoColumnWidth;
+        if (wide == twoColumns) return;
+        twoColumns = wide;
+        TripList.ItemsLayout = wide
+            ? new GridItemsLayout(2, ItemsLayoutOrientation.Vertical) { VerticalItemSpacing = 18, HorizontalItemSpacing = 0 }
+            : new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 18 };
+        ListHeader.MaximumWidthRequest = wide ? 1560 : 760;
     }
 
     // Reloads every time the page appears, so a trip created on the New Trip page shows up on return.

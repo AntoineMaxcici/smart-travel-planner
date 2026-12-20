@@ -6,7 +6,15 @@ public interface INavigationService
     Task GoToNewTripAsync();
     /// <summary>Opens the Trip page. <paramref name="replaceCurrent"/> removes the current page first (New Trip → Trip).</summary>
     Task GoToTripAsync(int tripId, bool replaceCurrent = false);
+    Task GoToEditTripAsync(int tripId);
     Task GoBackAsync();
+}
+
+/// <summary>Opens links outside the app (Google Maps). The MAUI project implements it with Launcher.OpenAsync.</summary>
+public interface IUrlLauncher
+{
+    /// <returns>False when the device has nothing that can open the link.</returns>
+    Task<bool> OpenAsync(Uri uri);
 }
 
 /// <summary>Native dialogs. The MAUI project implements it with Shell's alerts.</summary>

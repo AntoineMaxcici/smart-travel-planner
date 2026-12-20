@@ -82,6 +82,12 @@ public sealed class GeminiItineraryGeneratorTests
             foreach (var property in typeof(ItineraryStopDto).GetProperties())
             {
                 var name = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+                if (ItineraryPrompt.ApiOnlyStopProperties.Contains(name))
+                {
+                    // Filled in by the API from Google Places, never generated.
+                    Assert.False(properties.ContainsKey(name), $"Gemini must not be asked for {name}");
+                    continue;
+                }
                 Assert.True(properties.ContainsKey(name), $"Missing schema property {name}");
                 Assert.Contains(name, required);
             }

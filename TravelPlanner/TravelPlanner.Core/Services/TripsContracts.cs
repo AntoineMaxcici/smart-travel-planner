@@ -9,8 +9,12 @@ public interface ITripsApi
         CancellationToken cancellationToken = default);
     Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default);
     Task<TripDetailDto> CreateTripAsync(TripRequest request, CancellationToken cancellationToken = default);
-    // Saves and regenerates. Success includes Generation; failure may leave edits saved with the old current itinerary.
-    Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// PUT /api/trips/{id}: saves the edited trip and, unless <paramref name="regenerate"/> is false, plans it again as a
+    /// new draft revision (the result's Generation). If saving worked but planning failed, throws
+    /// <see cref="TripChangesSavedException"/>: the old itinerary stays current and generate retries the edits.
+    /// </summary>
+    Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true, CancellationToken cancellationToken = default);
     Task DeleteTripAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default);
 
@@ -26,4 +30,7 @@ public interface ITripsApi
 }
 
 /// <summary>A trip request failed. The message is safe to show to the user.</summary>
-public sealed class TripsApiException(string message) : Exception(message);
+public class TripsApiException(string message) : Exception(message);
+
+/// <summary>An edit was saved, but planning the edited trip failed. Retry with generate.</summary>
+public sealed class TripChangesSavedException(string message) : TripsApiException(message);

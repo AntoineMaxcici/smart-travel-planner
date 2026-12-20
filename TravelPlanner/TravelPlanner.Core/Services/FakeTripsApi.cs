@@ -94,16 +94,30 @@ public sealed class FakeTripsApi : ITripsApi
         }
     }
 
-    public async Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, CancellationToken cancellationToken = default)
+    public async Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true,
+        CancellationToken cancellationToken = default)
     {
         await PauseAsync(cancellationToken);
+        TripDetailDto saved;
         lock (gate)
         {
             var existing = Find(id);
+            if (existing.Status == TripStatusDto.Generating)
+                throw new TripsApiException("Wait for generation to finish before editing this trip.");
             Validate(request, checkPastStart: request.StartDate != existing.StartDate);
-            var saved = Build(id, request, existing.Status, existing.CreatedAtUtc, clock.GetUtcNow().UtcDateTime);
+            saved = Build(id, request, existing.Status, existing.CreatedAtUtc, clock.GetUtcNow().UtcDateTime);
             trips[trips.IndexOf(existing)] = saved;
-            return saved;
+        }
+        if (!regenerate) return saved;
+        // Like the API: the edits stay saved even when planning them fails.
+        try
+        {
+            var generation = await GenerateItineraryAsync(id, cancellationToken);
+            return await GetTripAsync(id, cancellationToken) with { Generation = generation };
+        }
+        catch (TripsApiException ex) when (ex is not TripChangesSavedException)
+        {
+            throw new TripChangesSavedException($"Your changes were saved. Regeneration failed: {ex.Message}");
         }
     }
 

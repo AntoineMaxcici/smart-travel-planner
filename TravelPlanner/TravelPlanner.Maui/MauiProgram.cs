@@ -31,7 +31,9 @@ public static class MauiProgram
         // The auth client is separate to avoid recursing through the bearer handler during restore.
         builder.Services.AddSingleton<IAuthApi>(_ => new AuthApi(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
-            BaseAddress = ApiSettings.BaseAddress, Timeout = TimeSpan.FromSeconds(20)
+            // The deployed API runs on Azure's free tier, which sleeps when idle; the first request after a nap can take
+            // well over 20 seconds while it starts again, so sign-in allows 60 like the trips client.
+            BaseAddress = ApiSettings.BaseAddress, Timeout = TimeSpan.FromSeconds(60)
         }));
         builder.Services.AddSingleton<ISessionService, SessionService>();
         // Generating an itinerary can take the API up to 20 seconds (Gemini plus Google Places), so allow 60.
@@ -52,6 +54,7 @@ public static class MauiProgram
             : new TripsApi(services.GetRequiredService<HttpClient>()));
         builder.Services.AddSingleton<INavigationService, ShellNavigationService>();
         builder.Services.AddSingleton<IDialogService, ShellDialogService>();
+        builder.Services.AddSingleton<IUrlLauncher, MauiUrlLauncher>();
         builder.Services.AddTransient<LoginViewModel>();
         builder.Services.AddTransient<RegisterViewModel>();
         builder.Services.AddTransient<ConfirmEmailViewModel>();
@@ -59,6 +62,7 @@ public static class MauiProgram
         builder.Services.AddTransient<MyTripsViewModel>();
         builder.Services.AddTransient<NewTripViewModel>();
         builder.Services.AddTransient<TripViewModel>();
+        builder.Services.AddTransient<EditTripViewModel>();
         builder.Services.AddTransient<LoginPage>();
         builder.Services.AddTransient<RegisterPage>();
         builder.Services.AddTransient<ConfirmEmailPage>();
@@ -66,6 +70,7 @@ public static class MauiProgram
         builder.Services.AddTransient<MyTripsPage>();
         builder.Services.AddTransient<NewTripPage>();
         builder.Services.AddTransient<TripPage>();
+        builder.Services.AddTransient<EditTripPage>();
         builder.Services.AddTransient<AppShell>();
 #if DEBUG
         builder.Logging.AddDebug();

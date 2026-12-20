@@ -1,0 +1,197 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel.DataAnnotations;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using TravelPlanner.Core.Dtos;
+using TravelPlanner.Core.Services;
+
+namespace TravelPlanner.Core.ViewModels;
+
+/// <summary>A choice in the budget picker.</summary>
+public sealed record BudgetOption(TripBudgetLevel Level, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>One selectable interest chip on the New Trip and Edit Trip pages.</summary>
+public partial class InterestChipViewModel(InterestDto interest) : ObservableObject
+{
+    public InterestDto Interest { get; } = interest;
+    public int Id => Interest.Id;
+    public string Name => Interest.Name;
+    public string? Description => Interest.Description;
+    [ObservableProperty]
+    private bool isSelected;
+}
+
+/// <summary>
+/// The trip form shared by New Trip and Edit Trip: destination, dates, interest chips from /api/interests and budget,
+/// with the API's rules checked before sending.
+/// </summary>
+public abstract partial class TripFormViewModel : ObservableObject
+{
+    public static readonly IReadOnlyList<BudgetOption> BudgetOptions =
+    [
+        new(TripBudgetLevel.Low, "$ Budget: hostels, street food, free sights"),
+        new(TripBudgetLevel.Medium, "$$ Comfort: mid-range hotels and restaurants"),
+        new(TripBudgetLevel.High, "$$$ Premium: top hotels and experiences")
+    ];
+
+    protected readonly ITripsApi Api;
+    protected readonly INavigationService Navigation;
+    protected readonly TimeProvider Clock;
+
+    protected TripFormViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock)
+    {
+        Api = api;
+        Navigation = navigation;
+        Clock = clock;
+        var today = Today.ToDateTime(TimeOnly.MinValue);
+        startDate = today.AddDays(7);
+        endDate = today.AddDays(10);
+        selectedBudget = BudgetOptions[1];
+    }
+
+    public ObservableCollection<InterestChipViewModel> Interests { get; } = [];
+    public IReadOnlyList<BudgetOption> Budgets => BudgetOptions;
+    protected DateOnly Today => TripRules.LocalToday(Clock);
+
+    /// <summary>The earliest date the pickers allow: the API rejects trips that start in the past.</summary>
+    public virtual DateTime MinimumDate => Today.ToDateTime(TimeOnly.MinValue);
+    public DateTime MaximumEndDate => StartDate.Date.AddDays(TripInput.MaximumDays - 1);
+
+    [ObservableProperty]
+    private string destination = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DurationText), nameof(MaximumEndDate))]
+    private DateTime startDate;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DurationText))]
+    private DateTime endDate;
+    [ObservableProperty]
+    private BudgetOption? selectedBudget;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanEdit)),
+     NotifyCanExecuteChangedFor(nameof(LoadInterestsCommand))]
+    private bool isBusy;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowInterestsLoading))]
+    private bool isLoadingInterests;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasInterestsError))]
+    private string? interestsError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))]
+    private string? errorMessage;
+
+    public bool IsNotBusy => !IsBusy;
+    /// <summary>True while the inputs can change. Pages bind the inputs' IsEnabled to it.</summary>
+    public virtual bool CanEdit => !IsBusy;
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
+    public bool HasInterestsError => !string.IsNullOrWhiteSpace(InterestsError);
+    public bool ShowInterestsLoading => IsLoadingInterests && Interests.Count == 0;
+    public int SelectedInterestCount => Interests.Count(chip => chip.IsSelected);
+    public string SelectedInterestsText => SelectedInterestCount switch
+    {
+        0 => "Pick at least one",
+        1 => "1 selected",
+        var count => $"{count} selected"
+    };
+
+    public string DurationText
+    {
+        get
+        {
+            var days = (EndDate.Date - StartDate.Date).Days + 1;
+            return days < 1 ? "End date is before the start date" : days == 1 ? "1 day" : $"{days} days";
+        }
+    }
+
+    /// <summary>Called when anything that commands depend on changes (busy state, destination, interests).</summary>
+    protected virtual void OnFormStateChanged() { }
+
+    /// <summary>Called once the interest chips exist, e.g. to select the trip's current interests.</summary>
+    protected virtual void OnInterestsLoaded() { }
+
+    partial void OnDestinationChanged(string value) => OnFormStateChanged();
+    partial void OnIsBusyChanged(bool value) => OnFormStateChanged();
+
+    // Keeps the range valid while the user moves the start date.
+    partial void OnStartDateChanged(DateTime value)
+    {
+        if (EndDate.Date < value.Date) EndDate = value.Date;
+        else if ((EndDate.Date - value.Date).Days >= TripInput.MaximumDays) EndDate = value.Date.AddDays(TripInput.MaximumDays - 1);
+    }
+
+    private bool CanLoadInterests() => !IsBusy && !IsLoadingInterests;
+
+    /// <summary>Loads the interest chips from /api/interests. The page calls this when it appears; it is also the retry button.</summary>
+    [RelayCommand(CanExecute = nameof(CanLoadInterests))]
+    private async Task LoadInterestsAsync(CancellationToken cancellationToken)
+    {
+        if (IsLoadingInterests || Interests.Count > 0) return;
+        IsLoadingInterests = true;
+        InterestsError = null;
+        LoadInterestsCommand.NotifyCanExecuteChanged();
+        try
+        {
+            foreach (var interest in await Api.GetInterestsAsync(cancellationToken))
+                Interests.Add(new InterestChipViewModel(interest));
+            if (Interests.Count == 0) InterestsError = "No interests are available yet.";
+            else OnInterestsLoaded();
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (TripsApiException ex) { InterestsError = ex.Message; }
+        catch (HttpRequestException) { InterestsError = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (OperationCanceledException) { InterestsError = "Loading interests timed out. Please try again."; }
+        finally
+        {
+            IsLoadingInterests = false;
+            LoadInterestsCommand.NotifyCanExecuteChanged();
+            OnFormStateChanged();
+            OnPropertyChanged(nameof(ShowInterestsLoading));
+            OnPropertyChanged(nameof(SelectedInterestCount));
+            OnPropertyChanged(nameof(SelectedInterestsText));
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleInterest(InterestChipViewModel? chip)
+    {
+        if (chip is null || !CanEdit) return;
+        if (!chip.IsSelected && SelectedInterestCount >= TripRequest.MaximumInterests)
+        {
+            ErrorMessage = $"Choose at most {TripRequest.MaximumInterests} interests.";
+            return;
+        }
+        chip.IsSelected = !chip.IsSelected;
+        if (ErrorMessage?.StartsWith("Choose ", StringComparison.Ordinal) == true) ErrorMessage = null;
+        OnPropertyChanged(nameof(SelectedInterestCount));
+        OnPropertyChanged(nameof(SelectedInterestsText));
+    }
+
+    /// <summary>The request the form describes now.</summary>
+    protected TripRequest BuildRequest() => new()
+    {
+        DestinationName = Destination.Trim(),
+        StartDate = DateOnly.FromDateTime(StartDate),
+        EndDate = DateOnly.FromDateTime(EndDate),
+        BudgetLevel = SelectedBudget?.Level ?? TripBudgetLevel.Medium,
+        InterestIds = Interests.Where(chip => chip.IsSelected).Select(chip => chip.Id).ToArray()
+    };
+
+    /// <summary>
+    /// The same rules the API applies, checked first so the user gets an answer without a round trip. Returns the
+    /// first problem, or null. <paramref name="checkPastStart"/> is false when an edit keeps an already-started trip's date.
+    /// </summary>
+    protected string? Validate(TripRequest request, bool checkPastStart)
+    {
+        if (checkPastStart && TripRules.StartsInThePast(request.StartDate, Clock)) return TripRules.PastStartMessage;
+        var results = new List<ValidationResult>();
+        if (Validator.TryValidateObject(request, new ValidationContext(request), results, validateAllProperties: true)) return null;
+        return results.Select(result => result.ErrorMessage).FirstOrDefault(message => !string.IsNullOrWhiteSpace(message))
+            ?? "Check the trip details and try again.";
+    }
+
+    /// <summary>A safe message for an expected failure.</summary>
+    protected static string Describe(Exception ex, string timedOut) => ex switch
+    {
+        TripsApiException api => api.Message,
+        HttpRequestException => "Cannot reach TravelPlanner. Check your connection and try again.",
+        _ => timedOut
+    };
+}

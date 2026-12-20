@@ -144,7 +144,7 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
 
     private void Append(IEnumerable<TripSummaryDto> items)
     {
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = TripRules.LocalToday(clock);
         foreach (var item in items) Trips.Add(new TripCardViewModel(item, today));
     }
 

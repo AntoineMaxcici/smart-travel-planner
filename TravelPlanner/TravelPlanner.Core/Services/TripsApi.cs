@@ -39,11 +39,34 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripDetailDto>(response, cancellationToken);
     }
 
-    public async Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, CancellationToken cancellationToken = default)
+    public async Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true,
+        CancellationToken cancellationToken = default)
     {
-        using var response = await client.PutAsJsonAsync($"api/trips/{id}", request, cancellationToken);
+        var path = regenerate ? $"api/trips/{id}" : $"api/trips/{id}?regenerate=false";
+        using var response = await client.PutAsJsonAsync(path, request, cancellationToken);
+        if (regenerate && !response.IsSuccessStatusCode && await ReadGenerationErrorAsync(response, cancellationToken) is { } saved)
+            throw saved;
         await EnsureSuccessAsync(response, "Your changes couldn't be saved. Please try again.", cancellationToken);
         return await ReadAsync<TripDetailDto>(response, cancellationToken);
+    }
+
+    // A failed regeneration answers with a generation run ({ "generationRunId", "code", "message" }): the run exists
+    // only because the edits were saved first. Validation errors, 404 and 409 have no run.
+    private static async Task<TripChangesSavedException?> ReadGenerationErrorAsync(HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("generationRunId", out _)) return null;
+            var message = root.TryGetProperty("message", out var text) && text.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(text.GetString())
+                ? text.GetString()!
+                : "Your changes were saved, but the trip couldn't be planned again. Please try again.";
+            return new TripChangesSavedException(message);
+        }
+        catch (JsonException) { return null; }
     }
 
     public async Task DeleteTripAsync(int id, CancellationToken cancellationToken = default)

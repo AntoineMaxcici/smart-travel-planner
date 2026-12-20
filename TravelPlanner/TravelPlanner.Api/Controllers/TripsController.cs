@@ -70,7 +70,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
 
     private IQueryable<Itinerary> CurrentItinerary(int tripId) => database.Itineraries
         .Where(i => i.TripId == tripId && i.IsCurrent)
-        .Include(i => i.Days).ThenInclude(d => d.Stops)
+        .Include(i => i.Days).ThenInclude(d => d.Stops).ThenInclude(s => s.Place)
         .AsSplitQuery();
 
     [HttpGet]

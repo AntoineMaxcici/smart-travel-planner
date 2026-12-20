@@ -49,6 +49,12 @@ public static class ItineraryPrompt
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
+    /// <summary>
+    /// Stop fields that only the API fills in after generation (from Google Places), so they are removed from the
+    /// schema and Gemini is never asked to invent them.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ApiOnlyStopProperties = ["googleMapsUri"];
+
     // Export the actual DTO contract rather than maintaining a separate set of field names and types.
     public static JsonNode CreateSchema(TripInput trip)
     {
@@ -92,6 +98,14 @@ public static class ItineraryPrompt
         days["description"] = $"Exactly {count} consecutive days from {trip.StartDate:yyyy-MM-dd} through {trip.EndDate:yyyy-MM-dd}, numbered from 1.";
         var stops = days["items"]!["properties"]!["stops"]!;
         stops["description"] = "Between 3 and 6 stops in chronological order, numbered from 1.";
+        // Links come from Google Places after generation; never ask Gemini for them.
+        var stop = stops["items"]!.AsObject();
+        foreach (var name in ApiOnlyStopProperties)
+        {
+            stop["properties"]!.AsObject().Remove(name);
+            if (stop["required"] is JsonArray required && required.FirstOrDefault(n => (string?)n == name) is { } entry)
+                required.Remove(entry);
+        }
         return schema;
     }
 

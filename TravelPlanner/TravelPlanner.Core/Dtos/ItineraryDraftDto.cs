@@ -52,4 +52,9 @@ public sealed record ItineraryStopDto
     public required int? EstimatedVisitMinutes { get; init; }
     [Range(0, 1440)]
     public required int? TravelMinutesFromPrevious { get; init; }
+    /// <summary>
+    /// The matched Google place's Maps link, from Places enrichment. Only the API sets it (GET itinerary);
+    /// it is removed from Gemini's response schema, so generated stops never carry an invented link.
+    /// </summary>
+    public string? GoogleMapsUri { get; init; }
 }

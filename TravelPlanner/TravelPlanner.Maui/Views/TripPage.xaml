@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              x:Class="TravelPlanner.Maui.Views.TripPage"
              x:DataType="vm:TripViewModel"
              Style="{StaticResource TvPage}"
@@ -13,9 +14,18 @@
 
             <!-- Header: the template hero in compact form -->
             <controls:PageHero x:Name="Hero">
-                <VerticalStackLayout Spacing="8" MaximumWidthRequest="760">
-                    <Button Text="‹  My trips" Command="{Binding BackCommand}" Style="{StaticResource TvLinkButton}"
-                            TextColor="White" FontFamily="BarlowSemiRegular" Margin="-4,0,0,4" AutomationId="TripBackButton" />
+                <VerticalStackLayout Spacing="8" MaximumWidthRequest="1160">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                        <Button Text="‹  My trips" Command="{Binding BackCommand}" Style="{StaticResource TvLinkButton}"
+                                TextColor="White" FontFamily="BarlowSemiRegular" Margin="-4,0,0,0" AutomationId="TripBackButton"
+                                behaviors:HandCursor.IsEnabled="True" />
+                        <!-- Edit Trip: Selim's PUT /api/trips/{id} -->
+                        <Button Grid.Column="1" Text="Edit trip" Command="{Binding EditCommand}"
+                                BackgroundColor="#1FFFFFFF" TextColor="White" BorderColor="#66FFFFFF" BorderWidth="1"
+                                FontFamily="BarlowSemiRegular" CornerRadius="20" HeightRequest="40" Padding="18,0" FontSize="15"
+                                AutomationId="EditTripButton" behaviors:HandCursor.IsEnabled="True"
+                                SemanticProperties.Hint="Change the destination, dates, interests or budget" />
+                    </Grid>
                     <Label Text="{Binding Header.DateRangeText}" Style="{StaticResource TvHeroEyebrow}" />
                     <Label Text="{Binding Title}" TextTransform="Uppercase" FontFamily="BarlowCondensedMedium" FontSize="50"
                            CharacterSpacing="-1" TextColor="White" LineHeight="1.0" LineBreakMode="TailTruncation"
@@ -42,7 +52,7 @@
                 </VerticalStackLayout>
             </controls:PageHero>
 
-            <VerticalStackLayout x:Name="Body" Padding="20,22,20,0" Spacing="18" MaximumWidthRequest="760">
+            <VerticalStackLayout x:Name="Body" Padding="20,22,20,0" Spacing="18" MaximumWidthRequest="1200">
 
                 <!-- First load -->
                 <ActivityIndicator IsRunning="{Binding ShowLoading}" IsVisible="{Binding ShowLoading}"
@@ -84,11 +94,13 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- The itinerary -->
-                <VerticalStackLayout Spacing="18" IsVisible="{Binding ShowContent}">
+                <!-- The itinerary. Phones: days, summary, stops, Save. From 900 wide: days, summary and Save on the
+                     left, the stop cards on the right. -->
+                <controls:AdaptiveColumns IsVisible="{Binding ShowContent}" Breakpoint="900" FirstColumnRatio="0.36"
+                                          ColumnSpacing="28" RowSpacing="18">
 
                     <!-- Day buttons -->
-                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" Margin="-20,0" Padding="20,0">
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" controls:AdaptiveColumns.Column="0">
                         <HorizontalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Days}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TripDayViewModel">
@@ -109,7 +121,7 @@
                                         </Border.Style>
                                         <Border.GestureRecognizers>
                                             <TapGestureRecognizer
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand, x:DataType=vm:TripViewModel}"
                                                 CommandParameter="{Binding .}" />
                                         </Border.GestureRecognizers>
                                         <VerticalStackLayout Spacing="0">
@@ -147,7 +159,7 @@
                     </ScrollView>
 
                     <!-- Selected day -->
-                    <VerticalStackLayout Spacing="4">
+                    <VerticalStackLayout Spacing="4" controls:AdaptiveColumns.Column="0">
                         <Label Text="{Binding SelectedDay.Theme}" IsVisible="{Binding SelectedDay.HasTheme}"
                                Style="{StaticResource TvCardTitle}" LineBreakMode="WordWrap" />
                         <HorizontalStackLayout Spacing="10">
@@ -157,10 +169,13 @@
                         </HorizontalStackLayout>
                         <Label Text="{Binding SelectedDay.Notes}" IsVisible="{Binding SelectedDay.HasNotes}"
                                Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
+                        <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
+                               AutomationId="TripMapError" Margin="0,6,0,0" />
                     </VerticalStackLayout>
 
                     <!-- One card per stop -->
-                    <VerticalStackLayout x:Name="StopList" Spacing="16" BindableLayout.ItemsSource="{Binding Stops}">
+                    <VerticalStackLayout x:Name="StopList" Spacing="16" BindableLayout.ItemsSource="{Binding Stops}"
+                                         controls:AdaptiveColumns.Column="1">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:StopCardViewModel">
                                 <Border Style="{StaticResource TvCard}" Padding="0" Loaded="OnStopLoaded"
@@ -239,6 +254,23 @@
                                             <!-- Description -->
                                             <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
                                                    Style="{StaticResource TvBody}" FontSize="15" />
+                                            <!-- Map: the place's Google Maps link, opened with Launcher.OpenAsync -->
+                                            <Border Style="{StaticResource TvDurationPill}" Margin="0,2,0,0"
+                                                    behaviors:HandCursor.IsEnabled="True"
+                                                    SemanticProperties.Description="{Binding Name, StringFormat='Open {0} in Google Maps'}"
+                                                    ToolTipProperties.Text="Open in Google Maps">
+                                                <Border.GestureRecognizers>
+                                                    <TapGestureRecognizer
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenMapCommand, x:DataType=vm:TripViewModel}"
+                                                        CommandParameter="{Binding .}" />
+                                                </Border.GestureRecognizers>
+                                                <HorizontalStackLayout Spacing="7">
+                                                    <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z"
+                                                          Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
+                                                    <Label Text="Open in Google Maps" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                           TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
+                                                </HorizontalStackLayout>
+                                            </Border>
                                             <!-- Cost -->
                                             <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,4,0,0" />
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -257,7 +289,7 @@
                     </VerticalStackLayout>
 
                     <!-- Save -->
-                    <Border Style="{StaticResource TvSection}">
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0">
                         <VerticalStackLayout Spacing="12">
                             <Label Text="AI suggestions: check opening hours, prices and bookings before you go."
                                    Style="{StaticResource TvBody}" FontSize="13" />
@@ -276,7 +308,7 @@
                                    AutomationId="TripSaveMessage" />
                         </VerticalStackLayout>
                     </Border>
-                </VerticalStackLayout>
+                </controls:AdaptiveColumns>
             </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>

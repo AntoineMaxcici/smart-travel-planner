@@ -30,6 +30,22 @@ public sealed class StopCardViewModel(ItineraryStopDto stop)
     public string Description => Stop.ShortDescription?.Trim() ?? "";
     public bool HasDescription => !string.IsNullOrWhiteSpace(Stop.ShortDescription);
 
+    /// <summary>
+    /// The stop on Google Maps: the matched place's own link when Places enrichment found one, otherwise a Maps search
+    /// (https://developers.google.com/maps/documentation/urls/get-started) for its coordinates, or its name and address.
+    /// </summary>
+    public Uri MapUri
+    {
+        get
+        {
+            if (Uri.TryCreate(Stop.GoogleMapsUri, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps) return link;
+            var query = Stop.DisplayLatitude is { } latitude && Stop.DisplayLongitude is { } longitude
+                ? string.Create(CultureInfo.InvariantCulture, $"{latitude:0.######},{longitude:0.######}")
+                : string.Join(", ", new[] { Stop.DisplayName, Stop.DisplayAddress }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            return new Uri("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(query));
+        }
+    }
+
     /// <summary>"Free", "$15", "€12.50", "1,500 LBP", or "Cost not available".</summary>
     public string CostText => FormatCost(Stop.EstimatedCost, Stop.CurrencyCode);
 
@@ -89,7 +105,8 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 /// The Trip page: the trip's header, a button per day and a card per stop of the selected day, with Save.
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
-public partial class TripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock) : ObservableObject
+public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock)
+    : ObservableObject
 {
     public ObservableCollection<TripDayViewModel> Days { get; } = [];
 
@@ -97,7 +114,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public int TripId { get; set; }
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Title), nameof(ShowLoading), nameof(ShowNoItinerary)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(EditCommand))]
     private TripCardViewModel? header;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Stops), nameof(HasSelectedDay))]
     private TripDayViewModel? selectedDay;
@@ -108,17 +125,20 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
      NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     private TripItineraryDto? itinerary;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)), NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMapError))]
+    private string? mapError;
 
     public string Title => Header?.Destination ?? "Trip";
     public IReadOnlyList<StopCardViewModel> Stops => SelectedDay?.Stops ?? [];
@@ -132,12 +152,13 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public bool HasGenerationError => !string.IsNullOrWhiteSpace(GenerationError);
     public bool HasSaveError => !string.IsNullOrWhiteSpace(SaveError);
     public bool HasSaveMessage => !string.IsNullOrWhiteSpace(SaveMessage);
+    public bool HasMapError => !string.IsNullOrWhiteSpace(MapError);
     public bool IsNotSaving => !IsSaving;
     public bool IsSaved => Itinerary?.IsSaved == true;
     public string SaveButtonText => IsSaving ? "Saving…" : IsSaved ? "Saved" : "Save trip";
     public string SavedStateText => IsSaved ? "Saved to your trips" : "Draft: save it to keep this plan";
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+    private DateOnly Today => TripRules.LocalToday(clock);
 
     /// <summary>Loads the trip and its current itinerary. Also the Retry button when loading failed.</summary>
     [RelayCommand]
@@ -219,6 +240,24 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
 
     [RelayCommand]
     private Task BackAsync() => navigation.GoBackAsync();
+
+    private bool CanEditTrip() => Header is not null && !IsGenerating && !IsSaving;
+
+    /// <summary>Opens Edit Trip. The page reloads this trip when it appears again.</summary>
+    [RelayCommand(CanExecute = nameof(CanEditTrip))]
+    private Task EditAsync() => CanEditTrip() ? navigation.GoToEditTripAsync(TripId) : Task.CompletedTask;
+
+    /// <summary>Opens the stop in Google Maps (the Maps app or the browser).</summary>
+    [RelayCommand]
+    private async Task OpenMapAsync(StopCardViewModel? stop)
+    {
+        if (stop is null) return;
+        MapError = null;
+        bool opened;
+        try { opened = await launcher.OpenAsync(stop.MapUri); }
+        catch (Exception) { opened = false; }
+        if (!opened) MapError = $"Google Maps couldn't be opened for {stop.Name} on this device.";
+    }
 
     private void ShowItinerary(TripItineraryDto? value)
     {
