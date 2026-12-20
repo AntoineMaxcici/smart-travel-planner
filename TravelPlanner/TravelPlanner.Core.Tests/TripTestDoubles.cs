@@ -134,6 +134,8 @@ internal sealed class StubNavigation : INavigationService
     public List<(int TripId, bool ReplaceCurrent)> TripsOpened { get; } = [];
     public List<int> EditsOpened { get; } = [];
     public Task GoToEditTripAsync(int tripId) { EditsOpened.Add(tripId); return Task.CompletedTask; }
+    public List<int> MapsOpened { get; } = [];
+    public Task GoToTripMapAsync(int tripId) { MapsOpened.Add(tripId); return Task.CompletedTask; }
     public Task GoToTripAsync(int tripId, bool replaceCurrent = false) { TripsOpened.Add((tripId, replaceCurrent)); return Task.CompletedTask; }
     public Task GoToNewTripAsync() { NewTripCalls++; return Task.CompletedTask; }
     public Task GoBackAsync() { BackCalls++; return Task.CompletedTask; }

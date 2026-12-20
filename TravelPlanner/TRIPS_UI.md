@@ -30,7 +30,8 @@ loads `GET /api/trips/{id}` and `GET /api/trips/{id}/itinerary` and shows:
   into "Saved" with a check. Opening a saved trip shows it as saved.
 
 A trip without a plan (still a draft, or its planning failed) shows **Plan my days**, with the same ActivityIndicator,
-error message and Retry. Each stop card also has **Open in Google Maps**, and the header has **Edit trip** (below).
+error message and Retry. Each stop card also has **Open in Google Maps**, **See all stops on a map** opens the Trip map, and
+the header has **Edit trip** (below).
 The page reloads when you come back to it, so edits and a new plan show straight away.
 
 **Edit Trip** (`EditTripPage` + `EditTripViewModel`, route `edittrip?id=5`) opens from the Trip page's **Edit trip**
@@ -50,6 +51,28 @@ button. It uses the same form as New Trip, filled with the trip, and saves with 
 browser. The link is the matched place's own Google Maps link when Places enrichment found one (the API returns it as
 `googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
 its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
+
+**Trip map** (`TripMapPage` + `TripMapViewModel`, route `tripmap?id=5`) shows every stop of the trip on one Google map.
+Pins are coloured by day and numbered in visiting order, and a line joins each day's stops. **All days** and the day
+buttons filter the pins. Tapping a pin shows the stop's name, day, time and an **Open in Google Maps** link. Stops
+without coordinates are counted above the map instead of drawn.
+
+MAUI's own map control doesn't support Windows, so the map is a web page that the API serves at `GET /trip-map`
+(`TravelPlanner.Api/TripMap/TripMapPage.cs`) and the app shows in a WebView. The page needs no sign-in because it holds
+no trip data: the app puts the stops after the `#` in the address, which is never sent to the server. It is a Google map
+because Google's terms don't allow Places results on other maps.
+
+### Setting up the map key
+
+1. In Google Cloud Console, enable **Maps JavaScript API** and create a **new** API key. Don't reuse the
+   `GooglePlaces:ApiKey` key: anyone who opens the map page can read this one.
+2. Restrict the key to **Maps JavaScript API** and to the website
+   `https://travelplanner-api-4ey9g.azurewebsites.net/*` (add `http://localhost:5082/*` to use it locally).
+3. Set it as `GoogleMaps__BrowserKey` in the App Service's App settings, or locally with
+   `dotnet user-secrets set "GoogleMaps:BrowserKey" "<your key>" --project TravelPlanner.Api`.
+
+Without a key, the deployed page says the map isn't set up yet. In Development it still loads, with Google's "for
+development purposes only" watermark and a warning that can be dismissed.
 
 ## Budget per day
 
@@ -76,6 +99,7 @@ Pages use one column on narrow screens and two on wide ones:
 | My Trips | one card per row | two cards per row (from 900 wide, `MyTripsPage.TwoColumnWidth`) |
 | New Trip, Edit Trip | form sections stacked | where and when left, interests and budget right (from 760 wide) |
 | Trip | days, summary, stops, Save | days, summary and Save left, stop cards right (from 900 wide) |
+| Trip map | day buttons, then the map filling the rest | the same |
 
 The form and Trip page use `Controls/AdaptiveColumns.cs`: a layout that stacks its children below `Breakpoint` and,
 from it up, puts each child in the column named by `controls:AdaptiveColumns.Column` (a child with
@@ -97,9 +121,9 @@ Windows (430 and 1400 wide) on every pull request, and uploads the screenshots; 
 | `TripsApi` (HTTP client for `/api/trips` and `/api/interests`) | `TravelPlanner.Core/Services/TripsApi.cs` |
 | `FakeTripsApi` (in-memory sample trips) | `TravelPlanner.Core/Services/FakeTripsApi.cs` |
 | `INavigationService`, `IDialogService`, `IUrlLauncher` | `TravelPlanner.Core/Services/UiContracts.cs`, implemented in `TravelPlanner.Maui/Services` with Shell and Launcher |
-| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`), `CostTotals.cs` (budget per day) |
-| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `EditTripPage.xaml`, `TripFormView.xaml` (the shared form), `TripPage.xaml` |
-| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip`, `trip?id=…` and `edittrip?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
+| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`), `CostTotals.cs` (budget per day), `TripMapViewModel.cs` |
+| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `EditTripPage.xaml`, `TripFormView.xaml` (the shared form), `TripPage.xaml`, `TripMapPage.xaml` |
+| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip`, `trip?id=…`, `edittrip?id=…` and `tripmap?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
 | Layout | `TravelPlanner.Maui/Controls/AdaptiveColumns.cs` |
 | Styles | `TravelPlanner.Maui/Resources/Styles/Tourvex.xaml` and the palette in `Colors.xaml` |
 

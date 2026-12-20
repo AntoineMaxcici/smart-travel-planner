@@ -31,7 +31,7 @@ The API runs at https://travelplanner-api-4ey9g.azurewebsites.net (Azure App Ser
 
 - GitHub signs in to Azure with OIDC through the managed identity `travelplanner-github-deploy`. Azure only accepts tokens from this repository's `main` branch, and the identity can only manage this one web app. No Azure password or publish profile is stored in GitHub.
 - Migrations run inside the web app's Kudu container, because the database firewall only admits Azure services. The migrations bundle only applies migrations the database doesn't have yet.
-- Secrets (database connection string, JWT key, Gemini and Places keys, Gmail SMTP) live only in the App Service's App settings, never in the repository or in GitHub.
+- Secrets (database connection string, JWT key, Gemini, Places and map keys, Gmail SMTP) live only in the App Service's App settings, never in the repository or in GitHub.
 - Azure's Linux App Service no longer offers .NET 9, so the app runs on the .NET 10 runtime through the `DOTNET_ROLL_FORWARD=Major` App setting until the projects move to .NET 10.
 
 ## Week 4: edit and regenerate
@@ -43,6 +43,7 @@ The API runs at https://travelplanner-api-4ey9g.azurewebsites.net (Azure App Ser
 - The app talks to the deployed API by default, on every platform and build. See [the app's API settings](TravelPlanner/TRIPS_UI.md#real-api-and-running-without-it) for using a local API instead.
 - Pages use one column on phones and two on wide windows; see [Phones and desktops](TravelPlanner/TRIPS_UI.md#phones-and-desktops).
 - **Edit trip** on the Trip page uses `PUT /api/trips/{id}` (save and re-plan, or save without re-planning, with Retry when saved edits fail to plan). Each stop has **Open in Google Maps**.
+- **See all stops on a map** on the Trip page shows the whole trip on one Google map. The API needs a `GoogleMaps__BrowserKey` setting for it; see [Setting up the map key](TravelPlanner/TRIPS_UI.md#setting-up-the-map-key).
 
 ## Triply: name, icon, budget view and the deployed flow check
 
