@@ -183,6 +183,11 @@
                         <Button Text="See all stops on a map" Command="{Binding OpenTripMapCommand}" Style="{StaticResource TvGhostButton}"
                                 HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="OpenTripMapButton"
                                 behaviors:HandCursor.IsEnabled="True" />
+                        <!-- The plan as text, through the device's share sheet -->
+                        <Button Text="Share this plan" Command="{Binding ShareCommand}" Style="{StaticResource TvGhostButton}"
+                                HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="ShareTripButton"
+                                SemanticProperties.Hint="Sends the plan as text by email, messages or another app"
+                                behaviors:HandCursor.IsEnabled="True" />
                         <!-- Earlier versions of the plan, which can be restored -->
                         <Button Text="Plan history" Command="{Binding OpenVersionsCommand}" Style="{StaticResource TvGhostButton}"
                                 HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="OpenTripVersionsButton"

@@ -174,3 +174,10 @@ internal sealed class StubDialogs : IDialogService
         return Task.FromResult(Answer);
     }
 }
+
+internal sealed class StubShare : IShareService
+{
+    public bool Result { get; set; } = true;
+    public List<(string Title, string Text)> Shared { get; } = [];
+    public Task<bool> ShareTextAsync(string title, string text) { Shared.Add((title, text)); return Task.FromResult(Result); }
+}

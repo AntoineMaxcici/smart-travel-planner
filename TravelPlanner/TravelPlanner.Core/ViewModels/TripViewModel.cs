@@ -165,7 +165,7 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
 public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
-    IWeatherService? weather = null) : ObservableObject
+    IWeatherService? weather = null, IShareService? share = null) : ObservableObject
 {
     /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
     public Task WeatherLoad { get; private set; } = Task.CompletedTask;
@@ -362,6 +362,54 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         try { opened = await launcher.OpenAsync(directions); }
         catch (Exception) { opened = false; }
         if (!opened) MapError = $"Google Maps couldn't be opened for {SelectedDay.Label} on this device.";
+    }
+
+    /// <summary>The whole plan as plain text, for the share sheet. Empty without a plan.</summary>
+    public string ShareText
+    {
+        get
+        {
+            if (Itinerary is null || Header is null) return "";
+            var text = new System.Text.StringBuilder();
+            text.AppendLine($"{Header.Destination} · {Header.DateRangeText} ({Header.DurationText})");
+            foreach (var day in Days)
+            {
+                text.AppendLine();
+                text.AppendLine(day.HasTheme ? $"{day.Label}, {day.DateText}: {day.Theme}" : $"{day.Label}, {day.DateText}");
+                if (day.HasWeather) text.AppendLine($"  Weather: {day.WeatherText}");
+                foreach (var stop in day.Stops)
+                {
+                    var line = new System.Text.StringBuilder("  ");
+                    if (stop.HasTimeRange) line.Append(stop.TimeRangeText).Append("  ");
+                    line.Append(stop.Name).Append(" (").Append(stop.Category).Append(')');
+                    if (stop.HasAddress) line.Append(", ").Append(stop.Address);
+                    if (stop.Stop.EstimatedCost is not null) line.Append(". ").Append(stop.CostText);
+                    text.AppendLine(line.ToString());
+                }
+                if (day.CostSummaryText.Length > 0) text.AppendLine($"  {day.CostSummaryText}");
+            }
+            if (HasBudget)
+            {
+                text.AppendLine();
+                text.AppendLine($"Budget: {TripBudgetText}");
+                if (HasTripBudgetDetail) text.AppendLine(TripBudgetDetailText);
+            }
+            text.AppendLine();
+            text.Append("Planned with Triply. AI suggestions: check opening hours, prices and bookings before you go.");
+            return text.ToString();
+        }
+    }
+
+    /// <summary>Opens the device's share sheet with the plan as text.</summary>
+    [RelayCommand]
+    private async Task ShareAsync()
+    {
+        if (share is null || ShareText is not { Length: > 0 } text) return;
+        MapError = null;
+        bool shared;
+        try { shared = await share.ShareTextAsync($"{Title} trip plan", text); }
+        catch (Exception) { shared = false; }
+        if (!shared) MapError = "Sharing isn't available on this device.";
     }
 
     /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>
