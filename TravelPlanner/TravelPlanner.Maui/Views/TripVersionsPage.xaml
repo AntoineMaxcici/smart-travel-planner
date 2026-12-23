@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
+             x:Class="TravelPlanner.Maui.Views.TripVersionsPage"
+             x:DataType="vm:TripVersionsViewModel"
+             Style="{StaticResource TvPage}"
+             Title="Plan history">
+    <ScrollView>
+        <VerticalStackLayout Spacing="0" Padding="0,0,0,40">
+            <controls:PageHero>
+                <VerticalStackLayout Spacing="4">
+                    <Button Text="‹  Back to the trip" Command="{Binding BackCommand}" Style="{StaticResource TvLinkButton}"
+                            TextColor="White" FontFamily="BarlowSemiRegular" HorizontalOptions="Start" Margin="-4,0,0,0"
+                            AutomationId="TripVersionsBackButton" behaviors:HandCursor.IsEnabled="True" />
+                    <Label Text="Plan history" Style="{StaticResource TvHeroEyebrow}" />
+                    <Label Text="{Binding Title}" TextTransform="Uppercase" FontFamily="BarlowCondensedMedium" FontSize="36"
+                           TextColor="White" LineBreakMode="TailTruncation" SemanticProperties.HeadingLevel="Level1"
+                           AutomationId="TripVersionsTitle" />
+                </VerticalStackLayout>
+            </controls:PageHero>
+
+            <VerticalStackLayout Padding="20,22,20,0" Spacing="16" MaximumWidthRequest="760">
+                <Label Text="Every time you plan or edit this trip, the plan is kept as a new version. Restore an earlier one to use it again; nothing is deleted."
+                       Style="{StaticResource TvBody}" FontSize="15" />
+
+                <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}"
+                                   Color="{StaticResource TourvexTeal}" HorizontalOptions="Center" Margin="0,30"
+                                   SemanticProperties.Description="Loading the plan history" />
+
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasLoadError}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="{Binding LoadError}" Style="{StaticResource TvError}" AutomationId="TripVersionsLoadError" />
+                        <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                              Command="{Binding LoadCommand}" AutomationId="TripVersionsRetryButton" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Text="This trip hasn't been planned yet." IsVisible="{Binding ShowEmpty}" Style="{StaticResource TvBody}"
+                       AutomationId="TripVersionsEmpty" />
+                <Label Text="{Binding RestoreError}" IsVisible="{Binding HasRestoreError}" Style="{StaticResource TvError}"
+                       AutomationId="TripVersionsRestoreError" />
+
+                <VerticalStackLayout Spacing="14" BindableLayout.ItemsSource="{Binding Versions}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TripVersionViewModel">
+                            <Border Style="{StaticResource TvCard}" Padding="20,16" SemanticProperties.Description="{Binding Title}">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding IsCurrent}" Value="True">
+                                        <Setter Property="Stroke" Value="{StaticResource TourvexTeal}" />
+                                        <Setter Property="StrokeThickness" Value="2" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                                    <Label Text="{Binding Title}" Style="{StaticResource TvCardTitle}" FontSize="22" />
+                                    <Label Grid.Row="1" Text="{Binding StateText}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                           TextColor="{StaticResource TourvexTeal}" />
+                                    <Label Grid.Row="2" Text="{Binding SummaryText}" Style="{StaticResource TvBody}" FontSize="14" />
+                                    <Label Grid.Row="3" Text="{Binding MadeText}" Style="{StaticResource TvBody}" FontSize="13" />
+                                    <Label Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding RestoreNote}" IsVisible="{Binding HasRestoreNote}"
+                                           Style="{StaticResource TvBody}" FontSize="13" FontAttributes="Italic" Margin="0,4,0,0" />
+                                    <Button Grid.Column="1" Grid.RowSpan="3" Text="Restore" VerticalOptions="Center"
+                                            Style="{StaticResource TvGhostButton}" IsVisible="{Binding CanRestore}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripVersionsViewModel}}, Path=RestoreCommand, x:DataType=vm:TripVersionsViewModel}"
+                                            CommandParameter="{Binding .}" AutomationId="RestoreVersionButton"
+                                            SemanticProperties.Hint="Makes this version the trip's current plan"
+                                            behaviors:HandCursor.IsEnabled="True" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

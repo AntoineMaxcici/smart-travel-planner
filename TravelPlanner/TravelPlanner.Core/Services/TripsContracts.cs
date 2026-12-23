@@ -27,6 +27,13 @@ public interface ITripsApi
     Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default);
     /// <summary>POST /api/trips/{id}/itinerary/save: keeps the current (draft) itinerary.</summary>
     Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>GET /api/trips/{id}/itineraries: every version of the trip's plan, newest first.</summary>
+    Task<IReadOnlyList<ItineraryRevisionDto>> GetItineraryVersionsAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// POST /api/trips/{id}/itineraries/{itineraryId}/restore: makes an older version the current plan again.
+    /// Refused (with a readable message) while the trip is generating, or for a version planned for other dates.
+    /// </summary>
+    Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A trip request failed. The message is safe to show to the user.</summary>

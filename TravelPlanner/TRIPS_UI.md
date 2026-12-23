@@ -62,6 +62,13 @@ MAUI's own map control doesn't support Windows, so the map is a web page that th
 no trip data: the app puts the stops after the `#` in the address, which is never sent to the server. It is a Google map
 because Google's terms don't allow Places results on other maps.
 
+**Plan history** (`TripVersionsPage` + `TripVersionsViewModel`, route `tripversions?id=5`, opened with **Plan
+history** on the Trip page) lists every version of the trip's plan, newest first: its number, whether it is the current
+plan, saved or a draft, its days, stops and dates, and when it was made. **Restore** makes an older version the current
+plan again (`POST /api/trips/{id}/itineraries/{itineraryId}/restore`) and returns to the Trip page, which shows it.
+Nothing is deleted: the plan it replaces stays in the list. A version planned for other dates (before the trip's dates
+were edited) can't be restored, and its card says why.
+
 ### Setting up the map key
 
 1. In Google Cloud Console, enable **Maps JavaScript API** and create a **new** API key. Don't reuse the
@@ -121,9 +128,9 @@ Windows (430 and 1400 wide) on every pull request, and uploads the screenshots; 
 | `TripsApi` (HTTP client for `/api/trips` and `/api/interests`) | `TravelPlanner.Core/Services/TripsApi.cs` |
 | `FakeTripsApi` (in-memory sample trips) | `TravelPlanner.Core/Services/FakeTripsApi.cs` |
 | `INavigationService`, `IDialogService`, `IUrlLauncher` | `TravelPlanner.Core/Services/UiContracts.cs`, implemented in `TravelPlanner.Maui/Services` with Shell and Launcher |
-| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`), `CostTotals.cs` (budget per day), `TripMapViewModel.cs` |
-| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `EditTripPage.xaml`, `TripFormView.xaml` (the shared form), `TripPage.xaml`, `TripMapPage.xaml` |
-| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip`, `trip?id=…`, `edittrip?id=…` and `tripmap?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
+| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`), `CostTotals.cs` (budget per day), `TripMapViewModel.cs`, `TripVersionsViewModel.cs` |
+| Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `EditTripPage.xaml`, `TripFormView.xaml` (the shared form), `TripPage.xaml`, `TripMapPage.xaml`, `TripVersionsPage.xaml` |
+| Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip`, `trip?id=…`, `edittrip?id=…`, `tripmap?id=…` and `tripversions?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
 | Layout | `TravelPlanner.Maui/Controls/AdaptiveColumns.cs` |
 | Styles | `TravelPlanner.Maui/Resources/Styles/Tourvex.xaml` and the palette in `Colors.xaml` |
 

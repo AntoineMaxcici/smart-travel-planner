@@ -26,6 +26,8 @@ public sealed class FakeTripsApi : ITripsApi
     private readonly Lock gate = new();
     private readonly List<TripDetailDto> trips = [];
     private readonly Dictionary<int, TripItineraryDto> itineraries = [];
+    // Every version of each trip's plan, oldest first, with when it was made. The current one is in itineraries too.
+    private readonly Dictionary<int, List<(TripItineraryDto Itinerary, DateTime CreatedAtUtc)>> versions = [];
     private int nextItineraryId = 1;
     private readonly TimeProvider clock;
     private readonly TimeSpan delay;
@@ -50,7 +52,7 @@ public sealed class FakeTripsApi : ITripsApi
         Add("Reykjavík", "IS", today.AddDays(-20), today.AddDays(-15), TripBudgetLevel.High, TripStatusDto.Ready, [4], "Northern lights tour.");
         // Ready trips already have a saved plan, like trips planned earlier with the real API.
         foreach (var trip in trips.Where(t => t.Status == TripStatusDto.Ready))
-            itineraries[trip.Id] = new TripItineraryDto(nextItineraryId++, 1, IsSaved: true, SampleDays(trip));
+            Remember(trip.Id, itineraries[trip.Id] = new TripItineraryDto(nextItineraryId++, 1, IsSaved: true, SampleDays(trip)));
     }
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -131,6 +133,7 @@ public sealed class FakeTripsApi : ITripsApi
                 throw new TripsApiException("Wait for generation to finish before deleting this trip.");
             trips.Remove(trip);
             itineraries.Remove(id);
+            versions.Remove(id);
         }
     }
 
@@ -170,9 +173,10 @@ public sealed class FakeTripsApi : ITripsApi
                 SetStatus(id, TripStatusDto.Failed);
                 throw new TripsApiException("The itinerary service took too long to respond. Please try again.");
             }
-            var revision = itineraries.TryGetValue(id, out var previous) ? previous.RevisionNumber + 1 : 1;
+            var revision = versions.TryGetValue(id, out var previous) ? previous.Max(v => v.Itinerary.RevisionNumber) + 1 : 1;
             var itinerary = new TripItineraryDto(nextItineraryId++, revision, IsSaved: false, SampleDays(trip));
             itineraries[id] = itinerary;
+            Remember(id, itinerary);
             SetStatus(id, TripStatusDto.Ready);
             return new TripGenerationDto(revision, itinerary.ItineraryId, revision, TripStatusDto.Ready, itinerary.Days);
         }
@@ -197,8 +201,62 @@ public sealed class FakeTripsApi : ITripsApi
                 throw new TripsApiException("Wait for generation to finish before saving this trip.");
             if (!itineraries.TryGetValue(id, out var itinerary))
                 throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
-            return itineraries[id] = itinerary with { IsSaved = true };
+            var saved = itineraries[id] = itinerary with { IsSaved = true };
+            Remember(id, saved);
+            return saved;
         }
+    }
+
+    public async Task<IReadOnlyList<ItineraryRevisionDto>> GetItineraryVersionsAsync(int id,
+        CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            var currentId = itineraries.GetValueOrDefault(id)?.ItineraryId;
+            return versions.GetValueOrDefault(id, []).OrderByDescending(v => v.Itinerary.RevisionNumber).Select(v =>
+            {
+                var days = v.Itinerary.Days;
+                var isCurrent = v.Itinerary.ItineraryId == currentId;
+                return new ItineraryRevisionDto(v.Itinerary.ItineraryId, v.Itinerary.RevisionNumber, isCurrent,
+                    v.Itinerary.IsSaved, v.CreatedAtUtc, days.Count == 0 ? null : days.Min(d => d.ItineraryDate),
+                    days.Count == 0 ? null : days.Max(d => d.ItineraryDate), days.Count, days.Sum(d => d.Stops.Count),
+                    !isCurrent && FitsDates(v.Itinerary, trip));
+            }).ToList();
+        }
+    }
+
+    public async Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            if (trip.Status == TripStatusDto.Generating)
+                throw new TripsApiException("Wait for generation to finish before restoring a version.");
+            var version = versions.GetValueOrDefault(id, []).FirstOrDefault(v => v.Itinerary.ItineraryId == itineraryId).Itinerary
+                ?? throw new TripsApiException("This version of the plan wasn't found.");
+            if (itineraries.GetValueOrDefault(id)?.ItineraryId == itineraryId) return version;
+            if (!FitsDates(version, trip))
+                throw new TripsApiException("This version was planned for different dates. Change the trip's dates back to restore it, or plan the trip again.");
+            itineraries[id] = version;
+            SetStatus(id, TripStatusDto.Ready);
+            return version;
+        }
+    }
+
+    // Like the API: a version fits when it has one day for each date of the trip.
+    private static bool FitsDates(TripItineraryDto itinerary, TripDetailDto trip) =>
+        itinerary.Days.Count == trip.EndDate.DayNumber - trip.StartDate.DayNumber + 1
+        && itinerary.Days.Min(d => d.ItineraryDate) == trip.StartDate && itinerary.Days.Max(d => d.ItineraryDate) == trip.EndDate;
+
+    private void Remember(int tripId, TripItineraryDto itinerary)
+    {
+        if (!versions.TryGetValue(tripId, out var list)) versions[tripId] = list = [];
+        var index = list.FindIndex(v => v.Itinerary.ItineraryId == itinerary.ItineraryId);
+        if (index >= 0) list[index] = (itinerary, list[index].CreatedAtUtc);
+        else list.Add((itinerary, clock.GetUtcNow().UtcDateTime));
     }
 
     private void SetStatus(int id, TripStatusDto status)
