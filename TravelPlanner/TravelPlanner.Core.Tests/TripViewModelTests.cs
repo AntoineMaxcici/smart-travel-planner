@@ -411,6 +411,26 @@ public sealed class StopCardViewModelTests
     }
 
     [Fact]
+    public void OpeningHoursShowTheDayOfTheVisit()
+    {
+        string[] hours = ["Monday: Closed", "Tuesday: 9:00 AM – 6:00 PM", "Wednesday: 9:00 AM – 6:00 PM"];
+        var tuesday = new DateOnly(2026, 12, 22);
+        var open = new StopCardViewModel(Stop() with { OpeningHours = hours }, tuesday);
+        Assert.Equal("Open Tuesday: 9:00 AM – 6:00 PM", open.OpeningHoursText);
+        Assert.True(open.HasOpeningHours);
+        Assert.False(open.IsClosedOnTheDay);
+
+        var closed = new StopCardViewModel(Stop() with { OpeningHours = hours }, tuesday.AddDays(-1));
+        Assert.Equal("Closed on Monday", closed.OpeningHoursText);
+        Assert.True(closed.IsClosedOnTheDay);
+
+        // No line for that weekday, no hours from Places, or no date: nothing is shown.
+        Assert.False(new StopCardViewModel(Stop() with { OpeningHours = hours }, tuesday.AddDays(3)).HasOpeningHours);
+        Assert.False(new StopCardViewModel(Stop(), tuesday).HasOpeningHours);
+        Assert.False(new StopCardViewModel(Stop() with { OpeningHours = hours }).HasOpeningHours);
+    }
+
+    [Fact]
     public void TimeRangeUsesTwentyFourHourTimes()
     {
         Assert.Equal("14:00 – 15:30", new StopCardViewModel(Stop(start: new TimeOnly(14, 0), end: new TimeOnly(15, 30))).TimeRangeText);

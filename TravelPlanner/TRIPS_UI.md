@@ -52,6 +52,11 @@ browser. The link is the matched place's own Google Maps link when Places enrich
 `googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
 its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
 
+**Opening hours.** When Places enrichment matched a stop to a Google place with opening hours, the API returns them as
+`openingHours` (Google's seven lines, e.g. `"Tuesday: 9:00 AM – 6:00 PM"`) and the stop card shows the hours for the
+day of the visit: "Open Tuesday: 9:00 AM – 6:00 PM", or "Closed on Monday" in orange when the place is closed that day.
+Like the Maps link, Gemini is never asked for them. Without a working Places key, no hours are shown.
+
 **Trip map** (`TripMapPage` + `TripMapViewModel`, route `tripmap?id=5`) shows every stop of the trip on one Google map.
 Pins are coloured by day and numbered in visiting order, and a line joins each day's stops. **All days** and the day
 buttons filter the pins. Tapping a pin shows the stop's name, day, time and an **Open in Google Maps** link. Stops

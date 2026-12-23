@@ -64,9 +64,23 @@ public static class TripMapping
                 DisplayLatitude = s.DisplayLatitude, DisplayLongitude = s.DisplayLongitude,
                 EstimatedCost = s.EstimatedCost, CurrencyCode = s.CurrencyCode,
                 EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious,
-                GoogleMapsUri = SafeMapsLink(s.Place?.GoogleMapsUri)
+                GoogleMapsUri = SafeMapsLink(s.Place?.GoogleMapsUri),
+                OpeningHours = ReadOpeningHours(s.Place?.OpeningHours)
             }).ToArray()
         }).ToArray());
+
+    // Places stores the hours as a JSON array of lines (PlacesEnricher). Anything else is left out rather than failing the itinerary.
+    private static IReadOnlyList<string>? ReadOpeningHours(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            var lines = System.Text.Json.JsonSerializer.Deserialize<string[]>(json)?
+                .Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Trim()).Take(7).ToArray();
+            return lines is { Length: > 0 } ? lines : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
 
     // Only an absolute HTTPS link is passed to the app, which opens it in the browser or Maps.
     private static string? SafeMapsLink(string? link) =>

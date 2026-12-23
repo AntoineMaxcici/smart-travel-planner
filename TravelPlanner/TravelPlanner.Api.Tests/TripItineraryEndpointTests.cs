@@ -202,8 +202,13 @@ public sealed class TripItineraryEndpointTests(AuthApiFactory factory) : IClassF
             var stops = await database.ItineraryStops
                 .Where(s => s.ItineraryDay!.ItineraryId == generated.ItineraryId)
                 .OrderBy(s => s.ItineraryDay!.DayNumber).ThenBy(s => s.SortOrder).Take(2).ToListAsync();
-            stops[0].Place = new Place { Name = stops[0].DisplayName, GoogleMapsUri = "https://maps.google.com/?cid=123" };
-            stops[1].Place = new Place { Name = stops[1].DisplayName, GoogleMapsUri = "javascript:alert(1)" };
+            stops[0].Place = new Place
+            {
+                Name = stops[0].DisplayName, GoogleMapsUri = "https://maps.google.com/?cid=123",
+                OpeningHours = """["Monday: 9:00 AM – 6:00 PM", "Tuesday: Closed"]"""
+            };
+            // Hours that aren't a list of lines are left out instead of breaking the itinerary.
+            stops[1].Place = new Place { Name = stops[1].DisplayName, GoogleMapsUri = "javascript:alert(1)", OpeningHours = """{"open": true}""" };
             await database.SaveChangesAsync();
             names = stops.Select(s => s.DisplayName).ToArray();
         }
@@ -213,6 +218,9 @@ public sealed class TripItineraryEndpointTests(AuthApiFactory factory) : IClassF
         Assert.Equal("https://maps.google.com/?cid=123", all.First(s => s.DisplayName == names[0]).GoogleMapsUri);
         Assert.Null(all.First(s => s.DisplayName == names[1]).GoogleMapsUri);
         Assert.All(all.Where(s => !names.Contains(s.DisplayName)), s => Assert.Null(s.GoogleMapsUri));
+        Assert.Equal(["Monday: 9:00 AM – 6:00 PM", "Tuesday: Closed"], all.First(s => s.DisplayName == names[0]).OpeningHours!);
+        Assert.Null(all.First(s => s.DisplayName == names[1]).OpeningHours);
+        Assert.All(all.Where(s => !names.Contains(s.DisplayName)), s => Assert.Null(s.OpeningHours));
     }
 
     [Fact]
