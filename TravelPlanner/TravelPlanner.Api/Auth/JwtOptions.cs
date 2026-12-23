@@ -7,4 +7,6 @@ public sealed class JwtOptions
     public string Audience { get; set; } = "";
     public string SigningKey { get; set; } = "";
     public int ExpiryMinutes { get; set; } = 60;
+    // How long a device stays signed in without being used. Each refresh starts a new period.
+    public int RefreshDays { get; set; } = 30;
 }

@@ -103,6 +103,24 @@ public sealed class AuthApi(HttpClient client) : IAuthApi
         catch (Exception ex) when (ex is JsonException or NotSupportedException) { return fallback; }
     }
 
+    public async Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync("api/auth/refresh", new RefreshRequest(refreshToken), cancellationToken);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest) throw new UnauthorizedSessionException();
+        if (!response.IsSuccessStatusCode) throw new AuthException("Your session could not be renewed. Please try again shortly.");
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<LoginResponse>(cancellationToken)
+                ?? throw new AuthException("The server returned an invalid sign-in response.");
+        }
+        catch (JsonException) { throw new AuthException("The server returned an invalid sign-in response."); }
+    }
+
+    public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync("api/auth/logout", new RefreshRequest(refreshToken), cancellationToken);
+    }
+
     public async Task<UserProfile> GetMeAsync(string token, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "api/auth/me");

@@ -5,6 +5,7 @@ namespace TravelPlanner.Maui.Services;
 public sealed class SecureTokenStore : ITokenStore
 {
     private const string TokenKey = "travelplanner.access_token";
+    private const string RefreshKey = "travelplanner.refresh_token";
 
     public async Task<string?> ReadAsync()
     {
@@ -23,9 +24,25 @@ public sealed class SecureTokenStore : ITokenStore
         catch (Exception) { throw new AuthException("Your session could not be saved securely. Please try again."); }
     }
 
+    public async Task<string?> ReadRefreshAsync()
+    {
+        try { return await SecureStorage.Default.GetAsync(RefreshKey); }
+        catch (Exception)
+        {
+            await RemoveAsync();
+            throw new AuthException("Your saved session could not be read. Please sign in again.");
+        }
+    }
+
+    public async Task WriteRefreshAsync(string value)
+    {
+        try { await SecureStorage.Default.SetAsync(RefreshKey, value); }
+        catch (Exception) { throw new AuthException("Your session could not be saved securely. Please try again."); }
+    }
+
     public Task RemoveAsync()
     {
-        try { SecureStorage.Default.Remove(TokenKey); return Task.CompletedTask; }
+        try { SecureStorage.Default.Remove(TokenKey); SecureStorage.Default.Remove(RefreshKey); return Task.CompletedTask; }
         catch (Exception) { throw new AuthException("Your saved session could not be cleared. Please try again."); }
     }
 }

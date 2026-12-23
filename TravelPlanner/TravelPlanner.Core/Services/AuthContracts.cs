@@ -6,6 +6,9 @@ public interface ITokenStore
 {
     Task<string?> ReadAsync();
     Task WriteAsync(string token);
+    // The refresh token that keeps the device signed in, saved next to the access token. RemoveAsync clears both.
+    Task<string?> ReadRefreshAsync();
+    Task WriteRefreshAsync(string value);
     Task RemoveAsync();
 }
 
@@ -18,6 +21,10 @@ public interface IAuthApi
     Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
     Task<LoginResponse> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
     Task<UserProfile> GetMeAsync(string token, CancellationToken cancellationToken = default);
+    /// <summary>New tokens for a refresh token. Throws UnauthorizedSessionException when the session has ended.</summary>
+    Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default);
+    /// <summary>Ends the refresh token on the server.</summary>
+    Task LogoutAsync(string refreshToken, CancellationToken cancellationToken = default);
 }
 
 public interface ISessionService
