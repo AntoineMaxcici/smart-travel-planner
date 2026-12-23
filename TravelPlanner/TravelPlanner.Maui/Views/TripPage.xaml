@@ -167,6 +167,9 @@
                             <Label Text="{Binding SelectedDay.CostSummaryText}" Style="{StaticResource TvBody}" FontSize="14"
                                    TextColor="{StaticResource TourvexTeal}" />
                         </HorizontalStackLayout>
+                        <!-- Forecast at the destination (Open-Meteo), up to 16 days ahead -->
+                        <Label Text="{Binding SelectedDay.WeatherText}" IsVisible="{Binding SelectedDay.HasWeather}"
+                               Style="{StaticResource TvBody}" FontSize="14" AutomationId="TripDayWeather" />
                         <Label Text="{Binding SelectedDay.Notes}" IsVisible="{Binding SelectedDay.HasNotes}"
                                Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
                         <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
