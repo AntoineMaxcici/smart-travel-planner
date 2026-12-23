@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -408,6 +408,44 @@ public sealed class StopCardViewModelTests
         Assert.False(card.HasDescription);
         Assert.False(card.HasTimeRange);
         Assert.Equal("Afternoon", card.TimeSlotText);
+    }
+
+    [Fact]
+    public void TheBudgetBreakdownShowsTheBiggestKindsOfStop()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            ItineraryStopDto[] stops =
+            [
+                Stop(20m, "USD", category: "Museum"), Stop(35m, "USD", category: "Restaurant"), Stop(0m, "USD", category: "Park"),
+                Stop(15m, "USD", category: "museum"), Stop(10m, "USD", category: "Bar"), Stop(5m, "USD", category: "Gallery"),
+                Stop(5m, "USD", category: "Tour"), Stop(null, "USD", category: "Viewpoint")
+            ];
+            var lines = BudgetLineViewModel.ByCategory(stops, new CurrencyTotal("USD", 90m));
+            // Categories are grouped regardless of case; past three, the rest is one line. Free and unpriced stops add nothing.
+            Assert.Equal(["Museum", "Restaurant", "Bar", "Everything else"], lines.Select(l => l.Label));
+            Assert.Equal(["$35", "$35", "$10", "$10"], lines.Select(l => l.AmountText));
+            Assert.Equal(35d / 90, lines[0].Share, 6);
+            Assert.Empty(BudgetLineViewModel.ByCategory([Stop(0m, "USD")], new CurrencyTotal("USD", 0m)));
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
+    public async Task TheBudgetCardShowsTheBreakdownOnlyForOneCurrency()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1, 3);
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock()) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.False(vm.HasBudgetCategories);
+        await vm.GenerateCommand.ExecuteAsync(null);
+        var single = vm.TripBudget.SingleCurrency;
+        Assert.NotNull(single);
+        Assert.Equal(single.Amount > 0 && vm.BudgetCategories.Count > 1, vm.HasBudgetCategories);
+        Assert.Equal((double)vm.BudgetCategories.Sum(l => l.Share), 1d, 6);
     }
 
     [Fact]

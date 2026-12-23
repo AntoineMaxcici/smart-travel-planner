@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
@@ -363,6 +363,25 @@
                                         </Border>
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <!-- Where the money goes: the biggest kinds of stop -->
+                            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasBudgetCategories}" AutomationId="TripBudgetCategories">
+                                <Label Text="By kind of stop" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level3" />
+                                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding BudgetCategories}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:BudgetLineViewModel">
+                                            <VerticalStackLayout Spacing="3">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                    <Label Text="{Binding Label}" Style="{StaticResource TvBody}" FontSize="14"
+                                                           LineBreakMode="TailTruncation" />
+                                                    <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                           TextColor="{StaticResource TourvexNavy}" />
+                                                </Grid>
+                                                <ProgressBar Progress="{Binding Share}" ProgressColor="{StaticResource TourvexTeal}" HeightRequest="6" />
+                                            </VerticalStackLayout>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
                             </VerticalStackLayout>
                             <Label Text="{Binding BudgetNoteText}" IsVisible="{Binding HasBudgetNote}" Style="{StaticResource TvBody}"
                                    FontSize="13" FontAttributes="Italic" />
