@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
@@ -183,6 +183,9 @@ public sealed class TripItineraryEndpointTests(AuthApiFactory factory) : IClassF
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await database.Trips.Where(t => t.Id == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TripStatus.Generating));
+            // A generation that is really running has a recent Pending run; without one the trip counts as interrupted.
+            database.GenerationRuns.Add(new GenerationRun { TripId = id, Provider = "Gemini", Model = "test", Status = GenerationStatus.Pending });
+            await database.SaveChangesAsync();
         }
         using var save = await client.PostAsync($"/api/trips/{id}/itinerary/save", null);
         Assert.Equal(HttpStatusCode.Conflict, save.StatusCode);
