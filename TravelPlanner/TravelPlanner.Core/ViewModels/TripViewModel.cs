@@ -83,19 +83,19 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
         day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop)).ToArray();
     public string StopCountText => Stops.Count == 1 ? "1 stop" : $"{Stops.Count} stops";
 
+    /// <summary>The stops' stored costs added up for this day (per currency).</summary>
+    public CostTotals Budget { get; } = CostTotals.Of(day.Stops);
+
     /// <summary>Total of the stops' known costs, e.g. "About $60 per person". Empty when no stop has a cost.</summary>
-    public string CostSummaryText
-    {
-        get
-        {
-            var priced = Stops.Where(s => s.Stop.EstimatedCost is not null).ToList();
-            if (priced.Count == 0) return "";
-            var currencies = priced.Select(s => s.Stop.CurrencyCode?.ToUpperInvariant()).Distinct().ToList();
-            if (currencies.Count > 1) return "";
-            var total = priced.Sum(s => s.Stop.EstimatedCost!.Value);
-            return total == 0 ? "Free day" : $"About {StopCardViewModel.FormatCost(total, currencies[0])} per person";
-        }
-    }
+    public string CostSummaryText => !Budget.HasPrices ? "" : Budget.IsFree ? "Free day" : $"About {Budget.AmountText} per person";
+
+    /// <summary>The day's line in the budget view: "€45", "$40 + 1,500 LBP", "Free" or "No prices yet".</summary>
+    public string BudgetText => Budget.AmountText;
+    public string BudgetDetailText => Budget.UnpricedStops == 0 ? StopCountText : $"{StopCountText} · {Budget.UnpricedText}";
+
+    /// <summary>This day's share of the most expensive day (0 to 1), for the bar. 0 when the trip mixes currencies.</summary>
+    [ObservableProperty]
+    private double budgetShare;
 
     [ObservableProperty]
     private bool isSelected;
@@ -139,6 +139,9 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private string? generationError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMapError))]
     private string? mapError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBudget), nameof(TripBudgetText), nameof(TripBudgetDetailText), nameof(HasTripBudgetDetail),
+     nameof(BudgetNoteText), nameof(HasBudgetNote), nameof(ShowBudgetBars))]
+    private CostTotals tripBudget = CostTotals.Empty;
 
     public string Title => Header?.Destination ?? "Trip";
     public IReadOnlyList<StopCardViewModel> Stops => SelectedDay?.Stops ?? [];
@@ -157,6 +160,30 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public bool IsSaved => Itinerary?.IsSaved == true;
     public string SaveButtonText => IsSaving ? "Saving…" : IsSaved ? "Saved" : "Save trip";
     public string SavedStateText => IsSaved ? "Saved to your trips" : "Draft: save it to keep this plan";
+
+    // Per-day budget view: the costs already stored on each stop, added up per day and for the whole trip.
+    public bool HasBudget => TripBudget.HasPrices;
+    public string TripBudgetText => !HasBudget ? "No prices in this plan yet"
+        : TripBudget.IsFree ? "Free trip" : $"About {TripBudget.AmountText} per person";
+    public string TripBudgetDetailText
+    {
+        get
+        {
+            if (!HasBudget || TripBudget.IsFree || Days.Count == 0) return "";
+            if (TripBudget.SingleCurrency is not { } total) return "Prices use more than one currency, so they are added up separately.";
+            var average = decimal.Round(total.Amount / Days.Count, total.Amount / Days.Count >= 10 ? 0 : 2);
+            return Days.Count == 1 ? "" : $"Around {StopCardViewModel.FormatCost(average, total.CurrencyCode)} a day on average";
+        }
+    }
+    public bool HasTripBudgetDetail => TripBudgetDetailText.Length > 0;
+    public string BudgetNoteText => TripBudget.UnpricedStops switch
+    {
+        0 => "",
+        1 => "1 stop in this trip has no price, so the real total may be higher.",
+        var count => $"{count} stops in this trip have no price, so the real total may be higher."
+    };
+    public bool HasBudgetNote => BudgetNoteText.Length > 0;
+    public bool ShowBudgetBars => TripBudget.SingleCurrency is { Amount: > 0 };
 
     private DateOnly Today => TripRules.LocalToday(clock);
 
@@ -267,9 +294,19 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         Itinerary = value;
         OnPropertyChanged(nameof(IsSaved));
         SaveCommand.NotifyCanExecuteChanged();
-        if (value is null) return;
+        if (value is null) { TripBudget = CostTotals.Empty; return; }
         foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
+        UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
+    }
+
+    private void UpdateBudget()
+    {
+        TripBudget = CostTotals.Sum(Days.Select(day => day.Budget));
+        // Bars compare days only when every price is in one currency; amounts in different currencies can't be compared.
+        var max = TripBudget.SingleCurrency is not null ? Days.Max(day => day.Budget.SingleCurrency?.Amount ?? 0) : 0;
+        foreach (var day in Days)
+            day.BudgetShare = max > 0 ? (double)((day.Budget.SingleCurrency?.Amount ?? 0) / max) : 0;
     }
 
     private static TripSummaryDto ToSummary(TripDetailDto trip) => new()
@@ -291,7 +328,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     internal static string Describe(Exception ex, string action) => ex switch
     {
         TripsApiException api => api.Message,
-        HttpRequestException => "Cannot reach TravelPlanner. Check your connection and try again.",
+        HttpRequestException => "Cannot reach Triply. Check your connection and try again.",
         _ => $"{action} took too long. Please try again."
     };
 }

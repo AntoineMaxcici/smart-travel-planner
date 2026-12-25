@@ -16,7 +16,7 @@
                 <Button Grid.Column="1" Grid.RowSpan="2" Text="Sign out" Command="{Binding SignOutCommand}"
                         BackgroundColor="#1FFFFFFF" TextColor="White" BorderColor="#66FFFFFF" BorderWidth="1"
                         FontFamily="BarlowSemiRegular" CornerRadius="20" HeightRequest="40" Padding="18,0" FontSize="15"
-                        VerticalOptions="Start" AutomationId="SignOutButton" SemanticProperties.Hint="Signs you out of TravelPlanner" />
+                        VerticalOptions="Start" AutomationId="SignOutButton" SemanticProperties.Hint="Signs you out of Triply" />
                 <Label Grid.Row="1" Style="{StaticResource TvHeroTitle}">
                     <Label.FormattedText>
                         <FormattedString>

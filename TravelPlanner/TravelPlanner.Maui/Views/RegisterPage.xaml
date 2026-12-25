@@ -7,7 +7,7 @@
              x:Class="TravelPlanner.Maui.Views.RegisterPage"
              x:DataType="vm:RegisterViewModel" Title="Create account"
              BackgroundColor="{StaticResource TourvexNavy}">
-    <controls:AuthLayout Eyebrow="Join TravelPlanner"
+    <controls:AuthLayout Eyebrow="Join Triply"
                          Title="Start your journey"
                          Accent="with us."
                          Subtitle="Create a free account to plan trips around the places, dates and budget that suit you.">

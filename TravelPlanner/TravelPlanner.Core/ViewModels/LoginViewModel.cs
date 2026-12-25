@@ -56,7 +56,7 @@ public partial class LoginViewModel(ISessionService session) : ObservableObject
         try { await session.SignInAsync(request, cancellationToken); Password = ""; }
         catch (EmailNotConfirmedException) { Password = ""; ConfirmEmailRequested?.Invoke(this, request.Email); }
         catch (AuthException ex) { ErrorMessage = ex.Message; }
-        catch (HttpRequestException) { ErrorMessage = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (HttpRequestException) { ErrorMessage = "Cannot reach Triply. Check your connection and try again."; }
         catch (OperationCanceledException) { ErrorMessage = "Sign-in timed out or was cancelled. Please try again."; }
         finally { IsBusy = false; }
     }

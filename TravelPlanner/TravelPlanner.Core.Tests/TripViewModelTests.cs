@@ -197,7 +197,7 @@ public sealed class TripViewModelTests
 
     [Theory]
     [InlineData("api", "Trip not found.")]
-    [InlineData("network", "Cannot reach TravelPlanner. Check your connection and try again.")]
+    [InlineData("network", "Cannot reach Triply. Check your connection and try again.")]
     [InlineData("timeout", "Loading this trip took too long. Please try again.")]
     public async Task LoadErrorsAreVisibleAndRetryWorks(string failure, string message)
     {
@@ -422,7 +422,7 @@ public sealed class StopCardViewModelTests
             Assert.Equal("About €15.50 per person", vm.CostSummaryText);
             Assert.Equal("3 stops", vm.StopCountText);
             var mixed = new TripDayViewModel(day with { Stops = [Stop(10m), Stop(5m, "USD") with { SortOrder = 2 }] });
-            Assert.Equal("", mixed.CostSummaryText);
+            Assert.Equal("About €10 + $5 per person", mixed.CostSummaryText);
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }

@@ -134,7 +134,7 @@ public partial class ForgotPasswordViewModel(IAuthApi api, ISessionService sessi
             return true;
         }
         catch (AuthException ex) { ErrorMessage = ex.Message; }
-        catch (HttpRequestException) { ErrorMessage = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (HttpRequestException) { ErrorMessage = "Cannot reach Triply. Check your connection and try again."; }
         catch (OperationCanceledException) { ErrorMessage = $"{action} timed out. Please try again."; }
         finally { IsBusy = false; }
         return false;

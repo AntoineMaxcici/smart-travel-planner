@@ -92,7 +92,7 @@ for attempt in $(seq 1 30); do
     echo "The deployed API answered the sign-in: Invalid email or password."
     break
   fi
-  if grep -qi 'Cannot reach TravelPlanner' "$OUT/3-after-sign-in.xml"; then
+  if grep -qi 'Cannot reach Triply' "$OUT/3-after-sign-in.xml"; then
     shot 3-after-sign-in; screen_texts 3-after-sign-in; echo "The app could not reach the deployed API."; exit 1
   fi
   [ "$attempt" = 30 ] && { shot 3-after-sign-in; screen_texts 3-after-sign-in; echo "No answer from the deployed API."; exit 1; }

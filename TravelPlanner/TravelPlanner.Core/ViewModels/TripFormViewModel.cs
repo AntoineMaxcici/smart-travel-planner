@@ -136,7 +136,7 @@ public abstract partial class TripFormViewModel : ObservableObject
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (TripsApiException ex) { InterestsError = ex.Message; }
-        catch (HttpRequestException) { InterestsError = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (HttpRequestException) { InterestsError = "Cannot reach Triply. Check your connection and try again."; }
         catch (OperationCanceledException) { InterestsError = "Loading interests timed out. Please try again."; }
         finally
         {
@@ -191,7 +191,7 @@ public abstract partial class TripFormViewModel : ObservableObject
     protected static string Describe(Exception ex, string timedOut) => ex switch
     {
         TripsApiException api => api.Message,
-        HttpRequestException => "Cannot reach TravelPlanner. Check your connection and try again.",
+        HttpRequestException => "Cannot reach Triply. Check your connection and try again.",
         _ => timedOut
     };
 }

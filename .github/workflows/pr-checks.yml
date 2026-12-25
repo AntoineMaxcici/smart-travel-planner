@@ -48,11 +48,13 @@ jobs:
           dotnet restore TravelPlanner.Core.Tests/TravelPlanner.Core.Tests.csproj
           dotnet restore TravelPlanner.Api.Tests/TravelPlanner.Api.Tests.csproj
           dotnet restore tools/TravelPlanner.GeminiSmoke/TravelPlanner.GeminiSmoke.csproj
+          dotnet restore tools/TravelPlanner.DeployedFlowCheck/TravelPlanner.DeployedFlowCheck.csproj
       - name: Build
         run: |
           dotnet build TravelPlanner.Core.Tests/TravelPlanner.Core.Tests.csproj --configuration Release --no-restore
           dotnet build TravelPlanner.Api.Tests/TravelPlanner.Api.Tests.csproj --configuration Release --no-restore
           dotnet build tools/TravelPlanner.GeminiSmoke/TravelPlanner.GeminiSmoke.csproj --configuration Release --no-restore
+          dotnet build tools/TravelPlanner.DeployedFlowCheck/TravelPlanner.DeployedFlowCheck.csproj --configuration Release --no-restore
       - name: Test Core
         run: dotnet test TravelPlanner.Core.Tests/TravelPlanner.Core.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=core.trx" --results-directory TestResults
       - name: Test API with PostgreSQL

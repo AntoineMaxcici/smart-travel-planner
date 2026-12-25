@@ -1,0 +1,59 @@
+name: Deployed flow check
+
+# Runs the app's whole create-and-regenerate flow against the deployed API with a dedicated test account:
+# sign in, create a trip, generate, save, edit with and without regeneration, delete. It runs by hand from
+# the Actions tab, and after every successful deployment. It needs two repository secrets, set by an admin:
+#   TRIPLY_CHECK_EMAIL     a confirmed account used only for this check
+#   TRIPLY_CHECK_PASSWORD  its password
+# Without them the job explains what's missing and stops without failing. Each run uses 2 of the account's
+# 10 generations per hour and deletes its trip at the end.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy API to Azure]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployed-flow-check
+  cancel-in-progress: false
+
+jobs:
+  flow:
+    name: Create and regenerate on the deployed API
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: TravelPlanner
+    env:
+      TRIPLY_CHECK_EMAIL: ${{ secrets.TRIPLY_CHECK_EMAIL }}
+      TRIPLY_CHECK_PASSWORD: ${{ secrets.TRIPLY_CHECK_PASSWORD }}
+    steps:
+      - name: Check for the test account
+        id: account
+        run: |
+          if [ -z "$TRIPLY_CHECK_EMAIL" ] || [ -z "$TRIPLY_CHECK_PASSWORD" ]; then
+            echo "::notice::Add the TRIPLY_CHECK_EMAIL and TRIPLY_CHECK_PASSWORD repository secrets to run this check."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+      - uses: actions/checkout@v6
+        if: steps.account.outputs.ready == 'true'
+      - uses: actions/setup-dotnet@v4
+        if: steps.account.outputs.ready == 'true'
+        with:
+          dotnet-version: 9.0.x
+      - name: Run the flow
+        if: steps.account.outputs.ready == 'true'
+        run: dotnet run --project tools/TravelPlanner.DeployedFlowCheck --configuration Release -- --report "$RUNNER_TEMP/flow-report.md" < /dev/null
+      - name: Add the report to the run summary
+        if: always() && steps.account.outputs.ready == 'true'
+        run: if [ -f "$RUNNER_TEMP/flow-report.md" ]; then cat "$RUNNER_TEMP/flow-report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        working-directory: .

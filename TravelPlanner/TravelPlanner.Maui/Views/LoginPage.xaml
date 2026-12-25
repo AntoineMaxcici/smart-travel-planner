@@ -8,7 +8,7 @@
              x:DataType="vm:LoginViewModel" Title="Sign in"
              BackgroundColor="{StaticResource TourvexNavy}">
     <!-- The template's home hero (see Controls/AuthLayout.cs) with the sign-in form in place of its button. -->
-    <controls:AuthLayout Eyebrow="TravelPlanner"
+    <controls:AuthLayout Eyebrow="Triply"
                          Title="Discover the world"
                          Accent="with your own planner."
                          Subtitle="Turn your dream destinations into real plans. Sign in to see your trips, dates and budgets in one place.">
@@ -54,7 +54,7 @@
 
         <controls:AuthLayout.Footer>
             <VerticalStackLayout Spacing="12">
-                <Label Text="New to TravelPlanner?" Style="{StaticResource TvHeroNote}" />
+                <Label Text="New to Triply?" Style="{StaticResource TvHeroNote}" />
                 <controls:ArrowButton Text="Create account" Variant="White"
                                       Command="{Binding GoToRegisterCommand}" AutomationId="GoToRegisterButton"
                                       behaviors:HandCursor.IsEnabled="True" />

@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     FlyoutBehavior="Disabled"
-    Title="TravelPlanner">
+    Title="Triply">
 
     <!-- The page users see after signing in. Its content is set in AppShell.xaml.cs from dependency injection. -->
     <ShellContent

@@ -163,7 +163,7 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
 
     private static string Describe(Exception ex, string action) => ex switch
     {
-        HttpRequestException => "Cannot reach TravelPlanner. Check your connection and try again.",
+        HttpRequestException => "Cannot reach Triply. Check your connection and try again.",
         OperationCanceledException => $"{action} The request timed out. Please try again.",
         _ => ex.Message
     };
