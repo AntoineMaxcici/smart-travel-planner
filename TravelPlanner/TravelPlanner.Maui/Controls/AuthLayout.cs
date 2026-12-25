@@ -17,7 +17,7 @@ public sealed class AuthLayout : ContentView
     private static readonly Color Teal = Color.FromArgb("#2095AE");
 
     public static readonly BindableProperty EyebrowProperty = BindableProperty.Create(
-        nameof(Eyebrow), typeof(string), typeof(AuthLayout), "TravelPlanner",
+        nameof(Eyebrow), typeof(string), typeof(AuthLayout), "Triply",
         propertyChanged: (b, _, v) => ((AuthLayout)b).eyebrow.Text = (string?)v);
     public static readonly BindableProperty TitleProperty = BindableProperty.Create(
         nameof(Title), typeof(string), typeof(AuthLayout), "",
@@ -85,7 +85,12 @@ public sealed class AuthLayout : ContentView
             HorizontalOptions = LayoutOptions.Start,
             IsVisible = false
         };
-        text = new VerticalStackLayout { Spacing = 14, Children = { eyebrow, title, subtitle } };
+        eyebrow.VerticalOptions = LayoutOptions.Center;
+        // The Triply mark next to the eyebrow, so every sign-in page carries the app's logo.
+        var logo = new Image { Source = "triply_logo.png", WidthRequest = 40, HeightRequest = 40, VerticalOptions = LayoutOptions.Center };
+        SemanticProperties.SetDescription(logo, "Triply logo");
+        var brand = new HorizontalStackLayout { Spacing = 12, Children = { logo, eyebrow } };
+        text = new VerticalStackLayout { Spacing = 14, Children = { brand, title, subtitle } };
 
         card = new Border
         {

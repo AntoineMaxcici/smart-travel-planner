@@ -71,7 +71,7 @@ public partial class RegisterViewModel(IAuthApi api) : ObservableObject
             ConfirmationRequired?.Invoke(this, response.Email);
         }
         catch (AuthException ex) { ErrorMessage = ex.Message; }
-        catch (HttpRequestException) { ErrorMessage = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (HttpRequestException) { ErrorMessage = "Cannot reach Triply. Check your connection and try again."; }
         catch (OperationCanceledException) { ErrorMessage = "Registration timed out or was cancelled. Please try again."; }
         finally { IsBusy = false; }
     }

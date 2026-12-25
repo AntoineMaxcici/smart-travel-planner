@@ -75,7 +75,7 @@
                     </Border.Shadow>
                     <VerticalStackLayout Spacing="14">
                         <Label Text="No plan yet" Style="{StaticResource TvEyebrow}" />
-                        <Label Text="Let TravelPlanner suggest places to visit for each day, based on your interests and budget."
+                        <Label Text="Let Triply suggest places to visit for each day, based on your interests and budget."
                                Style="{StaticResource TvBody}" />
                         <controls:ArrowButton Text="Plan my days" Command="{Binding GenerateCommand}"
                                               IsVisible="{Binding ShowGenerateButton}" Glow="True" AutomationId="PlanTripButton" />
@@ -94,8 +94,8 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- The itinerary. Phones: days, summary, stops, Save. From 900 wide: days, summary and Save on the
-                     left, the stop cards on the right. -->
+                <!-- The itinerary. Phones: days, summary, stops, budget, Save. From 900 wide: days, summary, budget and
+                     Save on the left, the stop cards on the right. -->
                 <controls:AdaptiveColumns IsVisible="{Binding ShowContent}" Breakpoint="900" FirstColumnRatio="0.36"
                                           ColumnSpacing="28" RowSpacing="18">
 
@@ -287,6 +287,60 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
+
+                    <!-- Budget per day: the costs already stored on each stop, added up. Tap a day to open it. -->
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripBudget">
+                        <Border.Shadow>
+                            <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                        </Border.Shadow>
+                        <VerticalStackLayout Spacing="14">
+                            <Label Text="Budget per day" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="{Binding TripBudgetText}" Style="{StaticResource TvCardTitle}" LineBreakMode="WordWrap"
+                                       AutomationId="TripBudgetTotal" />
+                                <Label Text="{Binding TripBudgetDetailText}" IsVisible="{Binding HasTripBudgetDetail}"
+                                       Style="{StaticResource TvBody}" FontSize="14" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Days}" IsVisible="{Binding HasBudget}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TripDayViewModel">
+                                        <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="12,10"
+                                                BackgroundColor="Transparent" behaviors:HandCursor.IsEnabled="True"
+                                                SemanticProperties.Description="{Binding Label}" SemanticProperties.Hint="Shows this day's stops">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand, x:DataType=vm:TripViewModel}"
+                                                    CommandParameter="{Binding .}" />
+                                            </Border.GestureRecognizers>
+                                            <VerticalStackLayout Spacing="6">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                    <VerticalStackLayout Spacing="0">
+                                                        <Label Text="{Binding Label}" FontFamily="BarlowCondensedMedium" FontSize="18"
+                                                               TextColor="{StaticResource TourvexNavy}" />
+                                                        <Label Text="{Binding BudgetDetailText}" Style="{StaticResource TvBody}" FontSize="13" />
+                                                    </VerticalStackLayout>
+                                                    <Label Grid.Column="1" Text="{Binding BudgetText}" Style="{StaticResource TvPrice}" FontSize="20"
+                                                           VerticalOptions="Center" HorizontalTextAlignment="End" />
+                                                </Grid>
+                                                <ProgressBar Progress="{Binding BudgetShare}" ProgressColor="{StaticResource TourvexTeal}"
+                                                             HeightRequest="6"
+                                                             IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=ShowBudgetBars, x:DataType=vm:TripViewModel}" />
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Text="{Binding BudgetNoteText}" IsVisible="{Binding HasBudgetNote}" Style="{StaticResource TvBody}"
+                                   FontSize="13" FontAttributes="Italic" />
+                            <Label Text="Per person, from the estimated cost of each stop. Flights and hotels aren't included."
+                                   Style="{StaticResource TvBody}" FontSize="13" />
+                        </VerticalStackLayout>
+                    </Border>
 
                     <!-- Save -->
                     <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0">

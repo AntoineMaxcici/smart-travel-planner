@@ -88,7 +88,7 @@ $answered = $false
 for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Seconds 2; Alive
     if (HasText $window 'Invalid email or password') { $answered = $true; break }
-    if (HasText $window 'Cannot reach TravelPlanner') { Shot '3-after-sign-in' $handle; throw 'The app could not reach the deployed API.' }
+    if (HasText $window 'Cannot reach Triply') { Shot '3-after-sign-in' $handle; throw 'The app could not reach the deployed API.' }
 }
 Shot '3-after-sign-in' $handle
 if (-not $answered) { Texts $window; throw 'No answer from the deployed API.' }

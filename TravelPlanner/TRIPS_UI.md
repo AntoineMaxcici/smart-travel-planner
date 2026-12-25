@@ -25,6 +25,7 @@ loads `GET /api/trips/{id}` and `GET /api/trips/{id}/itinerary` and shows:
 - the day's theme, number of stops and estimated total;
 - **one card per stop** with the time slot (coloured edge and pill: Morning, Afternoon, Evening) and times, name,
   category, address, description and estimated cost ("Free", "$15", "€12.50", "250,000 LBP", or "Cost not available");
+- a **Budget per day** card (below);
 - a **Save trip** button. A new plan is a draft; Save calls `POST /api/trips/{id}/itinerary/save` and the button turns
   into "Saved" with a check. Opening a saved trip shows it as saved.
 
@@ -49,6 +50,21 @@ button. It uses the same form as New Trip, filled with the trip, and saves with 
 browser. The link is the matched place's own Google Maps link when Places enrichment found one (the API returns it as
 `googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
 its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
+
+## Budget per day
+
+The Trip page's **Budget per day** card adds up the `estimatedCost` already stored on each stop of the current plan;
+nothing is fetched, estimated again or converted. `CostTotals` (`TravelPlanner.Core/ViewModels/CostTotals.cs`) keeps one
+total per currency and counts the stops that have no price. The card shows:
+
+- the trip's total per person ("About $240 per person") and, when every price uses one currency, the daily average;
+- one line per day with its stop count and total ("$60", "Free", "No prices yet"), and a bar comparing it to the most
+  expensive day. Tapping a line opens that day, like the day buttons;
+- "2 stops in this trip have no price, so the real total may be higher." when some stops have no cost.
+
+Prices in more than one currency (say USD and LBP) are shown side by side ("$40 + 1,500 LBP") and the bars are hidden,
+because amounts in different currencies can't be compared. Flights and hotels aren't included: the plan only prices the
+places to visit. On phones the card comes after the stops; on wide windows it sits in the left column above Save.
 
 ## Phones and desktops
 
@@ -81,7 +97,7 @@ Windows (430 and 1400 wide) on every pull request, and uploads the screenshots; 
 | `TripsApi` (HTTP client for `/api/trips` and `/api/interests`) | `TravelPlanner.Core/Services/TripsApi.cs` |
 | `FakeTripsApi` (in-memory sample trips) | `TravelPlanner.Core/Services/FakeTripsApi.cs` |
 | `INavigationService`, `IDialogService`, `IUrlLauncher` | `TravelPlanner.Core/Services/UiContracts.cs`, implemented in `TravelPlanner.Maui/Services` with Shell and Launcher |
-| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`) |
+| View models | `TravelPlanner.Core/ViewModels/MyTripsViewModel.cs`, `TripFormViewModel.cs` (shared by `NewTripViewModel.cs` and `EditTripViewModel.cs`), `TripCardViewModel.cs`, `TripViewModel.cs` (with `TripDayViewModel` and `StopCardViewModel`), `CostTotals.cs` (budget per day) |
 | Pages | `TravelPlanner.Maui/Views/MyTripsPage.xaml`, `NewTripPage.xaml`, `EditTripPage.xaml`, `TripFormView.xaml` (the shared form), `TripPage.xaml` |
 | Shell routes | `mytrips` (root, `AppShell.xaml`), `newtrip`, `trip?id=…` and `edittrip?id=…` (registered in `AppShell.xaml.cs`); names in `Services/AppRoutes.cs` |
 | Layout | `TravelPlanner.Maui/Controls/AdaptiveColumns.cs` |
@@ -113,7 +129,7 @@ set `TRAVELPLANNER_FAKE_FAIL_GENERATIONS=1` (the first generation fails).
 All pages follow the Tourvex template: teal `#2095AE`, navy `#0F2454`, body text `#5E6282`, light `#F4F5F8`.
 
 **Sign in, sign up, confirm email and forgot password** use the template's home hero (`Controls/AuthLayout.cs`): navy
-with the world-map pattern, the letter-spaced teal eyebrow, the big uppercase Barlow Condensed heading with its smaller
+with the world-map pattern, the Triply logo beside the letter-spaced teal eyebrow, the big uppercase Barlow Condensed heading with its smaller
 lowercase teal words, the three photo columns scrolling up endlessly (`PhotoMarquee`, 50s per loop, pauses on hover, navy
 fade at the edges), the twinkling star, the plane gliding in from the right, the plane bobbing up and the turning compass
 (`HeroDecorations`). The form sits in a white rounded card. Inputs are the template's outlined pills with a teal icon

@@ -44,10 +44,25 @@ The API runs at https://travelplanner-api-4ey9g.azurewebsites.net (Azure App Ser
 - Pages use one column on phones and two on wide windows; see [Phones and desktops](TravelPlanner/TRIPS_UI.md#phones-and-desktops).
 - **Edit trip** on the Trip page uses `PUT /api/trips/{id}` (save and re-plan, or save without re-planning, with Retry when saved edits fail to plan). Each stop has **Open in Google Maps**.
 
+## Triply: name, icon, budget view and the deployed flow check
+
+- **Name and icon.** The app is called **Triply** on every screen, in the window title and in the confirmation and reset emails. The icon is a glass map pin with a jet inside, on a dark neon background (`Resources/AppIcon`, `Resources/Splash`, and `triply_logo.png` next to the sign-in heading). The C# namespaces, project names and the Android package ID are unchanged, so existing installs, CI and the Azure deployment keep working.
+- **Budget per day.** The Trip page has a **Budget per day** card. It adds up the estimated cost already stored on each stop: one line and bar per day (tap a line to open that day), the trip's total and its daily average. Prices in different currencies are added up separately rather than converted, and stops without a price are counted so the page can say the real total may be higher. See [Budget per day](TravelPlanner/TRIPS_UI.md#budget-per-day).
+- **Deployed flow check.** `tools/TravelPlanner.DeployedFlowCheck` runs the whole create-and-regenerate flow against the deployed API with the app's own Core clients, checks every answer and times each step: health, sign in (or `--register`, which also proves the deployed SMTP settings deliver the code), create a 3-day trip, generate, read, save, edit to 4 days with regeneration, edit without regeneration, delete.
+
+  ```
+  cd TravelPlanner
+  dotnet run --project tools/TravelPlanner.DeployedFlowCheck                    # existing account: asks for email and password
+  dotnet run --project tools/TravelPlanner.DeployedFlowCheck -- --register      # new account: also asks for the emailed code
+  dotnet run --project tools/TravelPlanner.DeployedFlowCheck -- --report flow.md
+  ```
+
+  The password is typed into the terminal and never stored. `.github/workflows/deployed-flow-check.yml` runs the same tool after every deployment (and by hand) once an admin adds the `TRIPLY_CHECK_EMAIL` and `TRIPLY_CHECK_PASSWORD` secrets for a dedicated test account; until then it stops with a notice. Each run uses 2 of that account's 10 generations per hour.
+
 ## Remaining work found in the December 6 review
 
 - Add a read/history UI/API if users need to open older revisions. Revisions are kept in PostgreSQL; the app shows only the current one.
 - Plan an SDK/runtime/EF/MAUI upgrade together. The repository targets .NET 9, whose support ended November 10, 2026 according to [Microsoft's support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core). .NET 10 LTS is a supported upgrade target; do the platform/workload migration separately and update CI at the same time.
-- Validate live Places matching and SMTP delivery with the configured deployment accounts. The automated tests use fakes; successful builds do not prove these external services deliver correctly.
-- Measure full authenticated generation/regeneration including Places and persistence against the product latency target, using several runs and longer trips. Current five-city figures cover only direct Gemini calls for two-day trips.
+- Validate live Places matching and SMTP delivery with the configured deployment accounts. The automated tests use fakes; successful builds do not prove these external services deliver correctly. `DeployedFlowCheck -- --register` checks SMTP delivery, and its output counts the stops matched to Google Places.
+- Measure full authenticated generation/regeneration including Places and persistence against the product latency target, using several runs and longer trips. `tools/TravelPlanner.DeployedFlowCheck` now times both steps end to end against the deployed API; record several runs here.
 - Add restart recovery for Pending runs/Generating trips before production; the current request-scoped workflow handles cancellation but is not a durable job queue. Multi-instance deployments also need shared generation rate limits (the current limit is per API process).

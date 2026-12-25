@@ -13,10 +13,10 @@ public sealed class EmailConfirmationService(UserManager<ApplicationUser> users,
     {
         if (string.IsNullOrEmpty(user.Email)) return false;
         var code = await users.GenerateEmailConfirmationTokenAsync(user);
-        return await SendAsync(user, code, $"Your TravelPlanner code: {code}", "confirmation",
-            "Your TravelPlanner confirmation code is:",
+        return await SendAsync(user, code, $"Your Triply code: {code}", "confirmation",
+            "Your Triply confirmation code is:",
             "Enter it in the app to finish creating your account.",
-            "If you didn't sign up for TravelPlanner, you can ignore this email.", cancellationToken);
+            "If you didn't sign up for Triply, you can ignore this email.", cancellationToken);
     }
 
     /// <summary>Sends a password reset code. Returns false (and logs) if the email could not be sent.</summary>
@@ -24,8 +24,8 @@ public sealed class EmailConfirmationService(UserManager<ApplicationUser> users,
     {
         if (string.IsNullOrEmpty(user.Email)) return false;
         var code = await users.GeneratePasswordResetTokenAsync(user);
-        return await SendAsync(user, code, $"Your TravelPlanner password reset code: {code}", "password reset",
-            "Your TravelPlanner password reset code is:",
+        return await SendAsync(user, code, $"Your Triply password reset code: {code}", "password reset",
+            "Your Triply password reset code is:",
             "Enter it in the app with your new password.",
             "If you didn't ask to reset your password, you can ignore this email; your password stays the same.", cancellationToken);
     }

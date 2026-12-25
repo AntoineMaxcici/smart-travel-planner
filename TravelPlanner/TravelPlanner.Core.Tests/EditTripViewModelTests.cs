@@ -195,7 +195,7 @@ public sealed class EditTripViewModelTests
 
     [Theory]
     [InlineData("api", "Trip not found.")]
-    [InlineData("network", "Cannot reach TravelPlanner. Check your connection and try again.")]
+    [InlineData("network", "Cannot reach Triply. Check your connection and try again.")]
     [InlineData("timeout", "Loading this trip took too long. Please try again.")]
     public async Task LoadErrorsAreVisibleAndRetryWorks(string failure, string message)
     {

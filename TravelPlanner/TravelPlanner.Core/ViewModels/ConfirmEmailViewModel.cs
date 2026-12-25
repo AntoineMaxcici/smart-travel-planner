@@ -48,7 +48,7 @@ public partial class ConfirmEmailViewModel(ISessionService session, IAuthApi api
             Code = "";
         }
         catch (AuthException ex) { ErrorMessage = ex.Message; }
-        catch (HttpRequestException) { ErrorMessage = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (HttpRequestException) { ErrorMessage = "Cannot reach Triply. Check your connection and try again."; }
         catch (OperationCanceledException) { ErrorMessage = "Confirmation timed out or was cancelled. Please try again."; }
         finally { IsBusy = false; }
     }
@@ -66,7 +66,7 @@ public partial class ConfirmEmailViewModel(ISessionService session, IAuthApi api
             InfoMessage = $"We've sent a new code to {Email}. It can take a minute to arrive; check your spam folder too.";
         }
         catch (AuthException ex) { ErrorMessage = ex.Message; }
-        catch (HttpRequestException) { ErrorMessage = "Cannot reach TravelPlanner. Check your connection and try again."; }
+        catch (HttpRequestException) { ErrorMessage = "Cannot reach Triply. Check your connection and try again."; }
         catch (OperationCanceledException) { ErrorMessage = "Sending a new code timed out. Please try again."; }
         finally { IsBusy = false; }
     }

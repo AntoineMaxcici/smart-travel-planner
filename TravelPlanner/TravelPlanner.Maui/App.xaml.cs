@@ -44,7 +44,7 @@ public partial class App : Application
         string? error = null;
         try { await session.InitializeAsync(); }
         catch (AuthException ex) { error = ex.Message; }
-        catch (HttpRequestException) { error = "Cannot reach TravelPlanner to check your session. Please try signing in."; }
+        catch (HttpRequestException) { error = "Cannot reach Triply to check your session. Please try signing in."; }
         catch (OperationCanceledException) { error = "Checking your session timed out. Please try signing in."; }
         finally { starting = false; }
         await MainThread.InvokeOnMainThreadAsync(() => ShowSessionPage(error));
