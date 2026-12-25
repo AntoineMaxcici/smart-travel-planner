@@ -55,17 +55,20 @@ internal sealed class AdaptiveColumnsManager(AdaptiveColumns layout) : LayoutMan
     public override Size Measure(double widthConstraint, double heightConstraint)
     {
         var padding = layout.Padding;
-        var (width, height) = Place(widthConstraint - padding.HorizontalThickness, origin: null);
+        var (width, height) = Place(Math.Max(0, widthConstraint - padding.HorizontalThickness), origin: null);
         var measuredWidth = double.IsInfinity(widthConstraint) ? width + padding.HorizontalThickness : widthConstraint;
+        // The IView sizes, not WidthRequest/HeightRequest: an unset request is -1 there but NaN here, and passing -1
+        // made ResolveConstraints return -1, which crashed Windows ("Non-negative number required. (Parameter 'width')").
+        var view = (IView)layout;
         return new Size(
-            ResolveConstraints(widthConstraint, layout.WidthRequest, measuredWidth, layout.MinimumWidthRequest, layout.MaximumWidthRequest),
-            ResolveConstraints(heightConstraint, layout.HeightRequest, height + padding.VerticalThickness, layout.MinimumHeightRequest, layout.MaximumHeightRequest));
+            Math.Max(0, ResolveConstraints(widthConstraint, view.Width, measuredWidth, view.MinimumWidth, view.MaximumWidth)),
+            Math.Max(0, ResolveConstraints(heightConstraint, view.Height, height + padding.VerticalThickness, view.MinimumHeight, view.MaximumHeight)));
     }
 
     public override Size ArrangeChildren(Rect bounds)
     {
         var padding = layout.Padding;
-        Place(bounds.Width - padding.HorizontalThickness, new Point(bounds.X + padding.Left, bounds.Y + padding.Top));
+        Place(Math.Max(0, bounds.Width - padding.HorizontalThickness), new Point(bounds.X + padding.Left, bounds.Y + padding.Top));
         return bounds.Size;
     }
 
