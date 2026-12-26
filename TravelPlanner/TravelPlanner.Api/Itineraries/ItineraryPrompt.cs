@@ -53,7 +53,7 @@ public static class ItineraryPrompt
     /// Stop fields that only the API fills in after generation (from Google Places), so they are removed from the
     /// schema and Gemini is never asked to invent them.
     /// </summary>
-    public static readonly IReadOnlyList<string> ApiOnlyStopProperties = ["googleMapsUri"];
+    public static readonly IReadOnlyList<string> ApiOnlyStopProperties = ["googleMapsUri", "openingHours"];
 
     // Export the actual DTO contract rather than maintaining a separate set of field names and types.
     public static JsonNode CreateSchema(TripInput trip)

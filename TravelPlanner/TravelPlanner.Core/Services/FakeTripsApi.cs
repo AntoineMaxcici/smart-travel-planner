@@ -322,12 +322,25 @@ public sealed class FakeTripsApi : ITripsApi
                         EstimatedCost = idea.Cost * factor,
                         CurrencyCode = "USD",
                         EstimatedVisitMinutes = 90,
-                        TravelMinutesFromPrevious = order == 0 ? 0 : 20
+                        TravelMinutesFromPrevious = order == 0 ? 0 : 20,
+                        OpeningHours = SampleHours(idea.Category)
                     };
                 }).ToArray()
             };
         }).ToArray();
     }
+
+    private static readonly string[] WeekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+    // Weekly hours like Google Places writes them, for indoor places. Museums and galleries close on Mondays.
+    private static IReadOnlyList<string>? SampleHours(string category) => category switch
+    {
+        "Museum" or "Gallery" => WeekDays.Select(day => day == "Monday" ? "Monday: Closed" : $"{day}: 10:00 AM – 6:00 PM").ToArray(),
+        "Food market" => WeekDays.Select(day => day == "Sunday" ? "Sunday: Closed" : $"{day}: 8:00 AM – 2:00 PM").ToArray(),
+        "Restaurant" or "Bar" => WeekDays.Select(day => $"{day}: 12:00 PM – 11:30 PM").ToArray(),
+        "Landmark" => WeekDays.Select(day => $"{day}: 9:30 AM – 7:00 PM").ToArray(),
+        _ => null
+    };
 
     private static IEnumerable<(string Name, string Category, string Description, decimal Cost)> SampleStops(string interest, string city) =>
         interest switch

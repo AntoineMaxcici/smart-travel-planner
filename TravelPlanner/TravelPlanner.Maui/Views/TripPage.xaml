@@ -260,6 +260,21 @@
                                                       VerticalOptions="Start" Margin="0,3,0,0" />
                                                 <Label Grid.Column="1" Text="{Binding Address}" Style="{StaticResource TvBody}" FontSize="14" />
                                             </Grid>
+                                            <!-- Opening hours on the day of the visit, from Google Places -->
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" IsVisible="{Binding HasOpeningHours}">
+                                                <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10"
+                                                      Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13"
+                                                      VerticalOptions="Start" Margin="0,3,0,0" />
+                                                <Label Grid.Column="1" Text="{Binding OpeningHoursText}" Style="{StaticResource TvBody}"
+                                                       FontSize="14" AutomationId="StopOpeningHours">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsClosedOnTheDay}" Value="True">
+                                                            <Setter Property="TextColor" Value="{StaticResource TourvexSunset}" />
+                                                            <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
+                                            </Grid>
                                             <!-- Description -->
                                             <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
                                                    Style="{StaticResource TvBody}" FontSize="15" />
