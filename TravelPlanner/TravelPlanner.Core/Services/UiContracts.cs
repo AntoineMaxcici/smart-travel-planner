@@ -21,6 +21,13 @@ public interface IUrlLauncher
     Task<bool> OpenAsync(Uri uri);
 }
 
+/// <summary>The device's share sheet (email, messages, notes...). The MAUI project implements it with Share.</summary>
+public interface IShareService
+{
+    /// <returns>False when sharing isn't available on this device.</returns>
+    Task<bool> ShareTextAsync(string title, string text);
+}
+
 /// <summary>Native dialogs. The MAUI project implements it with Shell's alerts.</summary>
 public interface IDialogService
 {

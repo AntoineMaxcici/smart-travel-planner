@@ -52,6 +52,11 @@ browser. The link is the matched place's own Google Maps link when Places enrich
 `googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
 its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
 
+**Share this plan** opens the device's share sheet (`IShareService`, implemented with MAUI's `Share` in
+`Services/MauiShareService.cs`) with the whole plan as text: the trip and its dates, then each day with its forecast,
+its stops (time, name, kind, address and cost) and its total, then the trip budget. It can go by email, messages, notes
+or any app that takes text.
+
 **Weather.** Each day shows the forecast at the destination, e.g. "Partly cloudy · 18° / 11° · 20% chance of rain",
 from [Open-Meteo](https://open-meteo.com) (`OpenMeteoWeatherService`, free for non-commercial use, no key). The place is
 the middle of the plan's stops, or the destination found by name when no stop has coordinates. Forecasts only exist up
