@@ -40,8 +40,33 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
             return StatusCode(StatusCodes.Status403Forbidden,
                 new ApiError("Confirm your email address to sign in. We've sent a new code to your inbox."));
         }
-        return Ok(tokens.Create(user));
+        return Ok(await tokens.IssueAsync(user, cancellationToken));
     }
+
+    public const string SessionEndedMessage = "Your session has ended. Please sign in again.";
+
+    // Keeps the device signed in: exchanges a refresh token (from login, confirm-email, reset-password or an earlier
+    // refresh) for a new access token and a new refresh token. Each refresh token works once.
+    [AllowAnonymous]
+    [HttpPost("refresh")]
+    public async Task<ActionResult<LoginResponse>> Refresh(RefreshRequest request, CancellationToken cancellationToken)
+    {
+        var (outcome, issued) = await tokens.RefreshAsync(request.RefreshToken, CanSignInAsync, cancellationToken);
+        return outcome == JwtTokenService.RefreshOutcome.Refreshed ? Ok(issued) : Unauthorized(new ApiError(SessionEndedMessage));
+    }
+
+    // Signing out on a device ends its refresh token, so it can't be used again. Always 204.
+    [AllowAnonymous]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(RefreshRequest request, CancellationToken cancellationToken)
+    {
+        await tokens.RevokeAsync(request.RefreshToken, cancellationToken);
+        return NoContent();
+    }
+
+    // The same rules as signing in with a password: confirmed, not locked out, no two-factor (which the app can't do).
+    private async Task<bool> CanSignInAsync(ApplicationUser user) =>
+        user.EmailConfirmed && !user.TwoFactorEnabled && !await users.IsLockedOutAsync(user);
 
     [AllowAnonymous]
     [HttpPost("register")]
@@ -76,7 +101,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
     [AllowAnonymous]
     [HttpPost("confirm-email")]
     [EnableRateLimiting(RateLimitPolicies.EmailConfirmation)]
-    public async Task<ActionResult<LoginResponse>> ConfirmEmail(ConfirmEmailRequest request)
+    public async Task<ActionResult<LoginResponse>> ConfirmEmail(ConfirmEmailRequest request, CancellationToken cancellationToken)
     {
         var user = await users.FindByEmailAsync(request.Email.Trim());
         // Unknown and already-confirmed accounts get the same answer as a wrong code.
@@ -92,7 +117,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
         }
         await users.ResetAccessFailedCountAsync(user);
         // The code proves the user owns the inbox, so they are signed in straight away.
-        return Ok(tokens.Create(user));
+        return Ok(await tokens.IssueAsync(user, cancellationToken));
     }
 
     [AllowAnonymous]
@@ -120,7 +145,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
     [AllowAnonymous]
     [HttpPost("reset-password")]
     [EnableRateLimiting(RateLimitPolicies.PasswordReset)]
-    public async Task<ActionResult<LoginResponse>> ResetPassword(ResetPasswordRequest request)
+    public async Task<ActionResult<LoginResponse>> ResetPassword(ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         var user = await users.FindByEmailAsync(request.Email.Trim());
         // Unknown accounts get the same answer as a wrong code.
@@ -147,7 +172,9 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
             user.EmailConfirmed = true;
             await users.UpdateAsync(user);
         }
-        return Ok(tokens.Create(user));
+        // A new password signs every other device out: whoever knew the old one can't stay signed in.
+        await tokens.RevokeAllAsync(user.Id, cancellationToken);
+        return Ok(await tokens.IssueAsync(user, cancellationToken));
     }
 
     [Authorize]

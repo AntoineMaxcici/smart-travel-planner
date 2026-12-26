@@ -72,6 +72,22 @@ public sealed class PasswordResetEndpointTests(AuthApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task ANewPasswordSignsEveryOtherDeviceOut()
+    {
+        var email = NewEmail();
+        await RegisterAsync(email);
+        using var login = await LoginAsync(email, OldPassword);
+        var otherDevice = (await login.Content.ReadFromJsonAsync<LoginResponse>())!.RefreshToken!;
+        using var reset = await ResetAsync(email, await ForgotAsync(email));
+        var thisDevice = (await reset.Content.ReadFromJsonAsync<LoginResponse>())!.RefreshToken!;
+
+        using var stale = await factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(otherDevice));
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
+        using var current = await factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(thisDevice));
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+    }
+
+    [Fact]
     public async Task ValidCodeChangesThePasswordSignsInAndCannotBeReused()
     {
         var email = NewEmail();

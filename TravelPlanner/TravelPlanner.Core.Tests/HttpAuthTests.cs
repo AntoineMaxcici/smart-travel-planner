@@ -88,4 +88,44 @@ public sealed class HttpAuthTests
         })) { BaseAddress = new Uri("https://api.example/") };
         await Assert.ThrowsAsync<UnauthorizedSessionException>(() => new AuthApi(client).GetMeAsync("saved-token"));
     }
+    [Fact]
+    public async Task RefreshSendsTheRefreshTokenAndReadsTheNewPair()
+    {
+        var expiry = DateTimeOffset.UtcNow.AddHours(1);
+        var expected = new LoginResponse(TestTokens.Create(expiry), expiry, TestTokens.User, "new-refresh", expiry.AddDays(30));
+        using var client = new HttpClient(new StubHttpHandler(async request =>
+        {
+            Assert.Equal("/api/auth/refresh", request.RequestUri!.AbsolutePath);
+            Assert.Null(request.Headers.Authorization);
+            Assert.Equal("old-refresh", (await request.Content!.ReadFromJsonAsync<RefreshRequest>())!.RefreshToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(expected) };
+        })) { BaseAddress = new Uri("https://api.example/") };
+        Assert.Equal(expected, await new AuthApi(client).RefreshAsync("old-refresh"));
+    }
+
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(401, true)]
+    [InlineData(500, false)]
+    [InlineData(503, false)]
+    public async Task RefreshReportsAnEndedSessionApartFromServerTrouble(int status, bool ended)
+    {
+        using var client = new HttpClient(StubHttpHandler.Returning((HttpStatusCode)status)) { BaseAddress = new Uri("https://api.example/") };
+        var error = await Record.ExceptionAsync(() => new AuthApi(client).RefreshAsync("token"));
+        Assert.IsType(ended ? typeof(UnauthorizedSessionException) : typeof(AuthException), error);
+    }
+
+    [Fact]
+    public async Task LogoutSendsTheRefreshToken()
+    {
+        string? sent = null;
+        using var client = new HttpClient(new StubHttpHandler(async request =>
+        {
+            Assert.Equal("/api/auth/logout", request.RequestUri!.AbsolutePath);
+            sent = (await request.Content!.ReadFromJsonAsync<RefreshRequest>())!.RefreshToken;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        })) { BaseAddress = new Uri("https://api.example/") };
+        await new AuthApi(client).LogoutAsync("device-refresh");
+        Assert.Equal("device-refresh", sent);
+    }
 }

@@ -57,6 +57,8 @@ public partial class App : Application
         {
             await MainThread.InvokeOnMainThreadAsync(() => ShowSessionPage(ex.Message));
         }
+        // Offline: the session is renewed on the next request instead.
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
     }
 
     private void OnSessionChanged(object? sender, EventArgs args)
