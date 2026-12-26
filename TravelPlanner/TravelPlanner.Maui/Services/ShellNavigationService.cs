@@ -13,4 +13,5 @@ public sealed class ShellNavigationService : INavigationService
 
     public Task GoToEditTripAsync(int tripId) => Shell.Current.GoToAsync($"{AppRoutes.EditTrip}?id={tripId}");
     public Task GoToTripMapAsync(int tripId) => Shell.Current.GoToAsync($"{AppRoutes.TripMap}?id={tripId}");
+    public Task GoToTripVersionsAsync(int tripId) => Shell.Current.GoToAsync($"{AppRoutes.TripVersions}?id={tripId}");
 }

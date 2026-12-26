@@ -9,6 +9,8 @@ public interface INavigationService
     Task GoToEditTripAsync(int tripId);
     /// <summary>Opens the map with all of the trip's stops.</summary>
     Task GoToTripMapAsync(int tripId);
+    /// <summary>Opens the Plan history page: the versions of the trip's plan.</summary>
+    Task GoToTripVersionsAsync(int tripId);
     Task GoBackAsync();
 }
 

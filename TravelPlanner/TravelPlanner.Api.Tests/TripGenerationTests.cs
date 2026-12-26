@@ -121,6 +121,102 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         Assert.Equal([1, 3], (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{id}"))!.Interests.Select(i => i.Id));
     }
 
+    [Fact]
+    public async Task ListsVersionsNewestFirstAndRestoresAnOlderOne()
+    {
+        var generator = new Generator();
+        using var host = Host(generator, new Enricher());
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        Assert.Empty((await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{id}/itineraries"))!);
+        for (var i = 0; i < 2; i++)
+            using (var generated = await client.PostAsync($"/api/trips/{id}/generate", null)) generated.EnsureSuccessStatusCode();
+        using (var save = await client.PostAsync($"/api/trips/{id}/itinerary/save", null)) save.EnsureSuccessStatusCode();
+
+        var versions = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{id}/itineraries"))!;
+        Assert.Equal([2, 1], versions.Select(v => v.RevisionNumber));
+        Assert.True(versions[0].IsCurrent);
+        Assert.True(versions[0].IsSaved);
+        Assert.False(versions[0].CanRestore);
+        var older = versions[1];
+        Assert.False(older.IsCurrent);
+        Assert.False(older.IsSaved);
+        Assert.True(older.CanRestore);
+        Assert.Equal(Request().StartDate, older.FirstDate);
+        Assert.Equal(Request().EndDate, older.LastDate);
+        Assert.Equal(2, older.DayCount);
+        Assert.Equal(6, older.StopCount);
+
+        using var restore = await client.PostAsync($"/api/trips/{id}/itineraries/{older.ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+        var restored = (await restore.Content.ReadFromJsonAsync<TripItineraryDto>())!;
+        Assert.Equal(1, restored.RevisionNumber);
+        Assert.False(restored.IsSaved);
+        Assert.Equal(1, (await client.GetFromJsonAsync<TripItineraryDto>($"/api/trips/{id}/itinerary"))!.RevisionNumber);
+        versions = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{id}/itineraries"))!;
+        Assert.Equal([false, true], versions.Select(v => v.IsCurrent));
+        Assert.True(versions[0].CanRestore);
+
+        // Restoring the current version again changes nothing.
+        using var again = await client.PostAsync($"/api/trips/{id}/itineraries/{older.ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        // A new generation becomes version 3 and the current one.
+        using (var third = await client.PostAsync($"/api/trips/{id}/generate", null)) third.EnsureSuccessStatusCode();
+        versions = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{id}/itineraries"))!;
+        Assert.Equal([3, 2, 1], versions.Select(v => v.RevisionNumber));
+        Assert.Equal(1, versions.Count(v => v.IsCurrent));
+    }
+
+    [Fact]
+    public async Task RestoreRefusesAVersionPlannedForOtherDatesAndFreesAFailedTrip()
+    {
+        var generator = new Generator();
+        using var host = Host(generator, new Enricher());
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using (var first = await client.PostAsync($"/api/trips/{id}/generate", null)) first.EnsureSuccessStatusCode();
+        var moved = Request() with { StartDate = Request().StartDate.AddDays(10), EndDate = Request().EndDate.AddDays(10) };
+        using (var put = await client.PutAsJsonAsync($"/api/trips/{id}", moved)) put.EnsureSuccessStatusCode();
+        var versions = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{id}/itineraries"))!;
+        Assert.False(versions.Single(v => v.RevisionNumber == 1).CanRestore);
+        using var refused = await client.PostAsync($"/api/trips/{id}/itineraries/{versions[1].ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("different dates", (await refused.Content.ReadFromJsonAsync<ApiError>())!.Message);
+        Assert.Equal(2, (await client.GetFromJsonAsync<TripItineraryDto>($"/api/trips/{id}/itinerary"))!.RevisionNumber);
+
+        // Moving the dates back makes version 1 fit again; a failed generation then leaves the trip Failed,
+        // and restoring a version gives it a plan again.
+        generator.Work = (_, _) => throw new ItineraryGenerationException(GenerationFailure.Unavailable);
+        using (var back = await client.PutAsJsonAsync($"/api/trips/{id}", Request()))
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, back.StatusCode);
+        Assert.Equal(TripStatusDto.Failed, (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{id}"))!.Status);
+        versions = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{id}/itineraries"))!;
+        Assert.True(versions.Single(v => v.RevisionNumber == 1).CanRestore);
+        Assert.False(versions.Single(v => v.RevisionNumber == 2).CanRestore);
+        using var restore = await client.PostAsync($"/api/trips/{id}/itineraries/{versions[1].ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+        Assert.Equal(TripStatusDto.Ready, (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{id}"))!.Status);
+    }
+
+    [Fact]
+    public async Task VersionsOfAnotherTripOrUserAreNotFound()
+    {
+        using var host = Host(new Generator(), new Enricher());
+        using var client = await SignIn(host);
+        var mine = await Create(client);
+        var other = await Create(client);
+        using (var generated = await client.PostAsync($"/api/trips/{other}/generate", null)) generated.EnsureSuccessStatusCode();
+        var otherVersion = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>($"/api/trips/{other}/itineraries"))![0];
+        using var wrongTrip = await client.PostAsync($"/api/trips/{mine}/itineraries/{otherVersion.ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.NotFound, wrongTrip.StatusCode);
+
+        using var stranger = await SignIn(host, "bruteforce@example.com");
+        using var list = await stranger.GetAsync($"/api/trips/{other}/itineraries");
+        Assert.Equal(HttpStatusCode.NotFound, list.StatusCode);
+        using var restore = await stranger.PostAsync($"/api/trips/{other}/itineraries/{otherVersion.ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
+    }
+
     private sealed class Generator : IItineraryGenerator
     {
         public int Calls;

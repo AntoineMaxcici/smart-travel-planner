@@ -68,6 +68,75 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         return itinerary.ToDto();
     }
 
+    public const string OtherDatesMessage =
+        "This version was planned for different dates. Change the trip's dates back to restore it, or plan the trip again.";
+
+    // Every version of the trip's plan, newest first (GET /api/trips/{id}/itineraries).
+    [HttpGet("{id:int}/itineraries")]
+    public async Task<ActionResult<IReadOnlyList<ItineraryRevisionDto>>> ListItineraries(int id,
+        CancellationToken cancellationToken)
+    {
+        var trip = await MyTrips.AsNoTracking().Select(t => new { t.Id, t.StartDate, t.EndDate })
+            .SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (trip is null) return TripNotFound();
+        var revisions = await database.Itineraries.AsNoTracking().Where(i => i.TripId == id)
+            .OrderByDescending(i => i.RevisionNumber)
+            .Select(i => new
+            {
+                i.Id, i.RevisionNumber, i.IsCurrent, i.Status, i.CreatedAtUtc,
+                FirstDate = i.Days.Min(d => (DateOnly?)d.ItineraryDate),
+                LastDate = i.Days.Max(d => (DateOnly?)d.ItineraryDate),
+                DayCount = i.Days.Count, StopCount = i.Days.Sum(d => d.Stops.Count)
+            })
+            .ToListAsync(cancellationToken);
+        return revisions.Select(r => new ItineraryRevisionDto(r.Id, r.RevisionNumber, r.IsCurrent,
+            r.Status == ItineraryStatus.Saved, r.CreatedAtUtc, r.FirstDate, r.LastDate, r.DayCount, r.StopCount,
+            !r.IsCurrent && MatchesDates(r.FirstDate, r.LastDate, r.DayCount, trip.StartDate, trip.EndDate))).ToList();
+    }
+
+    // Makes an older version the current plan again (POST /api/trips/{id}/itineraries/{itineraryId}/restore).
+    // Nothing is deleted: the version it replaces stays in the list. Restoring the current version changes nothing.
+    [HttpPost("{id:int}/itineraries/{itineraryId:int}/restore")]
+    public async Task<ActionResult<TripItineraryDto>> RestoreItinerary(int id, int itineraryId,
+        CancellationToken cancellationToken)
+    {
+        // The trip row lock (also taken by generation and saving) keeps the current version from changing meanwhile.
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
+        var trip = await LoadAsync(id, tracked: true, cancellationToken);
+        if (trip is null) return TripNotFound();
+        if (trip.Status == TripStatus.Generating)
+            return Conflict(new ApiError("Wait for generation to finish before restoring a version."));
+        var dates = await database.Itineraries.AsNoTracking().Where(i => i.Id == itineraryId && i.TripId == id)
+            .Select(i => new
+            {
+                i.IsCurrent, First = i.Days.Min(d => (DateOnly?)d.ItineraryDate),
+                Last = i.Days.Max(d => (DateOnly?)d.ItineraryDate), Count = i.Days.Count
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (dates is null) return NotFound(new ApiError("This version of the plan wasn't found."));
+        if (!dates.IsCurrent)
+        {
+            if (!MatchesDates(dates.First, dates.Last, dates.Count, trip.StartDate, trip.EndDate))
+                return BadRequest(new ApiError(OtherDatesMessage));
+            // One statement each, in this order: the database allows only one current version per trip.
+            await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), cancellationToken);
+            await database.Itineraries.Where(i => i.Id == itineraryId)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, true), cancellationToken);
+            // A trip whose last generation failed has a plan again.
+            trip.Status = TripStatus.Ready;
+            trip.UpdatedAtUtc = UtcNow();
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        await edit.CommitAsync(cancellationToken);
+        var restored = await CurrentItinerary(id).AsNoTracking().SingleAsync(cancellationToken);
+        return restored.ToDto();
+    }
+
+    // A version fits the trip when it has one day for each date of the trip, from the first to the last.
+    private static bool MatchesDates(DateOnly? first, DateOnly? last, int dayCount, DateOnly start, DateOnly end) =>
+        first == start && last == end && dayCount == end.DayNumber - start.DayNumber + 1;
+
     private IQueryable<Itinerary> CurrentItinerary(int tripId) => database.Itineraries
         .Where(i => i.TripId == tripId && i.IsCurrent)
         .Include(i => i.Days).ThenInclude(d => d.Stops).ThenInclude(s => s.Place)

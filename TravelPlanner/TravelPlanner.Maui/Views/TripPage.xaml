@@ -175,6 +175,11 @@
                         <Button Text="See all stops on a map" Command="{Binding OpenTripMapCommand}" Style="{StaticResource TvGhostButton}"
                                 HorizontalOptions="Start" Margin="0,8,0,0" AutomationId="OpenTripMapButton"
                                 behaviors:HandCursor.IsEnabled="True" />
+                        <!-- Earlier versions of the plan, which can be restored -->
+                        <Button Text="Plan history" Command="{Binding OpenVersionsCommand}" Style="{StaticResource TvGhostButton}"
+                                HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="OpenTripVersionsButton"
+                                SemanticProperties.Hint="Shows earlier versions of this plan"
+                                behaviors:HandCursor.IsEnabled="True" />
                     </VerticalStackLayout>
 
                     <!-- One card per stop -->
