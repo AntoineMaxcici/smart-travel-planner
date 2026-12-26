@@ -11,6 +11,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(AppRoutes.NewTrip, typeof(NewTripPage));
         Routing.RegisterRoute(AppRoutes.Trip, typeof(TripPage));
         Routing.RegisterRoute(AppRoutes.EditTrip, typeof(EditTripPage));
+        Routing.RegisterRoute(AppRoutes.TripMap, typeof(TripMapPage));
     }
 
     public AppShell(MyTripsPage myTripsPage)

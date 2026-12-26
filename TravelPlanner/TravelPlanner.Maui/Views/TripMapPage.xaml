@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
+             x:Class="TravelPlanner.Maui.Views.TripMapPage"
+             x:DataType="vm:TripMapViewModel"
+             Style="{StaticResource TvPage}"
+             Title="Trip map">
+    <!-- No page scrolling: the map fills what the header leaves, so dragging always moves the map. -->
+    <Grid RowDefinitions="Auto,Auto,*">
+
+        <controls:PageHero>
+            <VerticalStackLayout Spacing="4">
+                <Button Text="‹  Back to the trip" Command="{Binding BackCommand}" Style="{StaticResource TvLinkButton}"
+                        TextColor="White" FontFamily="BarlowSemiRegular" HorizontalOptions="Start" Margin="-4,0,0,0"
+                        AutomationId="TripMapBackButton" behaviors:HandCursor.IsEnabled="True" />
+                <Label Text="All your stops" Style="{StaticResource TvHeroEyebrow}" />
+                <Label Text="{Binding Title}" TextTransform="Uppercase" FontFamily="BarlowCondensedMedium" FontSize="36"
+                       TextColor="White" LineBreakMode="TailTruncation" SemanticProperties.HeadingLevel="Level1"
+                       AutomationId="TripMapTitle" />
+            </VerticalStackLayout>
+        </controls:PageHero>
+
+        <VerticalStackLayout Grid.Row="1" Padding="20,14" Spacing="8">
+            <!-- Day filter; the dot is the colour of that day's pins -->
+            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                <HorizontalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Days}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MapDayViewModel">
+                            <Border StrokeShape="RoundRectangle 20" Padding="16,8" StrokeThickness="1"
+                                    behaviors:HandCursor.IsEnabled="True"
+                                    SemanticProperties.Description="{Binding Label}"
+                                    SemanticProperties.Hint="Shows these stops on the map">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BackgroundColor" Value="White" />
+                                        <Setter Property="Stroke" Value="#DEE2F0" />
+                                        <Style.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                <Setter Property="Stroke" Value="{StaticResource TourvexTeal}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripMapViewModel}}, Path=SelectDayCommand, x:DataType=vm:TripMapViewModel}"
+                                        CommandParameter="{Binding .}" />
+                                </Border.GestureRecognizers>
+                                <HorizontalStackLayout Spacing="8">
+                                    <Border WidthRequest="12" HeightRequest="12" StrokeThickness="0" StrokeShape="RoundRectangle 6"
+                                            IsVisible="{Binding HasColor}" VerticalOptions="Center" Loaded="OnDayDotLoaded" />
+                                    <Label Text="{Binding Label}" FontFamily="BarlowCondensedMedium" FontSize="18"
+                                           TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+            </ScrollView>
+            <Label Text="{Binding MissingText}" IsVisible="{Binding HasMissingText}" Style="{StaticResource TvBody}" FontSize="14"
+                   AutomationId="TripMapMissing" />
+            <Label Text="{Binding LinkError}" IsVisible="{Binding HasLinkError}" Style="{StaticResource TvError}" />
+        </VerticalStackLayout>
+
+        <WebView x:Name="Map" Grid.Row="2" IsVisible="{Binding ShowMap}" Navigating="OnMapNavigating" Navigated="OnMapNavigated"
+                 AutomationId="TripMap" SemanticProperties.Description="Map of the trip's stops" />
+
+        <ActivityIndicator Grid.Row="2" IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}"
+                           Color="{StaticResource TourvexTeal}" HorizontalOptions="Center" VerticalOptions="Center"
+                           SemanticProperties.Description="Loading the map" />
+
+        <Label Grid.Row="2" Text="{Binding EmptyText}" IsVisible="{Binding ShowEmpty}" Style="{StaticResource TvBody}"
+               HorizontalTextAlignment="Center" Margin="30,40" AutomationId="TripMapEmpty" />
+
+        <Border Grid.Row="2" Style="{StaticResource TvSection}" IsVisible="{Binding HasError}" VerticalOptions="Start"
+                Margin="20,0" MaximumWidthRequest="620">
+            <VerticalStackLayout Spacing="12">
+                <Label Text="{Binding Error}" Style="{StaticResource TvError}" AutomationId="TripMapLoadError" />
+                <controls:ArrowButton Text="Retry" Icon="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6"
+                                      Command="{Binding LoadCommand}" AutomationId="TripMapRetryButton" />
+            </VerticalStackLayout>
+        </Border>
+    </Grid>
+</ContentPage>

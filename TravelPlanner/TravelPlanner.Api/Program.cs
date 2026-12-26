@@ -14,6 +14,7 @@ using TravelPlanner.Api.Data;
 using TravelPlanner.Api.Email;
 using TravelPlanner.Api.Itineraries;
 using TravelPlanner.Api.Places;
+using TravelPlanner.Api.TripMap;
 using TravelPlanner.Core.Dtos;
 
 namespace TravelPlanner.Api;
@@ -136,6 +137,7 @@ public class Program
         builder.Services.AddScoped<JwtTokenService>();
         builder.Services.AddGeminiItineraryGeneration();
         builder.Services.AddPlacesEnrichment();
+        builder.Services.AddTripMapPage();
         builder.Services.AddScoped<TripGenerationService>();
         // GET /health for Azure App Service / uptime monitoring: 200 "Healthy" when the database answers.
         builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
@@ -148,6 +150,7 @@ public class Program
         app.UseRateLimiter();
         app.MapControllers();
         app.MapHealthChecks("/health");
+        app.MapTripMapPage();
         app.Run();
     }
 
