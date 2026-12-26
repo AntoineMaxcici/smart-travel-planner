@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -367,7 +367,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         Itinerary = value;
         OnPropertyChanged(nameof(IsSaved));
         SaveCommand.NotifyCanExecuteChanged();
-        if (value is null) { TripBudget = CostTotals.Empty; return; }
+        if (value is null) { TripBudget = CostTotals.Empty; BudgetCategories = []; return; }
         foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
@@ -380,7 +380,14 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         var max = TripBudget.SingleCurrency is not null ? Days.Max(day => day.Budget.SingleCurrency?.Amount ?? 0) : 0;
         foreach (var day in Days)
             day.BudgetShare = max > 0 ? (double)((day.Budget.SingleCurrency?.Amount ?? 0) / max) : 0;
+        BudgetCategories = TripBudget.SingleCurrency is { Amount: > 0 } single
+            ? BudgetLineViewModel.ByCategory(Days.SelectMany(day => day.Day.Stops), single) : [];
     }
+
+    /// <summary>The trip's biggest kinds of stop, shown under the days in the budget card. Empty for mixed currencies.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBudgetCategories))]
+    private IReadOnlyList<BudgetLineViewModel> budgetCategories = [];
+    public bool HasBudgetCategories => BudgetCategories.Count > 1;
 
     private static TripSummaryDto ToSummary(TripDetailDto trip) => new()
     {
@@ -404,4 +411,30 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         HttpRequestException => "Cannot reach Triply. Check your connection and try again.",
         _ => $"{action} took too long. Please try again."
     };
+}
+
+/// <summary>One line of the budget's breakdown: a kind of stop and what it adds up to, e.g. "Museum", "$36".</summary>
+public sealed record BudgetLineViewModel(string Label, string AmountText, double Share)
+{
+    private const int MostLines = 4;
+
+    /// <summary>
+    /// The three biggest kinds of stop (by the stop's category, ignoring case) and "Everything else", for a trip whose
+    /// prices all use one currency. Free and unpriced stops add nothing.
+    /// </summary>
+    public static IReadOnlyList<BudgetLineViewModel> ByCategory(IEnumerable<ItineraryStopDto> stops, CurrencyTotal total)
+    {
+        if (total.Amount <= 0) return [];
+        var groups = stops.Where(s => s.EstimatedCost > 0)
+            .GroupBy(s => string.IsNullOrWhiteSpace(s.Category) ? "Other" : s.Category.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Label: g.First().Category?.Trim() is { Length: > 0 } name ? name : "Other", Amount: g.Sum(s => s.EstimatedCost!.Value)))
+            .OrderByDescending(g => g.Amount).ThenBy(g => g.Label, StringComparer.CurrentCulture).ToList();
+        if (groups.Count > MostLines)
+        {
+            var rest = groups.Skip(MostLines - 1).Sum(g => g.Amount);
+            groups = [.. groups.Take(MostLines - 1), ("Everything else", rest)];
+        }
+        return groups.Select(g => new BudgetLineViewModel(g.Label, StopCardViewModel.FormatCost(g.Amount, total.CurrencyCode),
+            (double)(g.Amount / total.Amount))).ToList();
+    }
 }
