@@ -171,9 +171,14 @@
                                Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
                         <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
                                AutomationId="TripMapError" Margin="0,6,0,0" />
+                        <!-- The selected day's route in Google Maps -->
+                        <Button Text="Directions for this day" Command="{Binding OpenDirectionsCommand}" Style="{StaticResource TvGhostButton}"
+                                IsVisible="{Binding SelectedDay.HasDirections}" HorizontalOptions="Start" Margin="0,8,0,0"
+                                AutomationId="OpenDirectionsButton" SemanticProperties.Hint="Opens Google Maps with a route through this day's stops"
+                                behaviors:HandCursor.IsEnabled="True" />
                         <!-- Every stop of the trip on one map -->
                         <Button Text="See all stops on a map" Command="{Binding OpenTripMapCommand}" Style="{StaticResource TvGhostButton}"
-                                HorizontalOptions="Start" Margin="0,8,0,0" AutomationId="OpenTripMapButton"
+                                HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="OpenTripMapButton"
                                 behaviors:HandCursor.IsEnabled="True" />
                         <!-- Earlier versions of the plan, which can be restored -->
                         <Button Text="Plan history" Command="{Binding OpenVersionsCommand}" Style="{StaticResource TvGhostButton}"
