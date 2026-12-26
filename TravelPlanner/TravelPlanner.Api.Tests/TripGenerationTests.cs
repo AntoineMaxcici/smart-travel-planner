@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -215,6 +215,81 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.NotFound, list.StatusCode);
         using var restore = await stranger.PostAsync($"/api/trips/{other}/itineraries/{otherVersion.ItineraryId}/restore", null);
         Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerationInterruptedByARestartFreesTheTripAndCanBeRetried()
+    {
+        var generator = new Generator();
+        using var host = Host(generator, new Enricher());
+        using var client = await SignIn(host);
+        var stuck = await Create(client);
+        var running = await Create(client);
+        // What an API restart leaves behind: Generating trips whose Pending run never finished.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var (id, age) in new[] { (stuck, InterruptedGenerations.StaleAfter + TimeSpan.FromMinutes(1)), (running, TimeSpan.FromSeconds(5)) })
+            {
+                var trip = await db.Trips.SingleAsync(t => t.Id == id);
+                trip.Status = TripStatus.Generating;
+                db.GenerationRuns.Add(new GenerationRun
+                {
+                    Trip = trip, Provider = "Gemini", Model = "test", Status = GenerationStatus.Pending,
+                    AttemptedAtUtc = DateTime.UtcNow - age
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // Opening My Trips is enough to free the trip.
+        using (var list = await client.GetAsync("/api/trips")) list.EnsureSuccessStatusCode();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(TripStatus.Failed, (await db.Trips.SingleAsync(t => t.Id == stuck)).Status);
+            // A generation that is still within its time limit is left alone.
+            Assert.Equal(TripStatus.Generating, (await db.Trips.SingleAsync(t => t.Id == running)).Status);
+        }
+        using (var scope = factory.Services.CreateScope())
+        {
+            var run = await scope.ServiceProvider.GetRequiredService<AppDbContext>().GenerationRuns.SingleAsync(r => r.TripId == stuck);
+            Assert.Equal(GenerationStatus.Failed, run.Status);
+            Assert.Equal(InterruptedGenerations.ErrorCode, run.ErrorCode);
+            Assert.NotNull(run.CompletedAtUtc);
+        }
+        using var retry = await client.PostAsync($"/api/trips/{stuck}/generate", null);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(TripStatusDto.Ready, (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{stuck}"))!.Status);
+        using var blocked = await client.DeleteAsync($"/api/trips/{running}");
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+    }
+
+    [Fact]
+    public async Task InterruptedGenerationIsRecoveredWhenTheTripIsOpenedOrDeleted()
+    {
+        using var host = Host(new Generator());
+        using var client = await SignIn(host);
+        var opened = await Create(client);
+        var deleted = await Create(client);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var id in new[] { opened, deleted })
+            {
+                var trip = await db.Trips.SingleAsync(t => t.Id == id);
+                trip.Status = TripStatus.Generating;
+                db.GenerationRuns.Add(new GenerationRun
+                {
+                    Trip = trip, Provider = "Gemini", Model = "test", Status = GenerationStatus.Pending,
+                    AttemptedAtUtc = DateTime.UtcNow - InterruptedGenerations.StaleAfter - TimeSpan.FromMinutes(1)
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(TripStatusDto.Failed, (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{opened}"))!.Status);
+        using var delete = await client.DeleteAsync($"/api/trips/{deleted}");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
     }
 
     private sealed class Generator : IItineraryGenerator

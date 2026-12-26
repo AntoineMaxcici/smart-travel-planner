@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -50,6 +50,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpPost("{id:int}/itinerary/save")]
     public async Task<ActionResult<TripItineraryDto>> SaveItinerary(int id, CancellationToken cancellationToken)
     {
+        await RecoverInterruptedAsync(cancellationToken);
         // The trip row lock (also taken by generation) stops a new revision replacing the one being saved.
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: true, cancellationToken);
@@ -100,6 +101,8 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<TripItineraryDto>> RestoreItinerary(int id, int itineraryId,
         CancellationToken cancellationToken)
     {
+        // A trip left on Generating by a restart can be restored to an earlier version.
+        await RecoverInterruptedAsync(cancellationToken);
         // The trip row lock (also taken by generation and saving) keeps the current version from changing meanwhile.
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: true, cancellationToken);
@@ -151,6 +154,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
             ModelState.AddModelError(nameof(pageSize), $"Page size must be between 1 and {MaximumPageSize}.");
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
+        await RecoverInterruptedAsync(cancellationToken);
         var trips = MyTrips.AsNoTracking();
         var total = await trips.CountAsync(cancellationToken);
         var items = await trips
@@ -175,6 +179,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpGet("{id:int}")]
     public async Task<ActionResult<TripDetailDto>> Get(int id, CancellationToken cancellationToken)
     {
+        await RecoverInterruptedAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: false, cancellationToken);
         return trip is null ? TripNotFound() : trip.ToDetailDto();
     }
@@ -209,6 +214,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
             if (result.StatusCode != 200) return StatusCode(result.StatusCode, result.Body);
             return Ok(result.Trip! with { Generation = (TripGenerationDto)result.Body });
         }
+        await RecoverInterruptedAsync(cancellationToken);
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: true, cancellationToken);
         if (trip is null) return TripNotFound();
@@ -235,11 +241,16 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
+        await RecoverInterruptedAsync(cancellationToken);
         var deleted = await MyTrips.Where(t => t.Id == id && t.Status != TripStatus.Generating).ExecuteDeleteAsync(cancellationToken);
         if (deleted == 0 && await MyTrips.AnyAsync(t => t.Id == id, cancellationToken))
             return Conflict(new ApiError("Wait for generation to finish before deleting this trip."));
         return deleted == 0 ? TripNotFound() : NoContent();
     }
+
+    // Frees this user's trips whose generation was cut off by an API restart (see InterruptedGenerations).
+    private Task RecoverInterruptedAsync(CancellationToken cancellationToken) =>
+        InterruptedGenerations.RecoverAsync(database, clock, UserId, cancellationToken);
 
     private Task<Trip?> LoadAsync(int id, bool tracked, CancellationToken cancellationToken)
     {

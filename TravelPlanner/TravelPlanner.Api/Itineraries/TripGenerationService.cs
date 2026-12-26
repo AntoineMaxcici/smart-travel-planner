@@ -25,6 +25,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
         Trip trip;
         GenerationRun run;
         TripInput input;
+        // A run cut off by an API restart would otherwise block this trip with a permanent 409.
+        await InterruptedGenerations.RecoverAsync(database, clock, userId, cancellationToken);
         // The row lock serializes claims and edits. Commit Pending before external work starts.
         await using (var claim = await database.Database.BeginTransactionAsync(cancellationToken))
         {
