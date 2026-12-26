@@ -152,15 +152,24 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 
     [ObservableProperty]
     private bool isSelected;
+
+    /// <summary>The day's forecast at the destination, once it is known (up to 16 days ahead).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WeatherText), nameof(HasWeather))]
+    private DayWeather? weather;
+    public string WeatherText => Weather?.Text ?? "";
+    public bool HasWeather => Weather is not null;
 }
 
 /// <summary>
 /// The Trip page: the trip's header, a button per day and a card per stop of the selected day, with Save.
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
-public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock)
-    : ObservableObject
+public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
+    IWeatherService? weather = null) : ObservableObject
 {
+    /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
+    public Task WeatherLoad { get; private set; } = Task.CompletedTask;
+
     public ObservableCollection<TripDayViewModel> Days { get; } = [];
 
     /// <summary>Set by the page from the route's id before <see cref="LoadCommand"/> runs.</summary>
@@ -371,6 +380,26 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
+        WeatherLoad = LoadWeatherAsync(value, Header?.Destination);
+    }
+
+    // The forecast is a bonus: without a connection, or for a trip more than 16 days away, the days simply show none.
+    private async Task LoadWeatherAsync(TripItineraryDto plan, string? destination)
+    {
+        if (weather is null || plan.Days.Count == 0) return;
+        try
+        {
+            var located = plan.Days.SelectMany(d => d.Stops).Select(s => new StopCardViewModel(s)).Where(s => s.HasLocation).ToList();
+            var place = located.Count > 0
+                ? (located.Average(s => s.Stop.DisplayLatitude!.Value), located.Average(s => s.Stop.DisplayLongitude!.Value))
+                : destination is null ? null : await weather.FindAsync(destination);
+            if (place is not { } where) return;
+            var forecast = await weather.GetForecastAsync(where.Item1, where.Item2,
+                plan.Days.Min(d => d.ItineraryDate), plan.Days.Max(d => d.ItineraryDate));
+            if (!ReferenceEquals(Itinerary, plan)) return; // Another plan is on screen now.
+            foreach (var day in Days) day.Weather = forecast.FirstOrDefault(f => f.Date == day.Day.ItineraryDate);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or NotSupportedException) { }
     }
 
     private void UpdateBudget()
