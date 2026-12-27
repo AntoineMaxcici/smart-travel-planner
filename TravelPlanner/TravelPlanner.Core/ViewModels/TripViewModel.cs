@@ -102,6 +102,8 @@ public sealed class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = nu
     }
 }
 
+public sealed record DirectionLeg(string Label, Uri Url);
+
 /// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
 public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 {
@@ -120,24 +122,35 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     /// <summary>The stops' stored costs added up for this day (per currency).</summary>
     public CostTotals Budget { get; } = CostTotals.Of(day.Stops);
 
-    /// <summary>
-    /// Google Maps directions through the day's stops in visiting order: the first stop is the start, the last the end,
-    /// the others waypoints (https://developers.google.com/maps/documentation/urls/get-started#directions-action).
-    /// A stop is given by its coordinates, or its name and address. Null when the day has fewer than two stops.
-    /// </summary>
-    public Uri? DirectionsUri
+    // Mobile browsers support three intermediate waypoints. Adjacent legs share one stop.
+    public IReadOnlyList<DirectionLeg> Directions => BuildDirections(Stops);
+    public Uri? DirectionsUri => Directions.FirstOrDefault()?.Url;
+    public bool HasDirections => Directions.Count > 0;
+    public bool RouteTooLong => Stops.Count >= 2 && !HasDirections;
+
+    private static IReadOnlyList<DirectionLeg> BuildDirections(IReadOnlyList<StopCardViewModel> stops)
     {
-        get
+        var places = stops.Select(StopCardViewModel.Locate).Select(Uri.EscapeDataString).ToArray();
+        var legs = new List<DirectionLeg>();
+        for (int start = 0, end; start < places.Length - 1; start = end)
         {
-            var places = Stops.Select(StopCardViewModel.Locate).Where(place => place.Length > 0).ToList();
-            if (places.Count < 2) return null;
-            var url = "https://www.google.com/maps/dir/?api=1&origin=" + Uri.EscapeDataString(places[0])
-                + "&destination=" + Uri.EscapeDataString(places[^1]);
-            if (places.Count > 2) url += "&waypoints=" + Uri.EscapeDataString(string.Join("|", places.Skip(1).SkipLast(1)));
-            return new Uri(url);
+            end = Math.Min(start + 4, places.Length - 1);
+            while (true)
+            {
+                var url = $"https://www.google.com/maps/dir/?api=1&origin={places[start]}&destination={places[end]}";
+                if (end > start + 1) url += "&waypoints=" + string.Join("%7C", places[(start + 1)..end]);
+                if (url.Length <= 2048)
+                {
+                    var label = start == 0 && end == places.Length - 1
+                        ? "Directions for this day" : $"Directions · stops {start + 1}–{end + 1}";
+                    legs.Add(new DirectionLeg(label, new Uri(url)));
+                    break;
+                }
+                if (--end == start) return [];
+            }
         }
+        return legs;
     }
-    public bool HasDirections => DirectionsUri is not null;
 
     /// <summary>Total of the stops' known costs, e.g. "About $60 per person". Empty when no stop has a cost.</summary>
     public string CostSummaryText => !Budget.HasPrices ? "" : Budget.IsFree ? "Free day" : $"About {Budget.AmountText} per person";
@@ -354,14 +367,16 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
 
     /// <summary>Opens Google Maps with directions through the selected day's stops.</summary>
     [RelayCommand]
-    private async Task OpenDirectionsAsync()
+    private async Task OpenDirectionsAsync(DirectionLeg? leg)
     {
-        if (SelectedDay?.DirectionsUri is not { } directions) return;
+        var day = SelectedDay;
+        if (day is null || (leg is not null && !day.Directions.Contains(leg))) return;
+        if ((leg?.Url ?? day.DirectionsUri) is not { } directions) return;
         MapError = null;
         bool opened;
         try { opened = await launcher.OpenAsync(directions); }
         catch (Exception) { opened = false; }
-        if (!opened) MapError = $"Google Maps couldn't be opened for {SelectedDay.Label} on this device.";
+        if (!opened) MapError = $"Google Maps couldn't be opened for {day.Label} on this device.";
     }
 
     /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>

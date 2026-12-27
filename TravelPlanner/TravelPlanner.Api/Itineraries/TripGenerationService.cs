@@ -97,6 +97,7 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), deadline.Token);
             var itinerary = new Itinerary
             {
+                PlannedDestination = trip.DestinationName, PlannedCountryCode = trip.DestinationCountryCode,
                 Trip = trip, GenerationRun = run, RevisionNumber = revision, IsCurrent = true,
                 // A draft until the user presses Save (POST /api/trips/{id}/itinerary/save).
                 Status = ItineraryStatus.Draft, CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
