@@ -22,6 +22,7 @@ public static class InterruptedGenerations
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var cutoff = now - StaleAfter;
+        await using var recovery = await database.Database.BeginTransactionAsync(cancellationToken);
         await database.GenerationRuns
             .Where(r => r.Status == GenerationStatus.Pending && r.AttemptedAtUtc < cutoff && r.Trip.UserId == userId)
             .ExecuteUpdateAsync(s => s
@@ -31,11 +32,13 @@ public static class InterruptedGenerations
                 .SetProperty(r => r.ErrorMessage, Message), cancellationToken);
         // A trip is only "Generating" while one of its runs is Pending. The run is created in the same
         // transaction that sets the status, so a trip with no Pending run left was interrupted too.
-        return await database.Trips
+        var freed = await database.Trips
             .Where(t => t.UserId == userId && t.Status == TripStatus.Generating
                 && !t.GenerationRuns.Any(r => r.Status == GenerationStatus.Pending))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, TripStatus.Failed)
                 .SetProperty(t => t.UpdatedAtUtc, now), cancellationToken);
+        await recovery.CommitAsync(cancellationToken);
+        return freed;
     }
 }

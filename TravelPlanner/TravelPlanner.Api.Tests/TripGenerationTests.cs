@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -365,6 +365,62 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         var current = await client.GetFromJsonAsync<TripItineraryDto>(url + "/itinerary");
         Assert.Equal(2, current!.RevisionNumber);
         Assert.Equal(city, current.PlannedDestination);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LateCompletionCannotReplaceActiveRetry(bool fail)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retry = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var generator = new Generator();
+        generator.Work = async (input, token) =>
+        {
+            if (generator.Calls == 1)
+            {
+                entered.SetResult();
+                await release.Task.WaitAsync(token);
+                if (fail) throw new InvalidOperationException("late error");
+            }
+            else
+            {
+                retry.SetResult();
+                await finish.Task.WaitAsync(token);
+            }
+            return ItineraryTestData.Days(input);
+        };
+        using var host = Host(generator, new Enricher());
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        var url = $"/api/trips/{id}";
+        var first = client.PostAsync(url + "/generate", null);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var old = DateTime.UtcNow - InterruptedGenerations.StaleAfter - TimeSpan.FromMinutes(1);
+        await db.GenerationRuns.Where(r => r.TripId == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.AttemptedAtUtc, old));
+        var second = client.PostAsync(url + "/generate", null);
+        try
+        {
+            await retry.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            release.SetResult();
+            using var late = await first;
+            Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+            Assert.Equal(TripStatusDto.Generating, (await client.GetFromJsonAsync<TripDetailDto>(url))!.Status);
+            Assert.False(await db.Itineraries.AnyAsync(i => i.TripId == id));
+        }
+        finally
+        {
+            release.TrySetResult();
+            finish.TrySetResult();
+            using var result = await second;
+            result.EnsureSuccessStatusCode();
+        }
+        Assert.Equal(TripStatusDto.Ready, (await client.GetFromJsonAsync<TripDetailDto>(url))!.Status);
+        Assert.Single(await db.Itineraries.Where(i => i.TripId == id).ToListAsync());
     }
 
     private static TripRequest Request()
