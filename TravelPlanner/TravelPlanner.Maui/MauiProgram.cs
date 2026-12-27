@@ -55,6 +55,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<INavigationService, ShellNavigationService>();
         builder.Services.AddSingleton<IDialogService, ShellDialogService>();
         builder.Services.AddSingleton<IUrlLauncher, MauiUrlLauncher>();
+        builder.Services.AddSingleton<IShareService, MauiShareService>();
         builder.Services.AddTransient<LoginViewModel>();
         builder.Services.AddTransient<RegisterViewModel>();
         builder.Services.AddTransient<ConfirmEmailViewModel>();
@@ -63,6 +64,9 @@ public static class MauiProgram
         builder.Services.AddTransient<NewTripViewModel>();
         builder.Services.AddTransient<TripViewModel>();
         builder.Services.AddTransient<EditTripViewModel>();
+        // Forecasts for the Trip page's days, from Open-Meteo (no key). Short timeout: the page doesn't wait for them.
+        builder.Services.AddSingleton<IWeatherService>(services => new OpenMeteoWeatherService(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, services.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton(new TripMapAddress(new Uri(ApiSettings.BaseAddress, "trip-map")));
         builder.Services.AddTransient<TripMapViewModel>();
         builder.Services.AddTransient<TripVersionsViewModel>();

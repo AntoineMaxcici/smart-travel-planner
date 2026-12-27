@@ -52,6 +52,27 @@ browser. The link is the matched place's own Google Maps link when Places enrich
 `googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
 its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
 
+**Share this plan** opens the device's share sheet (`IShareService`, implemented with MAUI's `Share` in
+`Services/MauiShareService.cs`) with the whole plan as text: the trip and its dates, then each day with its forecast,
+its stops (time, name, kind, address and cost) and its total, then the trip budget. It can go by email, messages, notes
+or any app that takes text.
+
+**Weather.** Each day shows the forecast at the destination, e.g. "Partly cloudy · 18° / 11° · 20% chance of rain",
+from [Open-Meteo](https://open-meteo.com) (`OpenMeteoWeatherService`, free for non-commercial use, no key). The place is
+the day's first located stop, or the destination found by name when that day has no coordinates. Forecasts only exist up
+to 16 days ahead, so days further away (and past days) show none. The forecast loads after the plan is on screen; if it
+fails (no connection, a timeout), the days simply have no forecast. Only the destination's coordinates or name are sent.
+
+**Directions for this day** opens Google Maps with a route through the selected day's stops in visiting order
+(`TripDayViewModel.DirectionsUri`, a [Maps directions URL](https://developers.google.com/maps/documentation/urls/get-started#directions-action)):
+the first stop is the start, the last the end, the others waypoints. It needs no API key. Stops are given by their
+coordinates, or their name and address. The button is hidden for a day with fewer than two stops.
+
+**Opening hours.** When Places enrichment matched a stop to a Google place with opening hours, the API returns them as
+`openingHours` (Google's seven lines, e.g. `"Tuesday: 9:00 AM – 6:00 PM"`) and the stop card shows the hours for the
+day of the visit: "Open Tuesday: 9:00 AM – 6:00 PM", or "Closed on Monday" in orange when the place is closed that day.
+Like the Maps link, Gemini is never asked for them. Without a working Places key, no hours are shown.
+
 **Trip map** (`TripMapPage` + `TripMapViewModel`, route `tripmap?id=5`) shows every stop of the trip on one Google map.
 Pins are coloured by day and numbered in visiting order, and a line joins each day's stops. **All days** and the day
 buttons filter the pins. Tapping a pin shows the stop's name, day, time and an **Open in Google Maps** link. Stops
@@ -91,6 +112,9 @@ total per currency and counts the stops that have no price. The card shows:
 - one line per day with its stop count and total ("$60", "Free", "No prices yet"), and a bar comparing it to the most
   expensive day. Tapping a line opens that day, like the day buttons;
 - "2 stops in this trip have no price, so the real total may be higher." when some stops have no cost.
+- **By kind of stop** (`BudgetLineViewModel.ByCategory`): the three biggest kinds of stop by the stop's category,
+  ignoring case, with a bar for their share of the total and the rest as "Everything else". Shown when every price uses
+  one currency and at least two kinds cost something.
 
 Prices in more than one currency (say USD and LBP) are shown side by side ("$40 + 1,500 LBP") and the bars are hidden,
 because amounts in different currencies can't be compared. Flights and hotels aren't included: the plan only prices the

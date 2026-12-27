@@ -57,4 +57,9 @@ public sealed record ItineraryStopDto
     /// it is removed from Gemini's response schema, so generated stops never carry an invented link.
     /// </summary>
     public string? GoogleMapsUri { get; init; }
+    /// <summary>
+    /// The matched Google place's weekly opening hours, one line per day as Google writes them
+    /// ("Monday: 9:00 AM – 6:00 PM"), from Places enrichment. Only the API sets it, like <see cref="GoogleMapsUri"/>.
+    /// </summary>
+    public IReadOnlyList<string>? OpeningHours { get; init; }
 }

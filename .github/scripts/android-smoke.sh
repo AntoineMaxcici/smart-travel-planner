@@ -23,6 +23,30 @@ dump() {  # dump NAME: the screen's UI tree, for finding fields and checking tex
   # tree rather than failing, so the caller's own wait loop decides.
   for try in 1 2 3; do
     if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null 2>&1; then
+      # A slow boot can leave the system launcher dialog above our app. Only
+      # close the frozen Pixel Launcher in this disposable emulator. Never dismiss a Triply crash or ANR.
+      if grep -qF "Pixel Launcher isn't responding" "$OUT/$1.xml" &&
+         coords=$(python3 - "$OUT/$1.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+nodes = list(ET.parse(sys.argv[1]).iter("node"))
+if not any(n.get("package") == "android" and n.get("text") == "Pixel Launcher isn't responding" for n in nodes):
+    sys.exit(1)
+for n in nodes:
+    if n.get("package") == "android" and n.get("text") == "Close app" and n.get("clickable") == "true":
+        box = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+        if box:
+            x, y, right, bottom = map(int, box.groups())
+            print((x + right) // 2, (y + bottom) // 2)
+            sys.exit(0)
+sys.exit(1)
+PY
+         ); then
+        echo "Closing unresponsive Pixel Launcher"
+        read -r x y <<< "$coords"
+        adb shell input tap "$x" "$y"
+        sleep 2
+        continue
+      fi
       return 0
     fi
     sleep 2

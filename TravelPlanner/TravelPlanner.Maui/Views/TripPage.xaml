@@ -167,13 +167,37 @@
                             <Label Text="{Binding SelectedDay.CostSummaryText}" Style="{StaticResource TvBody}" FontSize="14"
                                    TextColor="{StaticResource TourvexTeal}" />
                         </HorizontalStackLayout>
+                        <!-- Forecast at the destination (Open-Meteo), up to 16 days ahead -->
+                        <Label Text="{Binding SelectedDay.WeatherText}" IsVisible="{Binding SelectedDay.HasWeather}"
+                               Style="{StaticResource TvBody}" FontSize="14" AutomationId="TripDayWeather" />
+                        <Button Text="Weather by Open-Meteo · rounded · CC BY 4.0" IsVisible="{Binding SelectedDay.HasWeather}"
+                                Style="{StaticResource TvLinkButton}" HorizontalOptions="Start" LineBreakMode="WordWrap"
+                                Command="{Binding OpenWeatherSourceCommand}" />
                         <Label Text="{Binding SelectedDay.Notes}" IsVisible="{Binding SelectedDay.HasNotes}"
                                Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
                         <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
                                AutomationId="TripMapError" Margin="0,6,0,0" />
+                        <!-- The selected day's route in Google Maps -->
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding SelectedDay.Directions}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DirectionLeg">
+                                    <Button Text="{Binding Label}" Style="{StaticResource TvGhostButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenDirectionsCommand, x:DataType=vm:TripViewModel}"
+                                            CommandParameter="{Binding .}" HorizontalOptions="Start" Margin="0,8,0,0"
+                                            AutomationId="OpenDirectionsButton" behaviors:HandCursor.IsEnabled="True" />
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Label IsVisible="{Binding SelectedDay.RouteTooLong}" Style="{StaticResource TvBody}"
+                               Text="This route is too long for Google Maps. Open each stop separately." />
                         <!-- Every stop of the trip on one map -->
                         <Button Text="See all stops on a map" Command="{Binding OpenTripMapCommand}" Style="{StaticResource TvGhostButton}"
-                                HorizontalOptions="Start" Margin="0,8,0,0" AutomationId="OpenTripMapButton"
+                                HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="OpenTripMapButton"
+                                behaviors:HandCursor.IsEnabled="True" />
+                        <!-- The plan as text, through the device's share sheet -->
+                        <Button Text="Share this plan" Command="{Binding ShareCommand}" Style="{StaticResource TvGhostButton}"
+                                HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="ShareTripButton"
+                                SemanticProperties.Hint="Sends the plan as text by email, messages or another app"
                                 behaviors:HandCursor.IsEnabled="True" />
                         <!-- Earlier versions of the plan, which can be restored -->
                         <Button Text="Plan history" Command="{Binding OpenVersionsCommand}" Style="{StaticResource TvGhostButton}"
@@ -260,6 +284,21 @@
                                                       VerticalOptions="Start" Margin="0,3,0,0" />
                                                 <Label Grid.Column="1" Text="{Binding Address}" Style="{StaticResource TvBody}" FontSize="14" />
                                             </Grid>
+                                            <!-- Opening hours on the day of the visit, from Google Places -->
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" IsVisible="{Binding HasOpeningHours}">
+                                                <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10"
+                                                      Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13"
+                                                      VerticalOptions="Start" Margin="0,3,0,0" />
+                                                <Label Grid.Column="1" Text="{Binding OpeningHoursText}" Style="{StaticResource TvBody}"
+                                                       FontSize="14" AutomationId="StopOpeningHours">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsClosedOnTheDay}" Value="True">
+                                                            <Setter Property="TextColor" Value="{StaticResource TourvexSunset}" />
+                                                            <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
+                                            </Grid>
                                             <!-- Description -->
                                             <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
                                                    Style="{StaticResource TvBody}" FontSize="15" />
@@ -343,6 +382,25 @@
                                         </Border>
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <!-- Where the money goes: the biggest kinds of stop -->
+                            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasBudgetCategories}" AutomationId="TripBudgetCategories">
+                                <Label Text="By kind of stop" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level3" />
+                                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding BudgetCategories}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:BudgetLineViewModel">
+                                            <VerticalStackLayout Spacing="3">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                    <Label Text="{Binding Label}" Style="{StaticResource TvBody}" FontSize="14"
+                                                           LineBreakMode="TailTruncation" />
+                                                    <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                           TextColor="{StaticResource TourvexNavy}" />
+                                                </Grid>
+                                                <ProgressBar Progress="{Binding Share}" ProgressColor="{StaticResource TourvexTeal}" HeightRequest="6" />
+                                            </VerticalStackLayout>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
                             </VerticalStackLayout>
                             <Label Text="{Binding BudgetNoteText}" IsVisible="{Binding HasBudgetNote}" Style="{StaticResource TvBody}"
                                    FontSize="13" FontAttributes="Italic" />

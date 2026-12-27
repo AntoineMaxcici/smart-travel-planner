@@ -411,6 +411,204 @@ public sealed class StopCardViewModelTests
     }
 
     [Fact]
+    public void TheBudgetBreakdownShowsTheBiggestKindsOfStop()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            ItineraryStopDto[] stops =
+            [
+                Stop(20m, "USD", category: "Museum"), Stop(35m, "USD", category: "Restaurant"), Stop(0m, "USD", category: "Park"),
+                Stop(15m, "USD", category: "museum"), Stop(10m, "USD", category: "Bar"), Stop(5m, "USD", category: "Gallery"),
+                Stop(5m, "USD", category: "Tour"), Stop(null, "USD", category: "Viewpoint")
+            ];
+            var lines = BudgetLineViewModel.ByCategory(stops, new CurrencyTotal("USD", 90m));
+            // Categories are grouped regardless of case; past three, the rest is one line. Free and unpriced stops add nothing.
+            Assert.Equal(["Museum", "Restaurant", "Bar", "Everything else"], lines.Select(l => l.Label));
+            Assert.Equal(["$35", "$35", "$10", "$10"], lines.Select(l => l.AmountText));
+            Assert.Equal(35d / 90, lines[0].Share, 6);
+            Assert.Empty(BudgetLineViewModel.ByCategory([Stop(0m, "USD")], new CurrencyTotal("USD", 0m)));
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Theory]
+    [InlineData("Rome", 0)]
+    [InlineData("Lisbon", 1)]
+    public async Task SharingRefusesStalePlan(string destination, int offset)
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        await api.Inner.SaveTripAsync(trip.Id, new TripRequest
+        {
+            DestinationName = destination, StartDate = trip.StartDate.AddDays(offset),
+            EndDate = trip.EndDate.AddDays(offset), BudgetLevel = trip.BudgetLevel, InterestIds = [1]
+        }, regenerate: false);
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Empty(vm.ShareText);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
+    [Fact]
+    public async Task FailedRegenerationBlocksSharingEvenIfDatesAreUnchanged()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        api.Inner.FailNextGenerations = 1;
+        await Assert.ThrowsAsync<TripsApiException>(() => api.Inner.GenerateItineraryAsync(trip.Id));
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
+    [Fact]
+    public async Task SharingSendsTheWholePlanAsText()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            var api = new StubTripsApi();
+            var trip = api.Seed("Lisbon", 10, 2, 1, 3);
+            var share = new StubShare();
+            var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+            await vm.LoadCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.ShareText);
+            await vm.ShareCommand.ExecuteAsync(null);
+            Assert.Empty(share.Shared);
+
+            await vm.GenerateCommand.ExecuteAsync(null);
+            await vm.ShareCommand.ExecuteAsync(null);
+            var (title, text) = Assert.Single(share.Shared);
+            Assert.Equal("Lisbon trip plan", title);
+            var lines = text.Split(Environment.NewLine);
+            Assert.StartsWith("Lisbon · ", lines[0]);
+            Assert.EndsWith("(2 days · 1 night)", lines[0]);
+            Assert.StartsWith("Day 1, ", lines[2]);
+            Assert.Contains(": First look at Lisbon", lines[2]);
+            var firstStop = vm.Days[0].Stops[0];
+            Assert.Equal($"  {firstStop.TimeRangeText}  {firstStop.Name} ({firstStop.Category}), {firstStop.Address}. {firstStop.CostText}", lines[3]);
+            Assert.Contains(lines, line => line.StartsWith("Day 2, "));
+            Assert.Contains($"Budget: {vm.TripBudgetText}", lines);
+            Assert.StartsWith("Planned with Triply.", lines[^1]);
+
+            vm.Days[0].Weather = new DayWeather(trip.StartDate, 0, 18, 12, 10);
+            Assert.Contains("https://open-meteo.com/en/licence", vm.ShareText);
+            share.Result = false;
+            await vm.ShareCommand.ExecuteAsync(null);
+            Assert.Equal("Sharing isn't available on this device.", vm.MapError);
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
+    public async Task TheBudgetCardShowsTheBreakdownOnlyForOneCurrency()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1, 3);
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock()) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.False(vm.HasBudgetCategories);
+        await vm.GenerateCommand.ExecuteAsync(null);
+        var single = vm.TripBudget.SingleCurrency;
+        Assert.NotNull(single);
+        Assert.Equal(single.Amount > 0 && vm.BudgetCategories.Count > 1, vm.HasBudgetCategories);
+        Assert.Equal(1d, vm.BudgetCategories.Sum(l => l.Share), 6);
+    }
+
+    [Fact]
+    public void DirectionsGoThroughTheDaysStopsInVisitingOrder()
+    {
+        ItineraryStopDto At(int order, string name, double? latitude = null, double? longitude = null, string? address = null) =>
+            Stop(address: address) with { SortOrder = order, DisplayName = name, DisplayLatitude = latitude, DisplayLongitude = longitude };
+        var day = new ItineraryDayDto
+        {
+            DayNumber = 1, ItineraryDate = new DateOnly(2026, 12, 22), Theme = null, Notes = null,
+            // Out of order on purpose: directions follow SortOrder.
+            Stops = [At(3, "Castle", 38.7139, -9.1334), At(1, "Market", 38.7071, -9.1456), At(2, "Tile Museum", address: "Rua Augusta 1")]
+        };
+        var uri = new TripDayViewModel(day).DirectionsUri!;
+        Assert.Equal("https://www.google.com/maps/dir/?api=1&origin=38.7071%2C-9.1456&destination=38.7139%2C-9.1334"
+            + "&waypoints=Tile%20Museum%2C%20Rua%20Augusta%201", uri.AbsoluteUri);
+
+        var two = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456), At(2, "Castle", 38.7139, -9.1334)] });
+        Assert.DoesNotContain("waypoints", two.DirectionsUri!.AbsoluteUri);
+        var one = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456)] });
+        Assert.Null(one.DirectionsUri);
+        Assert.False(one.HasDirections);
+    }
+
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(6, 2)]
+    public void MobileDirectionsKeepEveryStopInOrder(int count, int segments)
+    {
+        var stops = Enumerable.Range(1, count).Select(i => Stop() with
+        {
+            SortOrder = i, DisplayName = $"Stop{i}", DisplayAddress = null,
+            DisplayLatitude = null, DisplayLongitude = null
+        }).ToArray();
+        var day = new ItineraryDayDto { DayNumber = 1, ItineraryDate = default, Theme = null, Notes = null, Stops = stops };
+        var legs = new TripDayViewModel(day).Directions;
+        Assert.Equal(segments, legs.Count);
+        Assert.EndsWith("origin=Stop1&destination=Stop5&waypoints=Stop2%7CStop3%7CStop4", legs[0].Url.AbsoluteUri);
+        if (count == 6) Assert.EndsWith("origin=Stop5&destination=Stop6", legs[1].Url.AbsoluteUri);
+        var longer = day with { Stops = stops.Select(s => s with { DisplayAddress = new string('é', 125) }).ToArray() };
+        var split = new TripDayViewModel(longer).Directions;
+        Assert.Equal(count - 1, split.Count);
+        Assert.All(split, leg => Assert.True(leg.Url.AbsoluteUri.Length <= 2048));
+        Assert.True(new TripDayViewModel(day with { Stops = stops.Select(s => s with { DisplayName = new string('é', 400) }).ToArray() }).RouteTooLong);
+    }
+
+    [Fact]
+    public async Task DirectionsOpenInGoogleMapsOrExplainWhyNot()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1, 3);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        var launcher = new StubLauncher();
+        var vm = new TripViewModel(api, new StubNavigation(), launcher, TripTestData.Clock()) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        await vm.OpenDirectionsCommand.ExecuteAsync(null);
+        Assert.Equal([vm.SelectedDay!.DirectionsUri!], launcher.Opened);
+        Assert.False(vm.HasMapError);
+        launcher.Result = false;
+        await vm.OpenDirectionsCommand.ExecuteAsync(null);
+        Assert.Equal("Google Maps couldn't be opened for Day 1 on this device.", vm.MapError);
+    }
+
+    [Fact]
+    public void OpeningHoursShowTheDayOfTheVisit()
+    {
+        string[] hours = ["Monday: Closed", "Tuesday: 9:00 AM – 6:00 PM", "Wednesday: 9:00 AM – 6:00 PM"];
+        var tuesday = new DateOnly(2026, 12, 22);
+        var open = new StopCardViewModel(Stop() with { OpeningHours = hours }, tuesday);
+        Assert.Equal("Open Tuesday: 9:00 AM – 6:00 PM", open.OpeningHoursText);
+        Assert.True(open.HasOpeningHours);
+        Assert.False(open.IsClosedOnTheDay);
+
+        var closed = new StopCardViewModel(Stop() with { OpeningHours = hours }, tuesday.AddDays(-1));
+        Assert.Equal("Closed on Monday", closed.OpeningHoursText);
+        Assert.True(closed.IsClosedOnTheDay);
+
+        // No line for that weekday, no hours from Places, or no date: nothing is shown.
+        Assert.False(new StopCardViewModel(Stop() with { OpeningHours = hours }, tuesday.AddDays(3)).HasOpeningHours);
+        Assert.False(new StopCardViewModel(Stop(), tuesday).HasOpeningHours);
+        Assert.False(new StopCardViewModel(Stop() with { OpeningHours = hours }).HasOpeningHours);
+    }
+
+    [Fact]
     public void TimeRangeUsesTwentyFourHourTimes()
     {
         Assert.Equal("14:00 – 15:30", new StopCardViewModel(Stop(start: new TimeOnly(14, 0), end: new TimeOnly(15, 30))).TimeRangeText);
