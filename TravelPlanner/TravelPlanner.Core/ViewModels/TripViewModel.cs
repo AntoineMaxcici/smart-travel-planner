@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -102,6 +102,8 @@ public sealed class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = nu
     }
 }
 
+public sealed record DirectionLeg(string Label, Uri Url);
+
 /// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
 public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 {
@@ -120,24 +122,35 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     /// <summary>The stops' stored costs added up for this day (per currency).</summary>
     public CostTotals Budget { get; } = CostTotals.Of(day.Stops);
 
-    /// <summary>
-    /// Google Maps directions through the day's stops in visiting order: the first stop is the start, the last the end,
-    /// the others waypoints (https://developers.google.com/maps/documentation/urls/get-started#directions-action).
-    /// A stop is given by its coordinates, or its name and address. Null when the day has fewer than two stops.
-    /// </summary>
-    public Uri? DirectionsUri
+    // Mobile browsers support three intermediate waypoints. Adjacent legs share one stop.
+    public IReadOnlyList<DirectionLeg> Directions => BuildDirections(Stops);
+    public Uri? DirectionsUri => Directions.FirstOrDefault()?.Url;
+    public bool HasDirections => Directions.Count > 0;
+    public bool RouteTooLong => Stops.Count >= 2 && !HasDirections;
+
+    private static IReadOnlyList<DirectionLeg> BuildDirections(IReadOnlyList<StopCardViewModel> stops)
     {
-        get
+        var places = stops.Select(StopCardViewModel.Locate).Select(Uri.EscapeDataString).ToArray();
+        var legs = new List<DirectionLeg>();
+        for (int start = 0, end; start < places.Length - 1; start = end)
         {
-            var places = Stops.Select(StopCardViewModel.Locate).Where(place => place.Length > 0).ToList();
-            if (places.Count < 2) return null;
-            var url = "https://www.google.com/maps/dir/?api=1&origin=" + Uri.EscapeDataString(places[0])
-                + "&destination=" + Uri.EscapeDataString(places[^1]);
-            if (places.Count > 2) url += "&waypoints=" + Uri.EscapeDataString(string.Join("|", places.Skip(1).SkipLast(1)));
-            return new Uri(url);
+            end = Math.Min(start + 4, places.Length - 1);
+            while (true)
+            {
+                var url = $"https://www.google.com/maps/dir/?api=1&origin={places[start]}&destination={places[end]}";
+                if (end > start + 1) url += "&waypoints=" + string.Join("%7C", places[(start + 1)..end]);
+                if (url.Length <= 2048)
+                {
+                    var label = start == 0 && end == places.Length - 1
+                        ? "Directions for this day" : $"Directions · stops {start + 1}–{end + 1}";
+                    legs.Add(new DirectionLeg(label, new Uri(url)));
+                    break;
+                }
+                if (--end == start) return [];
+            }
         }
+        return legs;
     }
-    public bool HasDirections => DirectionsUri is not null;
 
     /// <summary>Total of the stops' known costs, e.g. "About $60 per person". Empty when no stop has a cost.</summary>
     public string CostSummaryText => !Budget.HasPrices ? "" : Budget.IsFree ? "Free day" : $"About {Budget.AmountText} per person";
@@ -354,22 +367,32 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
 
     /// <summary>Opens Google Maps with directions through the selected day's stops.</summary>
     [RelayCommand]
-    private async Task OpenDirectionsAsync()
+    private async Task OpenDirectionsAsync(DirectionLeg? leg)
     {
-        if (SelectedDay?.DirectionsUri is not { } directions) return;
+        var day = SelectedDay;
+        if (day is null || (leg is not null && !day.Directions.Contains(leg))) return;
+        if ((leg?.Url ?? day.DirectionsUri) is not { } directions) return;
         MapError = null;
         bool opened;
         try { opened = await launcher.OpenAsync(directions); }
         catch (Exception) { opened = false; }
-        if (!opened) MapError = $"Google Maps couldn't be opened for {SelectedDay.Label} on this device.";
+        if (!opened) MapError = $"Google Maps couldn't be opened for {day.Label} on this device.";
     }
+
+    private bool MatchesCurrentTrip => Header is { Trip: var trip } && Itinerary is { } plan
+        && trip.Status is not (TripStatusDto.Failed or TripStatusDto.Generating)
+        && string.Equals(plan.PlannedDestination, trip.DestinationName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(plan.PlannedCountryCode, trip.DestinationCountryCode, StringComparison.OrdinalIgnoreCase)
+        && plan.Days.Count == Header.Days && Days.Count == Header.Days
+        && Days.Select(d => d.Day.ItineraryDate).SequenceEqual(
+            Enumerable.Range(0, Header.Days).Select(offset => trip.StartDate.AddDays(offset)));
 
     /// <summary>The whole plan as plain text, for the share sheet. Empty without a plan.</summary>
     public string ShareText
     {
         get
         {
-            if (Itinerary is null || Header is null) return "";
+            if (!MatchesCurrentTrip || Header is null) return "";
             var text = new System.Text.StringBuilder();
             text.AppendLine($"{Header.Destination} · {Header.DateRangeText} ({Header.DurationText})");
             foreach (var day in Days)
@@ -395,6 +418,8 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
                 if (HasTripBudgetDetail) text.AppendLine(TripBudgetDetailText);
             }
             text.AppendLine();
+            if (Days.Any(day => day.HasWeather))
+                text.AppendLine("Weather by Open-Meteo (rounded, CC BY 4.0) https://open-meteo.com/en/licence");
             text.Append("Planned with Triply. AI suggestions: check opening hours, prices and bookings before you go.");
             return text.ToString();
         }
@@ -404,7 +429,12 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [RelayCommand]
     private async Task ShareAsync()
     {
-        if (share is null || ShareText is not { Length: > 0 } text) return;
+        if (share is null || Itinerary is null) return;
+        if (ShareText is not { Length: > 0 } text)
+        {
+            MapError = "This plan may be out of date. Regenerate it before sharing.";
+            return;
+        }
         MapError = null;
         bool shared;
         try { shared = await share.ShareTextAsync($"{Title} trip plan", text); }
@@ -428,26 +458,41 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
-        WeatherLoad = LoadWeatherAsync(value, Header?.Destination);
+        WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
     }
 
     // The forecast is a bonus: without a connection, or for a trip more than 16 days away, the days simply show none.
     private async Task LoadWeatherAsync(TripItineraryDto plan, string? destination)
     {
         if (weather is null || plan.Days.Count == 0) return;
-        try
+        // Forecast at the first located stop of each day, never between two distant cities.
+        var groups = Days.GroupBy(day => day.Stops.FirstOrDefault(s => s.HasLocation)?.Stop is { } stop
+            ? (stop.DisplayLatitude!.Value, stop.DisplayLongitude!.Value) : ((double, double)?)null).ToArray();
+        foreach (var group in groups)
         {
-            var located = plan.Days.SelectMany(d => d.Stops).Select(s => new StopCardViewModel(s)).Where(s => s.HasLocation).ToList();
-            var place = located.Count > 0
-                ? (located.Average(s => s.Stop.DisplayLatitude!.Value), located.Average(s => s.Stop.DisplayLongitude!.Value))
-                : destination is null ? null : await weather.FindAsync(destination);
-            if (place is not { } where) return;
-            var forecast = await weather.GetForecastAsync(where.Item1, where.Item2,
-                plan.Days.Min(d => d.ItineraryDate), plan.Days.Max(d => d.ItineraryDate));
-            if (!ReferenceEquals(Itinerary, plan)) return; // Another plan is on screen now.
-            foreach (var day in Days) day.Weather = forecast.FirstOrDefault(f => f.Date == day.Day.ItineraryDate);
+            if (!ReferenceEquals(Itinerary, plan)) return;
+            try
+            {
+                var location = group.Key ?? (destination is null ? null : await weather.FindAsync(destination));
+                if (location is not { } where) continue;
+                var forecast = await weather.GetForecastAsync(where.Item1, where.Item2,
+                    group.Min(d => d.Day.ItineraryDate), group.Max(d => d.Day.ItineraryDate));
+                if (!ReferenceEquals(Itinerary, plan)) return;
+                foreach (var day in group) day.Weather = forecast.FirstOrDefault(f => f.Date == day.Day.ItineraryDate);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or NotSupportedException)
+            {
+                // A missing forecast for one city shouldn't hide another city's weather.
+            }
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or NotSupportedException) { }
+    }
+
+    [RelayCommand]
+    private async Task OpenWeatherSourceAsync()
+    {
+        try { if (await launcher.OpenAsync(new Uri("https://open-meteo.com/en/licence"))) return; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        MapError = "Couldn't open the Open-Meteo licence.";
     }
 
     private void UpdateBudget()

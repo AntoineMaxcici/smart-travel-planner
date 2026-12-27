@@ -28,7 +28,7 @@ public sealed class WeatherTests
 
         Assert.Equal("https://api.open-meteo.com/v1/forecast?latitude=38.7139&longitude=-9.1394"
             + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
-            + "&start_date=2026-11-30&end_date=2026-12-06", Assert.Single(requests));
+            + "&forecast_days=16", Assert.Single(requests));
         // A day with a missing value is left out rather than shown wrong.
         Assert.Equal(2, days.Count);
         var previous = CultureInfo.CurrentCulture;
@@ -47,7 +47,7 @@ public sealed class WeatherTests
         var requests = new List<string>();
         var service = new OpenMeteoWeatherService(Answering(requests, "{}"), TripTestData.Clock());
         Assert.Empty(await service.GetForecastAsync(1, 1, TripTestData.Today.AddDays(16), TripTestData.Today.AddDays(20)));
-        Assert.Empty(await service.GetForecastAsync(1, 1, TripTestData.Today.AddDays(-5), TripTestData.Today.AddDays(-1)));
+        Assert.Empty(await service.GetForecastAsync(1, 1, TripTestData.Today.AddDays(-5), TripTestData.Today.AddDays(-2)));
         Assert.Empty(requests);
     }
 
@@ -77,12 +77,18 @@ public sealed class WeatherTests
 
         // The sample Lisbon stops have coordinates, so no place search is needed.
         Assert.Equal(0, weather.Searches);
-        var (latitude, longitude, first, last) = Assert.Single(weather.Requests);
+        Assert.NotEmpty(weather.Requests);
+        var (latitude, longitude, first, last) = weather.Requests[0];
         Assert.InRange(latitude, 38.6, 38.8);
         Assert.InRange(longitude, -9.2, -9.1);
-        Assert.Equal((trip.StartDate, trip.EndDate), (first, last));
-        Assert.Equal([true, true, false], vm.Days.Select(d => d.HasWeather));
-        Assert.Equal(weather.Forecast[0].Text, vm.SelectedDay!.WeatherText);
+        Assert.Equal(trip.StartDate, first);
+        foreach (var day in vm.Days)
+        {
+            var stop = day.Stops.First(s => s.HasLocation).Stop;
+            Assert.Contains(weather.Requests, r => r.Latitude == stop.DisplayLatitude && r.Longitude == stop.DisplayLongitude
+                && r.First <= day.Day.ItineraryDate && r.Last >= day.Day.ItineraryDate);
+        }
+        Assert.True(vm.SelectedDay!.HasWeather);
     }
 
     [Fact]
@@ -103,6 +109,16 @@ public sealed class WeatherTests
         await vm.WeatherLoad;
         Assert.All(vm.Days, d => Assert.False(d.HasWeather));
         Assert.False(vm.HasLoadError);
+    }
+
+    [Fact]
+    public async Task LocalMidnightCanStillBeYesterdayInUtcMinusTwelve()
+    {
+        var service = new OpenMeteoWeatherService(Answering([], """
+            {"daily":{"time":["2026-11-20","2026-11-21"],"weather_code":[1,2],"temperature_2m_max":[20,21],"temperature_2m_min":[8,9]}}
+            """), TripTestData.Clock());
+        var date = TripTestData.Today.AddDays(-1);
+        Assert.Equal(date, Assert.Single(await service.GetForecastAsync(0, -179, date, date)).Date);
     }
 
     private sealed class StubWeather : IWeatherService

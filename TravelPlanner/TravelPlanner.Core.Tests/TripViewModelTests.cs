@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -433,6 +433,44 @@ public sealed class StopCardViewModelTests
         finally { CultureInfo.CurrentCulture = previous; }
     }
 
+    [Theory]
+    [InlineData("Rome", 0)]
+    [InlineData("Lisbon", 1)]
+    public async Task SharingRefusesStalePlan(string destination, int offset)
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        await api.Inner.SaveTripAsync(trip.Id, new TripRequest
+        {
+            DestinationName = destination, StartDate = trip.StartDate.AddDays(offset),
+            EndDate = trip.EndDate.AddDays(offset), BudgetLevel = trip.BudgetLevel, InterestIds = [1]
+        }, regenerate: false);
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Empty(vm.ShareText);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
+    [Fact]
+    public async Task FailedRegenerationBlocksSharingEvenIfDatesAreUnchanged()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        api.Inner.FailNextGenerations = 1;
+        await Assert.ThrowsAsync<TripsApiException>(() => api.Inner.GenerateItineraryAsync(trip.Id));
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
     [Fact]
     public async Task SharingSendsTheWholePlanAsText()
     {
@@ -464,6 +502,8 @@ public sealed class StopCardViewModelTests
             Assert.Contains($"Budget: {vm.TripBudgetText}", lines);
             Assert.StartsWith("Planned with Triply.", lines[^1]);
 
+            vm.Days[0].Weather = new DayWeather(trip.StartDate, 0, 18, 12, 10);
+            Assert.Contains("https://open-meteo.com/en/licence", vm.ShareText);
             share.Result = false;
             await vm.ShareCommand.ExecuteAsync(null);
             Assert.Equal("Sharing isn't available on this device.", vm.MapError);
@@ -483,7 +523,7 @@ public sealed class StopCardViewModelTests
         var single = vm.TripBudget.SingleCurrency;
         Assert.NotNull(single);
         Assert.Equal(single.Amount > 0 && vm.BudgetCategories.Count > 1, vm.HasBudgetCategories);
-        Assert.Equal((double)vm.BudgetCategories.Sum(l => l.Share), 1d, 6);
+        Assert.Equal(1d, vm.BudgetCategories.Sum(l => l.Share), 6);
     }
 
     [Fact]
@@ -506,6 +546,28 @@ public sealed class StopCardViewModelTests
         var one = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456)] });
         Assert.Null(one.DirectionsUri);
         Assert.False(one.HasDirections);
+    }
+
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(6, 2)]
+    public void MobileDirectionsKeepEveryStopInOrder(int count, int segments)
+    {
+        var stops = Enumerable.Range(1, count).Select(i => Stop() with
+        {
+            SortOrder = i, DisplayName = $"Stop{i}", DisplayAddress = null,
+            DisplayLatitude = null, DisplayLongitude = null
+        }).ToArray();
+        var day = new ItineraryDayDto { DayNumber = 1, ItineraryDate = default, Theme = null, Notes = null, Stops = stops };
+        var legs = new TripDayViewModel(day).Directions;
+        Assert.Equal(segments, legs.Count);
+        Assert.EndsWith("origin=Stop1&destination=Stop5&waypoints=Stop2%7CStop3%7CStop4", legs[0].Url.AbsoluteUri);
+        if (count == 6) Assert.EndsWith("origin=Stop5&destination=Stop6", legs[1].Url.AbsoluteUri);
+        var longer = day with { Stops = stops.Select(s => s with { DisplayAddress = new string('é', 125) }).ToArray() };
+        var split = new TripDayViewModel(longer).Directions;
+        Assert.Equal(count - 1, split.Count);
+        Assert.All(split, leg => Assert.True(leg.Url.AbsoluteUri.Length <= 2048));
+        Assert.True(new TripDayViewModel(day with { Stops = stops.Select(s => s with { DisplayName = new string('é', 400) }).ToArray() }).RouteTooLong);
     }
 
     [Fact]

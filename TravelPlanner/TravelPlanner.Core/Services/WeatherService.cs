@@ -65,14 +65,15 @@ public sealed class OpenMeteoWeatherService(HttpClient client, TimeProvider cloc
     public async Task<IReadOnlyList<DayWeather>> GetForecastAsync(double latitude, double longitude, DateOnly first, DateOnly last,
         CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var from = first < today ? today : first;
-        var to = last > today.AddDays(IWeatherService.ForecastDays - 1) ? today.AddDays(IWeatherService.ForecastDays - 1) : last;
-        if (from > to) return [];
+        // Skip only dates impossible in every time zone. Open-Meteo determines local
+        // midnight and the 16-day window at the requested coordinates, including DST.
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (first > last || last < DateOnly.FromDateTime(now.AddHours(-12)) ||
+            first > DateOnly.FromDateTime(now.AddHours(14)).AddDays(IWeatherService.ForecastDays - 1)) return [];
         var url = string.Create(CultureInfo.InvariantCulture,
             $"https://api.open-meteo.com/v1/forecast?latitude={latitude:0.####}&longitude={longitude:0.####}" +
             $"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto" +
-            $"&start_date={from:yyyy-MM-dd}&end_date={to:yyyy-MM-dd}");
+            $"&forecast_days={IWeatherService.ForecastDays}");
         var forecast = await client.GetFromJsonAsync<ForecastResponse>(url, cancellationToken);
         var daily = forecast?.Daily;
         if (daily?.Time is null || daily.WeatherCode is null || daily.High is null || daily.Low is null) return [];
@@ -82,6 +83,7 @@ public sealed class OpenMeteoWeatherService(HttpClient client, TimeProvider cloc
             if (i >= daily.WeatherCode.Count || i >= daily.High.Count || i >= daily.Low.Count) break;
             if (daily.WeatherCode[i] is not { } code || daily.High[i] is not { } high || daily.Low[i] is not { } low) continue;
             if (!DateOnly.TryParseExact(daily.Time[i], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) continue;
+            if (date < first || date > last) continue;
             var rain = daily.RainChance is { } chances && i < chances.Count ? chances[i] : null;
             days.Add(new DayWeather(date, code, high, low, rain));
         }

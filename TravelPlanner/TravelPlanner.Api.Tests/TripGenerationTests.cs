@@ -345,6 +345,28 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         return client;
     }
 
+    [Theory]
+    [InlineData("Oslo", "NO")]
+    [InlineData("Paris", "US")]
+    public async Task RestoreRejectsAnotherDestinationEvenWithIdenticalDates(string city, string country)
+    {
+        using var host = Host(new Generator(), new Enricher());
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        var url = $"/api/trips/{id}";
+        using var first = await client.PostAsync(url + "/generate", null);
+        first.EnsureSuccessStatusCode();
+        using var put = await client.PutAsJsonAsync(url, Request() with { DestinationName = city, DestinationCountryCode = country });
+        put.EnsureSuccessStatusCode();
+        var versions = (await client.GetFromJsonAsync<List<ItineraryRevisionDto>>(url + "/itineraries"))!;
+        Assert.False(versions[1].CanRestore);
+        using var restore = await client.PostAsync($"{url}/itineraries/{versions[1].ItineraryId}/restore", null);
+        Assert.Equal(HttpStatusCode.BadRequest, restore.StatusCode);
+        var current = await client.GetFromJsonAsync<TripItineraryDto>(url + "/itinerary");
+        Assert.Equal(2, current!.RevisionNumber);
+        Assert.Equal(city, current.PlannedDestination);
+    }
+
     private static TripRequest Request()
     {
         var input = ItineraryTestData.Trip();

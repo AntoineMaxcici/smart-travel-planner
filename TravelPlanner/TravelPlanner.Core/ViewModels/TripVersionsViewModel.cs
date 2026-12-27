@@ -48,7 +48,7 @@ public sealed class TripVersionViewModel(ItineraryRevisionDto version, TimeZoneI
 
     /// <summary>Why an older version can't be restored: its days are for other dates than the trip's.</summary>
     public string? RestoreNote => !Version.IsCurrent && !Version.CanRestore
-        ? "Planned for other dates. Change the trip back to these dates to restore it."
+        ? "The dates or destination differ, or the original destination is unknown."
         : null;
     public bool HasRestoreNote => RestoreNote is not null;
 }

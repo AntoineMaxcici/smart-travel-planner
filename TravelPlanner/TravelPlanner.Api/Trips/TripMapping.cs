@@ -67,7 +67,7 @@ public static class TripMapping
                 GoogleMapsUri = SafeMapsLink(s.Place?.GoogleMapsUri),
                 OpeningHours = ReadOpeningHours(s.Place?.OpeningHours)
             }).ToArray()
-        }).ToArray());
+        }).ToArray(), itinerary.PlannedDestination, itinerary.PlannedCountryCode);
 
     // Places stores the hours as a JSON array of lines (PlacesEnricher). Anything else is left out rather than failing the itinerary.
     private static IReadOnlyList<string>? ReadOpeningHours(string? json)
