@@ -19,6 +19,10 @@ internal static class TestTokens
 internal sealed class MemoryTokenStore : ITokenStore
 {
     public string? Token { get; set; }
+    public string? Refresh { get; set; }
+    public string? Pending { get; private set; }
+    public Task<string?> ReadPendingLogoutsAsync() => Task.FromResult(Pending);
+    public Task WritePendingLogoutsAsync(string value) { Pending = value; return Task.CompletedTask; }
     public Exception? ReadError { get; set; }
     public Exception? WriteError { get; set; }
     public Exception? RemoveError { get; set; }
@@ -29,10 +33,16 @@ internal sealed class MemoryTokenStore : ITokenStore
         if (WriteError is not null) return Task.FromException(WriteError);
         Token = token; OnWrite?.Invoke(); return Task.CompletedTask;
     }
+    public Task<string?> ReadRefreshAsync() => ReadError is null ? Task.FromResult(Refresh) : Task.FromException<string?>(ReadError);
+    public Task WriteRefreshAsync(string value)
+    {
+        if (WriteError is not null) return Task.FromException(WriteError);
+        Refresh = value; return Task.CompletedTask;
+    }
     public Task RemoveAsync()
     {
         if (RemoveError is not null) return Task.FromException(RemoveError);
-        Token = null; return Task.CompletedTask;
+        Token = null; Refresh = null; return Task.CompletedTask;
     }
 }
 
@@ -86,6 +96,20 @@ internal sealed class StubAuthApi : IAuthApi
         ResendCalls++; ResendRequest = request;
         return ResendError is null ? Task.CompletedTask : Task.FromException(ResendError);
     }
+    public Func<string, Task<LoginResponse>>? OnRefresh { get; set; }
+    public List<string> RefreshCalls { get; } = [];
+    public bool Offline { get; set; }
+    public List<string> LogoutCalls { get; } = [];
+    public Task<LoginResponse> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        RefreshCalls.Add(refreshToken);
+        return OnRefresh is null ? Task.FromException<LoginResponse>(new UnauthorizedSessionException()) : OnRefresh(refreshToken);
+    }
+    public Task LogoutAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        LogoutCalls.Add(refreshToken);
+        return Offline ? Task.FromException(new HttpRequestException("offline")) : Task.CompletedTask;
+    }
     public Task<UserProfile> GetMeAsync(string token, CancellationToken cancellationToken = default)
     {
         ProfileCalls++;
@@ -125,6 +149,7 @@ internal sealed class StubSession : ISessionService
     {
         ResetCalls++; ResetRequest = request; await OnReset(); User = TestTokens.User; SessionChanged?.Invoke(this, EventArgs.Empty);
     }
+    public Task RetryLogoutsAsync() => Task.CompletedTask;
     public async Task SignOutAsync()
     {
         SignOutCalls++; await OnSignOut(); User = null; Token = null; SessionChanged?.Invoke(this, EventArgs.Empty);

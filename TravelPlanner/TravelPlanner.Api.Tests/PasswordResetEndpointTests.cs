@@ -72,6 +72,51 @@ public sealed class PasswordResetEndpointTests(AuthApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task ConcurrentResetAndRefreshLeaveOnlyTheResetSessionUsable()
+    {
+        var email = NewEmail();
+        await RegisterAsync(email);
+        using var login = await LoginAsync(email, OldPassword);
+        var before = (await login.Content.ReadFromJsonAsync<LoginResponse>())!;
+        var code = await ForgotAsync(email);
+        var rotation = factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(before.RefreshToken!));
+        using var reset = await ResetAsync(email, code);
+        reset.EnsureSuccessStatusCode();
+        var after = (await reset.Content.ReadFromJsonAsync<LoginResponse>())!;
+        using var concurrent = await rotation;
+        if (concurrent.IsSuccessStatusCode)
+        {
+            var stale = (await concurrent.Content.ReadFromJsonAsync<LoginResponse>())!;
+            using var denied = await factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(stale.RefreshToken!));
+            Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        }
+        else Assert.Equal(HttpStatusCode.Unauthorized, concurrent.StatusCode);
+        using var renewed = await factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(after.RefreshToken!));
+        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+    }
+
+    [Fact]
+    public async Task ANewPasswordSignsEveryOtherDeviceOut()
+    {
+        var email = NewEmail();
+        await RegisterAsync(email);
+        using var login = await LoginAsync(email, OldPassword);
+        var old = (await login.Content.ReadFromJsonAsync<LoginResponse>())!;
+        var otherDevice = old.RefreshToken!;
+        using var reset = await ResetAsync(email, await ForgotAsync(email));
+        var thisDevice = (await reset.Content.ReadFromJsonAsync<LoginResponse>())!.RefreshToken!;
+
+        using var me = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        me.Headers.Authorization = new("Bearer", old.AccessToken);
+        using var oldAccess = await factory.Client.SendAsync(me);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldAccess.StatusCode);
+        using var stale = await factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(otherDevice));
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
+        using var current = await factory.Client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(thisDevice));
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+    }
+
+    [Fact]
     public async Task ValidCodeChangesThePasswordSignsInAndCannotBeReused()
     {
         var email = NewEmail();

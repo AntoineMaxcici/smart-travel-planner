@@ -71,6 +71,7 @@ public class Program
             .Validate(options => Encoding.UTF8.GetByteCount(options.SigningKey) >= 32,
                 "Jwt:SigningKey must contain at least 32 UTF-8 bytes. Store it in user secrets or environment configuration.")
             .Validate(options => options.ExpiryMinutes is >= 1 and <= 1440, "Jwt:ExpiryMinutes must be between 1 and 1440.")
+            .Validate(options => options.RefreshDays is >= 1 and <= 365, "Jwt:RefreshDays must be between 1 and 365.")
             .ValidateOnStart();
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -78,6 +79,7 @@ public class Program
             {
                 var jwt = settings.Value;
                 options.MapInboundClaims = false;
+                options.Events = new JwtBearerEvents { OnTokenValidated = JwtTokenService.ValidateSessionAsync };
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuerSigningKey = true,

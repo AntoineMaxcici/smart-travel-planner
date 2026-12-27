@@ -17,6 +17,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ItineraryStop> ItineraryStops => Set<ItineraryStop>();
     public DbSet<Place> Places => Set<Place>();
     public DbSet<UserSavedPlace> UserSavedPlaces => Set<UserSavedPlace>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     // The interests users pick from when creating a trip (GET /api/interests). IDs are fixed so the
     // app and tests can rely on them; add new ones with the next ID and a new migration.
@@ -40,6 +41,16 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<ApplicationUser>(e =>
         {
             e.Property(u => u.DisplayName).HasMaxLength(100);
+        });
+
+        builder.Entity<RefreshToken>(e =>
+        {
+            // Base64 of a SHA-256 hash: 44 characters.
+            e.Property(r => r.TokenHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(r => r.TokenHash).IsUnique();
+            e.HasIndex(r => r.UserId);
+            // Deleting a user deletes their sign-ins
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Trip>(e =>
