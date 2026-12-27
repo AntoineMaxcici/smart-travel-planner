@@ -172,10 +172,18 @@
                         <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
                                AutomationId="TripMapError" Margin="0,6,0,0" />
                         <!-- The selected day's route in Google Maps -->
-                        <Button Text="Directions for this day" Command="{Binding OpenDirectionsCommand}" Style="{StaticResource TvGhostButton}"
-                                IsVisible="{Binding SelectedDay.HasDirections}" HorizontalOptions="Start" Margin="0,8,0,0"
-                                AutomationId="OpenDirectionsButton" SemanticProperties.Hint="Opens Google Maps with a route through this day's stops"
-                                behaviors:HandCursor.IsEnabled="True" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding SelectedDay.Directions}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DirectionLeg">
+                                    <Button Text="{Binding Label}" Style="{StaticResource TvGhostButton}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenDirectionsCommand, x:DataType=vm:TripViewModel}"
+                                            CommandParameter="{Binding .}" HorizontalOptions="Start" Margin="0,8,0,0"
+                                            AutomationId="OpenDirectionsButton" behaviors:HandCursor.IsEnabled="True" />
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Label IsVisible="{Binding SelectedDay.RouteTooLong}" Style="{StaticResource TvBody}"
+                               Text="This route is too long for Google Maps. Open each stop separately." />
                         <!-- Every stop of the trip on one map -->
                         <Button Text="See all stops on a map" Command="{Binding OpenTripMapCommand}" Style="{StaticResource TvGhostButton}"
                                 HorizontalOptions="Start" Margin="0,4,0,0" AutomationId="OpenTripMapButton"

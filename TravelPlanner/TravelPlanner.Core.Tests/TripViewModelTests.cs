@@ -432,6 +432,28 @@ public sealed class StopCardViewModelTests
         Assert.False(one.HasDirections);
     }
 
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(6, 2)]
+    public void MobileDirectionsKeepEveryStopInOrder(int count, int segments)
+    {
+        var stops = Enumerable.Range(1, count).Select(i => Stop() with
+        {
+            SortOrder = i, DisplayName = $"Stop{i}", DisplayAddress = null,
+            DisplayLatitude = null, DisplayLongitude = null
+        }).ToArray();
+        var day = new ItineraryDayDto { DayNumber = 1, ItineraryDate = default, Theme = null, Notes = null, Stops = stops };
+        var legs = new TripDayViewModel(day).Directions;
+        Assert.Equal(segments, legs.Count);
+        Assert.EndsWith("origin=Stop1&destination=Stop5&waypoints=Stop2%7CStop3%7CStop4", legs[0].Url.AbsoluteUri);
+        if (count == 6) Assert.EndsWith("origin=Stop5&destination=Stop6", legs[1].Url.AbsoluteUri);
+        var longer = day with { Stops = stops.Select(s => s with { DisplayAddress = new string('é', 125) }).ToArray() };
+        var split = new TripDayViewModel(longer).Directions;
+        Assert.Equal(count - 1, split.Count);
+        Assert.All(split, leg => Assert.True(leg.Url.AbsoluteUri.Length <= 2048));
+        Assert.True(new TripDayViewModel(day with { Stops = stops.Select(s => s with { DisplayName = new string('é', 400) }).ToArray() }).RouteTooLong);
+    }
+
     [Fact]
     public async Task DirectionsOpenInGoogleMapsOrExplainWhyNot()
     {
