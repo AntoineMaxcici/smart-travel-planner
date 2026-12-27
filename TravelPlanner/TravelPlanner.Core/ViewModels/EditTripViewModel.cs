@@ -18,11 +18,13 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
 {
     private DateOnly originalStart;
     private int[] originalInterestIds = [];
+    // The trip as loaded, to spot a Save with nothing changed. Null while the trip has no plan to keep.
+    private TripRequest? unchanged;
 
     /// <summary>Set by the page from the route's id before <see cref="LoadCommand"/> runs.</summary>
     public int TripId { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowForm), nameof(ShowLoading))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowForm), nameof(ShowLoading), nameof(CanEdit))]
     private bool isLoaded;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowLoading))]
     private bool isLoading;
@@ -42,7 +44,7 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
     /// <summary>After saved edits failed to plan, the form waits for Retry (or leaving) so the plan matches what was saved.</summary>
     public override bool CanEdit => !IsBusy && IsLoaded && !HasPlanningError;
     public string BusyText => IsPlanning
-        ? $"Saving your changes and planning your days in {Destination.Trim()}… This can take up to 20 seconds."
+        ? $"Saving your changes and planning your days in {Destination.Trim()}… This usually takes 10 to 30 seconds."
         : "Saving your changes…";
 
     /// <summary>A trip that has already started keeps its start date; other trips can't move into the past.</summary>
@@ -89,6 +91,7 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
             OnInterestsLoaded();
             OnPropertyChanged(nameof(SelectedInterestCount));
             OnPropertyChanged(nameof(SelectedInterestsText));
+            unchanged = trip.Status == TripStatusDto.Ready ? BuildRequest() : null;
             IsLoaded = true;
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
@@ -121,6 +124,12 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
         if (!CanSave()) return;
         ErrorMessage = null;
         var request = BuildRequest();
+        // Nothing changed: the plan already matches the trip, so there is nothing to save or plan again.
+        if (IsSameTrip(request, unchanged))
+        {
+            await Navigation.GoBackAsync();
+            return;
+        }
         // The API only rejects a past start date when it moves; an already-started trip can keep its date.
         var problem = Validate(request, checkPastStart: request.StartDate != originalStart);
         if (problem is not null)
@@ -152,6 +161,12 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
         }
         if (saved && !cancellationToken.IsCancellationRequested) await Navigation.GoBackAsync();
     }
+
+    private static bool IsSameTrip(TripRequest edited, TripRequest? loaded) => loaded is not null
+        && string.Equals(edited.DestinationName, loaded.DestinationName, StringComparison.OrdinalIgnoreCase)
+        && edited.StartDate == loaded.StartDate && edited.EndDate == loaded.EndDate
+        && edited.BudgetLevel == loaded.BudgetLevel
+        && edited.InterestIds.Order().SequenceEqual(loaded.InterestIds.Order());
 
     private bool CanRetryPlanning() => !IsBusy && HasPlanningError;
 

@@ -17,10 +17,15 @@ public interface ITripsApi
     Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true, CancellationToken cancellationToken = default);
     Task DeleteTripAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// POST /api/interests: adds an interest of the user's own (the + button), or returns the existing one with that name.
+    /// </summary>
+    Task<InterestDto> AddInterestAsync(string name, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 
     /// <summary>
     /// POST /api/trips/{id}/generate: plans the trip's days with AI and saves them as a draft itinerary.
-    /// Can take up to about 20 seconds. Failures throw <see cref="TripsApiException"/> with the server's message.
+    /// Can take up to about 45 seconds. Failures throw <see cref="TripsApiException"/> with the server's message.
     /// </summary>
     Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default);
     /// <summary>GET /api/trips/{id}/itinerary: the current itinerary, or null when the trip hasn't been planned yet.</summary>
@@ -34,6 +39,18 @@ public interface ITripsApi
     /// Refused (with a readable message) while the trip is generating, or for a version planned for other dates.
     /// </summary>
     Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default);
+    /// <summary>DELETE /api/trips/{id}/itinerary/days/{day}/stops/{order}: the plan without that stop, as a new version.</summary>
+    Task<TripItineraryDto> RemoveStopAsync(int id, int dayNumber, int sortOrder, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>PUT /api/trips/{id}/itinerary/days/{day}/stops/{order}: the stop's new times, cost and note, as a new version.</summary>
+    Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>
+    /// POST /api/trips/{id}/itinerary/days/{day}/replan: plans that day again with AI and the optional wishes, as a new
+    /// version. Takes as long as planning. Failures throw <see cref="TripsApiException"/> and leave the plan unchanged.
+    /// </summary>
+    Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>A trip request failed. The message is safe to show to the user.</summary>

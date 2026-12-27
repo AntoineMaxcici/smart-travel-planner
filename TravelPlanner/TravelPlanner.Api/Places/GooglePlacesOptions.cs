@@ -12,7 +12,7 @@ public sealed class GooglePlacesOptions
     // Time limit for one Text Search request.
     public int RequestTimeoutSeconds { get; set; } = 5;
 
-    // Time limit for all lookups of one itinerary. Generation shares a 20-second deadline,
+    // Time limit for all lookups of one itinerary. Generation shares a 45-second deadline,
     // so stops still waiting when this runs out keep the AI's text instead of failing the trip.
     public int LookupBudgetSeconds { get; set; } = 8;
 

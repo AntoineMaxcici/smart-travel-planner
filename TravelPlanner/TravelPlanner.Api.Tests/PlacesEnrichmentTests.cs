@@ -110,6 +110,22 @@ public sealed class PlacesEnrichmentTests(AuthApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task RefusedKeyStopsTheLookupsAndLaterTripsSkipThem()
+    {
+        var search = new FakeSearch { Find = (_, _) => throw new PlacesAccessDeniedException() };
+        using var host = Host(search, new() { ["GooglePlaces:MaxConcurrentLookups"] = "1" });
+        var (client, tripId) = await SignInAndCreateTrip(host);
+
+        // The trip is still planned with the AI's text, after one refused lookup instead of one per stop.
+        var first = await Generate(client, tripId);
+        Assert.All(first.Days.SelectMany(d => d.Stops), s => Assert.Null(s.DisplayAddress));
+        Assert.Single(search.Queries);
+
+        await Generate(client, tripId);
+        Assert.Single(search.Queries);
+    }
+
+    [Fact]
     public async Task RegeneratingReusesTheSamePlaceRow()
     {
         var search = new FakeSearch { Find = (query, _) => Task.FromResult<PlaceMatch?>(Match("g-" + query.Text.Split(',')[0], query.Text.Split(',')[0])) };

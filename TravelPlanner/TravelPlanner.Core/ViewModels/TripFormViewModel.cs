@@ -77,6 +77,13 @@ public abstract partial class TripFormViewModel : ObservableObject
     private string? interestsError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))]
     private string? errorMessage;
+    // The + chip: a box to type an interest of the user's own.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAddInterestButton))]
+    private bool isAddingInterest;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddInterestCommand))]
+    private string newInterestName = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAddInterestError))]
+    private string? addInterestError;
 
     public bool IsNotBusy => !IsBusy;
     /// <summary>True while the inputs can change. Pages bind the inputs' IsEnabled to it.</summary>
@@ -84,6 +91,8 @@ public abstract partial class TripFormViewModel : ObservableObject
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasInterestsError => !string.IsNullOrWhiteSpace(InterestsError);
     public bool ShowInterestsLoading => IsLoadingInterests && Interests.Count == 0;
+    public bool ShowAddInterestButton => !IsAddingInterest;
+    public bool HasAddInterestError => !string.IsNullOrWhiteSpace(AddInterestError);
     public int SelectedInterestCount => Interests.Count(chip => chip.IsSelected);
     public string SelectedInterestsText => SelectedInterestCount switch
     {
@@ -162,6 +171,62 @@ public abstract partial class TripFormViewModel : ObservableObject
         if (ErrorMessage?.StartsWith("Choose ", StringComparison.Ordinal) == true) ErrorMessage = null;
         OnPropertyChanged(nameof(SelectedInterestCount));
         OnPropertyChanged(nameof(SelectedInterestsText));
+    }
+
+    /// <summary>The + chip: opens the box to type an interest of the user's own.</summary>
+    [RelayCommand]
+    private void StartAddingInterest()
+    {
+        if (!CanEdit) return;
+        NewInterestName = "";
+        AddInterestError = null;
+        IsAddingInterest = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddingInterest()
+    {
+        IsAddingInterest = false;
+        NewInterestName = "";
+        AddInterestError = null;
+    }
+
+    private bool CanAddInterest() => NewInterestName.Trim().Length >= 2;
+
+    /// <summary>
+    /// Saves the typed interest to the user's own list (so it's there for the next trip too) and selects it.
+    /// A name that already exists just selects that chip.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanAddInterest))]
+    private async Task AddInterestAsync(CancellationToken cancellationToken)
+    {
+        var name = string.Join(' ', NewInterestName.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (!CanEdit || name.Length < 2) return;
+        if (name.Length > InterestRequest.MaximumLength)
+        {
+            AddInterestError = $"Keep it to {InterestRequest.MaximumLength} characters.";
+            return;
+        }
+        AddInterestError = null;
+        try
+        {
+            var interest = await Api.AddInterestAsync(name, cancellationToken);
+            var chip = Interests.FirstOrDefault(c => c.Id == interest.Id);
+            if (chip is null)
+            {
+                chip = new InterestChipViewModel(interest);
+                Interests.Add(chip);
+            }
+            if (!chip.IsSelected) ToggleInterest(chip);
+            IsAddingInterest = false;
+            NewInterestName = "";
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (Exception ex) when (ex is TripsApiException or HttpRequestException or OperationCanceledException)
+        {
+            AddInterestError = Describe(ex, "Adding the interest took too long. Please try again.");
+        }
+        finally { OnFormStateChanged(); }
     }
 
     /// <summary>The request the form describes now.</summary>

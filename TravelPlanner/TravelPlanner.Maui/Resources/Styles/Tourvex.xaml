@@ -136,6 +136,40 @@
         </Setter>
     </Style>
 
+    <!-- A small field in a stop's edit panel -->
+    <Style x:Key="TvStopEditBox" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="White" />
+        <Setter Property="Stroke" Value="#DEE2F0" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+        <Setter Property="Padding" Value="10,0" />
+    </Style>
+
+    <!-- Trip page action tiles: icon, title and a hint, two per row -->
+    <Style x:Key="TvActionTile" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="White" />
+        <Setter Property="Stroke" Value="#DEE2F0" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+        <Setter Property="Padding" Value="14,11" />
+        <Setter Property="Margin" Value="0,0,0,10" />
+        <Setter Property="FlexLayout.Basis" Value="48.5%" />
+        <Setter Property="MinimumHeightRequest" Value="56" />
+    </Style>
+
+    <Style x:Key="TvActionTitle" TargetType="Label">
+        <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+    </Style>
+
+    <Style x:Key="TvActionHint" TargetType="Label">
+        <Setter Property="FontFamily" Value="BarlowSemiRegular" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+    </Style>
     <Style x:Key="TvGhostButton" TargetType="Button">
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
@@ -161,6 +195,16 @@
         <Setter Property="FontSize" Value="15" />
         <Setter Property="Format" Value="ddd d MMM yyyy" />
         <Setter Property="MinimumHeightRequest" Value="46" />
+    </Style>
+
+    <!-- A stop's start or end time: a dropdown of quarter hours, with the platform's arrow -->
+    <Style x:Key="TvTimeDropdown" TargetType="Picker">
+        <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="MinimumHeightRequest" Value="36" />
+        <Setter Property="HorizontalOptions" Value="Fill" />
     </Style>
 
     <Style x:Key="TvPicker" TargetType="Picker">

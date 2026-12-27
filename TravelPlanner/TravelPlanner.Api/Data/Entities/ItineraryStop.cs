@@ -1,4 +1,4 @@
-﻿namespace TravelPlanner.Api.Data.Entities;
+namespace TravelPlanner.Api.Data.Entities;
 
 public class ItineraryStop
 {
@@ -24,4 +24,12 @@ public class ItineraryStop
     public string? CurrencyCode { get; set; }
     public int? EstimatedVisitMinutes { get; set; }
     public int? TravelMinutesFromPrevious { get; set; }
+    /// <summary>The traveller's own note on this stop ("book a table"), never from the AI.</summary>
+    public string? UserNote { get; set; }
+    /// <summary>A free Wikipedia photo of the place (WikipediaPhotoFinder), its required credit and its page.</summary>
+    public string? PhotoUrl { get; set; }
+    public string? PhotoCredit { get; set; }
+    public string? PhotoSourceUrl { get; set; }
+    /// <summary>When the photo was looked up; set even when none was found, so a stop is never looked up twice.</summary>
+    public DateTime? PhotoCheckedAtUtc { get; set; }
 }

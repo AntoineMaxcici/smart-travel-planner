@@ -2,7 +2,8 @@ namespace TravelPlanner.Api.Itineraries;
 
 public enum GenerationFailure { NotConfigured, RateLimited, Unavailable, Timeout, Blocked, InvalidResponse }
 
-public sealed class ItineraryGenerationException(GenerationFailure failure) : Exception(failure switch
+/// <param name="transient">True when trying again straight away may work: Gemini was busy (a 5xx answer) or the network failed.</param>
+public sealed class ItineraryGenerationException(GenerationFailure failure, bool transient = false) : Exception(failure switch
 {
     GenerationFailure.NotConfigured => "Itinerary generation is not configured. Please contact the administrator.",
     GenerationFailure.RateLimited => "The itinerary service has reached its request limit. Please try again later.",
@@ -13,4 +14,5 @@ public sealed class ItineraryGenerationException(GenerationFailure failure) : Ex
 })
 {
     public GenerationFailure Failure { get; } = failure;
+    public bool Transient { get; } = transient;
 }

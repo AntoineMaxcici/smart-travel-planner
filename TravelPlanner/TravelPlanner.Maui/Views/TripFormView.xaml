@@ -7,6 +7,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              x:Class="TravelPlanner.Maui.Views.TripFormView"
              x:DataType="vm:TripFormViewModel">
     <controls:AdaptiveColumns x:Name="Columns" Breakpoint="760" ColumnSpacing="20" RowSpacing="18">
@@ -125,6 +126,35 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </FlexLayout>
+                    <!-- + : an interest of your own, kept for your next trips too -->
+                    <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" StrokeDashArray="4,3"
+                            Stroke="{StaticResource TourvexTeal}" BackgroundColor="White" Padding="14,8"
+                            HorizontalOptions="Start" Margin="0,-4,0,0" behaviors:HandCursor.IsEnabled="True"
+                            IsVisible="{Binding ShowAddInterestButton}" IsEnabled="{Binding CanEdit}"
+                            AutomationId="AddInterestButton" SemanticProperties.Description="Add your own interest">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding StartAddingInterestCommand}" />
+                        </Border.GestureRecognizers>
+                        <Label Text="+  Add your own" FontSize="14" FontFamily="BarlowSemiSemibold"
+                               TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
+                    </Border>
+                    <VerticalStackLayout Spacing="6" IsVisible="{Binding IsAddingInterest}" Margin="0,-4,0,0">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
+                                    BackgroundColor="White" Padding="14,0">
+                                <Entry x:Name="NewInterestEntry" Text="{Binding NewInterestName}" Placeholder="e.g. Street food tours"
+                                       Style="{StaticResource TvInput}" FontSize="14" MaxLength="40" HeightRequest="38"
+                                       ReturnCommand="{Binding AddInterestCommand}" AutomationId="NewInterestEntry" />
+                            </Border>
+                            <Button Grid.Column="1" Text="Add" Command="{Binding AddInterestCommand}"
+                                    BackgroundColor="{StaticResource TourvexTeal}" TextColor="White" CornerRadius="19"
+                                    HeightRequest="38" Padding="18,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                    AutomationId="AddInterestConfirmButton" behaviors:HandCursor.IsEnabled="True" />
+                            <Button Grid.Column="2" Text="Cancel" Command="{Binding CancelAddingInterestCommand}"
+                                    Style="{StaticResource TvGhostButton}" behaviors:HandCursor.IsEnabled="True" />
+                        </Grid>
+                        <Label Text="{Binding AddInterestError}" IsVisible="{Binding HasAddInterestError}" Style="{StaticResource TvError}" />
+                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
 
@@ -136,7 +166,8 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="Budget" Style="{StaticResource TvEyebrow}" />
                     <controls:PillField Icon="{x:Static controls:TvIcons.Wallet}">
-                        <Picker Title="Choose a budget" ItemsSource="{Binding Budgets}" SelectedItem="{Binding SelectedBudget}"
+                        <!-- Windows shows a picker's Title as a header above the value, so it gets none there; the field's label says it -->
+                        <Picker Title="{OnPlatform Default='Choose a budget', WinUI=''}" ItemsSource="{Binding Budgets}" SelectedItem="{Binding SelectedBudget}"
                                 Style="{StaticResource TvPicker}" IsEnabled="{Binding CanEdit}"
                                 AutomationId="BudgetPicker" SemanticProperties.Description="Budget" />
                     </controls:PillField>

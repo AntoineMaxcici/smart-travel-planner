@@ -26,6 +26,135 @@ public sealed class TripViewModelTests
     }
 
     [Fact]
+    public async Task RemovingAStopKeepsTheDayAndUndoBringsItBack()
+    {
+        var (vm, _) = await PlannedTripAsync(days: 3);
+        vm.SelectDayCommand.Execute(vm.Days[1]);
+        var names = vm.Stops.Select(s => s.Name).ToArray();
+        var removed = vm.Stops[0];
+
+        await vm.RemoveStopCommand.ExecuteAsync(removed);
+        Assert.Equal(2, vm.SelectedDay!.DayNumber);
+        Assert.Equal(names.Skip(1), vm.Stops.Select(s => s.Name));
+        Assert.Equal($"Removed {removed.Name} from Day 2.", vm.PlanChangeMessage);
+        Assert.True(vm.CanUndoPlanChange);
+
+        await vm.UndoPlanChangeCommand.ExecuteAsync(null);
+        Assert.Equal(names, vm.Stops.Select(s => s.Name));
+        Assert.False(vm.CanUndoPlanChange);
+    }
+
+    [Fact]
+    public async Task EditingAStopSavesItsTimesCostAndNoteWithUndo()
+    {
+        var (vm, _) = await PlannedTripAsync(days: 2);
+        var stop = vm.Stops[0];
+        vm.StartEditStopCommand.Execute(stop);
+        Assert.True(stop.IsEditing);
+        vm.EditStartChoice = "10:15";
+        vm.EditEndChoice = "11:45";
+        vm.EditCostText = "12,50";
+        vm.EditNote = " Book a table ";
+        await vm.SaveStopEditCommand.ExecuteAsync(null);
+
+        Assert.False(vm.HasStopEditError);
+        var edited = vm.Stops.Single(s => s.Name == stop.Name);
+        Assert.False(edited.IsEditing);
+        Assert.Equal(new TimeOnly(10, 15), edited.Stop.StartTimeLocal);
+        Assert.Equal(new TimeOnly(11, 45), edited.Stop.EndTimeLocal);
+        Assert.Equal(12.5m, edited.Stop.EstimatedCost);
+        Assert.Equal("Book a table", edited.UserNote);
+        Assert.Equal($"Updated {stop.Name}.", vm.PlanChangeMessage);
+        Assert.Contains("Note: Book a table", vm.ShareText);
+
+        await vm.UndoPlanChangeCommand.ExecuteAsync(null);
+        Assert.Null(vm.Stops.Single(s => s.Name == stop.Name).UserNote);
+    }
+
+    [Theory]
+    [InlineData(10, 9, "", "after the start")]
+    [InlineData(10, 11, "free", "cost")]
+    public async Task BadStopEditsAreExplainedAndNothingIsSaved(int start, int end, string cost, string expected)
+    {
+        var (vm, _) = await PlannedTripAsync(days: 1);
+        var revision = vm.Itinerary!.RevisionNumber;
+        vm.StartEditStopCommand.Execute(vm.Stops[0]);
+        vm.EditStartChoice = $"{start:00}:00";
+        vm.EditEndChoice = $"{end:00}:00";
+        vm.EditCostText = cost;
+        await vm.SaveStopEditCommand.ExecuteAsync(null);
+        Assert.Contains(expected, vm.StopEditError);
+        Assert.True(vm.Stops[0].IsEditing);
+        Assert.Equal(revision, vm.Itinerary!.RevisionNumber);
+    }
+
+    [Fact]
+    public void OnlyWikimediaPhotosWithACreditAreShown()
+    {
+        StopCardViewModel Card(string? url, string? credit = "Photo: Jane, CC BY-SA 4.0") =>
+            new(new ItineraryStopDto
+            {
+                SortOrder = 1, TimeSlot = ItineraryTimeSlot.Morning, StartTimeLocal = null, EndTimeLocal = null,
+                DisplayName = "Louvre", Category = null, ShortDescription = null, DisplayAddress = null,
+                DisplayLatitude = null, DisplayLongitude = null, EstimatedCost = null, CurrencyCode = null,
+                EstimatedVisitMinutes = null, TravelMinutesFromPrevious = null,
+                PhotoUrl = url, PhotoCredit = credit, PhotoSourceUrl = "https://en.wikipedia.org/wiki/File:Louvre.jpg"
+            });
+
+        Assert.True(Card("https://upload.wikimedia.org/louvre.jpg").HasPhoto);
+        Assert.False(Card("https://example.com/louvre.jpg").HasPhoto);
+        Assert.False(Card("http://upload.wikimedia.org/louvre.jpg").HasPhoto);
+        Assert.False(Card("https://upload.wikimedia.org/louvre.jpg", credit: null).HasPhoto);
+        Assert.False(Card(null).HasPhoto);
+        Assert.NotNull(Card(null).PhotoSourceUri);
+    }
+
+    [Fact]
+    public async Task TheLastStopOfADayIsNotRemoved()
+    {
+        var (vm, _) = await PlannedTripAsync(days: 1);
+        while (vm.SelectedDay!.CanRemoveStops) await vm.RemoveStopCommand.ExecuteAsync(vm.Stops[0]);
+        await vm.RemoveStopCommand.ExecuteAsync(vm.Stops[0]);
+        Assert.Single(vm.Stops);
+        Assert.True(vm.HasPlanChangeError);
+    }
+
+    [Fact]
+    public async Task ReplanningTheSelectedDayChangesOnlyThatDay()
+    {
+        var (vm, _) = await PlannedTripAsync(days: 3);
+        var others = vm.Days.Where(d => d.DayNumber != 2).Select(d => d.Stops.Select(s => s.Name).ToArray()).ToArray();
+        vm.SelectDayCommand.Execute(vm.Days[1]);
+        var before = vm.Stops.Select(s => s.Name).ToArray();
+        Assert.True(vm.ShowReplanButton);
+
+        vm.OpenReplanCommand.Execute(null);
+        Assert.True(vm.IsReplanOpen);
+        Assert.False(vm.ShowReplanButton);
+        vm.ReplanNote = "more relaxed";
+        await vm.ReplanDayCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsReplanOpen);
+        Assert.Equal(2, vm.SelectedDay!.DayNumber);
+        Assert.NotEqual(before, vm.Stops.Select(s => s.Name));
+        Assert.Equal(others, vm.Days.Where(d => d.DayNumber != 2).Select(d => d.Stops.Select(s => s.Name).ToArray()));
+        Assert.Equal("Day 2 was planned again.", vm.PlanChangeMessage);
+    }
+
+    [Fact]
+    public async Task AFailedReplanKeepsTheBoxOpenAndThePlan()
+    {
+        var (vm, _) = await PlannedTripAsync(days: 2);
+        var before = vm.Stops.Select(s => s.Name).ToArray();
+        vm.OpenReplanCommand.Execute(null);
+        api.Inner.FailNextGenerations = 1;
+        await vm.ReplanDayCommand.ExecuteAsync(null);
+        Assert.True(vm.HasPlanChangeError);
+        Assert.True(vm.IsReplanOpen);
+        Assert.Equal(before, vm.Stops.Select(s => s.Name));
+    }
+
+    [Fact]
     public async Task LoadShowsOneButtonPerDayAndSelectsTheFirstDay()
     {
         var (vm, _) = await PlannedTripAsync(days: 3);

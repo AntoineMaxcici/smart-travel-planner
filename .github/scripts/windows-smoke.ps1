@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 public static class Win {
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int ht, bool repaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int command);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -59,6 +60,8 @@ for ($i = 0; $i -lt 60; $i++) {
 if (-not $window -or -not (Find $window 'LoginEmail')) { if ($window) { Texts $window }; throw 'The sign-in page never appeared.' }
 $handle = $app.MainWindowHandle
 [Win]::SetForegroundWindow($handle) | Out-Null
+# The app opens maximized; restore it (SW_RESTORE) so the sizes below apply.
+[Win]::ShowWindow($handle, 9) | Out-Null; Start-Sleep -Seconds 1
 
 # Desktop width (two columns), then a phone-like width (one column).
 [Win]::MoveWindow($handle, 0, 0, 1400, 900, $true) | Out-Null; Start-Sleep -Seconds 4; Alive

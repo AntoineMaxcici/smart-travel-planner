@@ -305,10 +305,18 @@ namespace TravelPlanner.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("OwnerUserId")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"OwnerUserId\" IS NULL");
+
+                    b.HasIndex("OwnerUserId", "Name")
+                        .IsUnique()
+                        .HasFilter("\"OwnerUserId\" IS NOT NULL");
 
                     b.ToTable("Interests");
 
@@ -506,6 +514,21 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.Property<int>("ItineraryDayId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("PhotoCheckedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PhotoCredit")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("PhotoSourceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PhotoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<int?>("PlaceId")
                         .HasColumnType("integer");
 
@@ -526,6 +549,10 @@ namespace TravelPlanner.Api.Data.Migrations
 
                     b.Property<int?>("TravelMinutesFromPrevious")
                         .HasColumnType("integer");
+
+                    b.Property<string>("UserNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.HasKey("Id");
 
@@ -816,6 +843,14 @@ namespace TravelPlanner.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.Interest", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.Itinerary", b =>

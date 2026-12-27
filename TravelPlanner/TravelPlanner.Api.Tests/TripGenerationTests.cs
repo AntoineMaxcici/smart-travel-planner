@@ -538,6 +538,56 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
     }
 
     [Fact]
+    public async Task BusyGeminiIsRetriedOnceAndTheTripStillGetsPlanned()
+    {
+        var generator = new Generator();
+        generator.Work = (input, _) => generator.Calls == 1
+            ? throw new ItineraryGenerationException(GenerationFailure.Unavailable, transient: true)
+            : Task.FromResult(ItineraryTestData.Days(input));
+        using var host = Host(generator);
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using var response = await client.PostAsync($"/api/trips/{id}/generate", null);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(2, generator.Calls);
+    }
+
+    [Fact]
+    public async Task BusyGeminiTwiceInARowFailsAfterOneRetry()
+    {
+        var generator = new Generator
+        {
+            Work = (_, _) => throw new ItineraryGenerationException(GenerationFailure.Unavailable, transient: true)
+        };
+        using var host = Host(generator);
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using var response = await client.PostAsync($"/api/trips/{id}/generate", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(2, generator.Calls);
+        await CheckFailed(id, "Unavailable");
+    }
+
+    [Fact]
+    public async Task BusyGeminiIsNotRetriedWhenTooLittleTimeIsLeft()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var generator = new Generator();
+        generator.Work = (_, _) =>
+        {
+            clock.Advance(TripGenerationService.Timeout - TripGenerationService.MinimumTimeForRetry + TimeSpan.FromSeconds(1));
+            throw new ItineraryGenerationException(GenerationFailure.Unavailable, transient: true);
+        };
+        using var host = Host(generator, clock: clock);
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using var response = await client.PostAsync($"/api/trips/{id}/generate", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(1, generator.Calls);
+        await CheckFailed(id, "Unavailable");
+    }
+
+    [Fact]
     public async Task TimeoutCoversBothAttemptsAndPendingStateIsVisible()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
@@ -545,7 +595,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         var generator = new Generator();
         generator.Work = async (input, token) =>
         {
-            if (generator.Calls == 1) { clock.Advance(TimeSpan.FromSeconds(15)); throw new JsonException(); }
+            if (generator.Calls == 1) { clock.Advance(TripGenerationService.Timeout - TimeSpan.FromSeconds(20)); throw new JsonException(); }
             entered.SetResult();
             await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, token);
             return ItineraryTestData.Days(input);
@@ -567,7 +617,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.Conflict, edit.StatusCode);
         using var delete = await client.DeleteAsync($"/api/trips/{id}");
         Assert.Equal(HttpStatusCode.Conflict, delete.StatusCode);
-        clock.Advance(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromSeconds(20));
         using var response = await pending.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
         Assert.Equal(2, generator.Calls);
@@ -625,14 +675,14 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
     }
 
     [Fact]
-    public async Task EnrichmentSharesTheTwentySecondDeadlineAndRollsBack()
+    public async Task EnrichmentSharesTheGenerationDeadlineAndRollsBack()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var generator = new Generator();
         generator.Work = (input, _) =>
         {
-            clock.Advance(TimeSpan.FromSeconds(12));
+            clock.Advance(TripGenerationService.Timeout - TimeSpan.FromSeconds(8));
             return Task.FromResult(ItineraryTestData.Days(input));
         };
         var enricher = new Enricher

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.LifecycleEvents;
 using TravelPlanner.Core.Services;
 using TravelPlanner.Core.ViewModels;
 using TravelPlanner.Maui.Controls;
@@ -26,6 +27,31 @@ public static class MauiProgram
             fonts.AddFont("BarlowSemiCondensed-SemiBold.ttf", "BarlowSemiSemibold");
         });
         TvInputs.RemoveNativeBorders();
+#if WINDOWS
+        // Open the desktop window maximized, so the two-column layout shows straight away.
+        builder.ConfigureLifecycleEvents(events => events.AddWindows(windows => windows.OnWindowCreated(window =>
+        {
+            if (window is MauiWinUIWindow { AppWindow.Presenter: Microsoft.UI.Windowing.OverlappedPresenter presenter })
+                presenter.Maximize();
+        })));
+        // Scroll bars: Windows draws them in its own colours (a white line in dark mode, invisible on the white cards).
+        // Brushes in the scroll viewer's own resources win over Windows' theme, so they show grey, and teal under the pointer.
+        Microsoft.Maui.Handlers.ScrollViewHandler.Mapper.AppendToMapping("TvScrollBarColors", (handler, _) =>
+        {
+            var grey = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x8A, 0x90, 0xA8));
+            var teal = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x20, 0x95, 0xAE));
+            var clear = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            var resources = handler.PlatformView.Resources;
+            foreach (var key in new[] { "ScrollBarPanningThumbBackground", "ScrollBarThumbBackground", "ScrollBarThumbFill" })
+                resources[key] = grey;
+            resources["ScrollBarThumbFillPointerOver"] = teal;
+            resources["ScrollBarThumbFillPressed"] = teal;
+            resources["ScrollBarPanningThumbBackgroundColor"] = grey.Color;
+            resources["ScrollBarThumbBackgroundColor"] = grey.Color;
+            foreach (var key in new[] { "ScrollBarBackground", "ScrollBarBackgroundPointerOver", "ScrollBarTrackFill", "ScrollBarTrackFillPointerOver" })
+                resources[key] = clear;
+        });
+#endif
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<ITokenStore, SecureTokenStore>();
         // The auth client is separate to avoid recursing through the bearer handler during restore.
@@ -36,7 +62,7 @@ public static class MauiProgram
             BaseAddress = ApiSettings.BaseAddress, Timeout = TimeSpan.FromSeconds(60)
         }));
         builder.Services.AddSingleton<ISessionService, SessionService>();
-        // Generating an itinerary can take the API up to 20 seconds (Gemini plus Google Places), so allow 60.
+        // Generating an itinerary can take the API up to 45 seconds (Gemini, one retry, Google Places), so allow 60.
         builder.Services.AddSingleton(services => new HttpClient(new BearerTokenHandler(
             services.GetRequiredService<ISessionService>(), ApiSettings.BaseAddress)
         {

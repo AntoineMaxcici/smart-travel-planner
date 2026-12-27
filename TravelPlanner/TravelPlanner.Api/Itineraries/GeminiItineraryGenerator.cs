@@ -28,7 +28,8 @@ public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiO
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (!response.IsSuccessStatusCode)
                 throw new ItineraryGenerationException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? GenerationFailure.RateLimited : GenerationFailure.Unavailable);
+                    ? GenerationFailure.RateLimited : GenerationFailure.Unavailable,
+                    transient: (int)response.StatusCode >= 500);
             var payload = await ReadBoundedAsync(response.Content, deadline.Token);
             using var envelope = JsonDocument.Parse(payload);
             var root = envelope.RootElement;
@@ -55,11 +56,11 @@ public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiO
         }
         catch (HttpRequestException)
         {
-            throw new ItineraryGenerationException(GenerationFailure.Unavailable);
+            throw new ItineraryGenerationException(GenerationFailure.Unavailable, transient: true);
         }
         catch (IOException)
         {
-            throw new ItineraryGenerationException(GenerationFailure.Unavailable);
+            throw new ItineraryGenerationException(GenerationFailure.Unavailable, transient: true);
         }
         catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {

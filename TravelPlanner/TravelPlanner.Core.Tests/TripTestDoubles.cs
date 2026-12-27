@@ -89,6 +89,31 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.GetInterestsAsync(cancellationToken);
     }
 
+    public async Task<TripItineraryDto> RemoveStopAsync(int id, int dayNumber, int sortOrder, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.RemoveStopAsync(id, dayNumber, sortOrder, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.EditStopAsync(id, dayNumber, sortOrder, request, cancellationToken);
+    }
+
+    public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.ReplanDayAsync(id, dayNumber, note, cancellationToken);
+    }
+
+    public async Task<InterestDto> AddInterestAsync(string name, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.AddInterestAsync(name, cancellationToken);
+    }
+
     public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
         GenerateCalls++;

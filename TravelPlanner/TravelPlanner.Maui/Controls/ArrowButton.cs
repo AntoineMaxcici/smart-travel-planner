@@ -41,7 +41,8 @@ public sealed class ArrowButton : ContentView
         propertyChanged: (b, _, value) =>
         {
             var border = ((ArrowButton)b).pill;
-            if ((bool)value)
+            // Windows draws this shadow as a pale square around the pill instead of a soft glow, so it's left out there.
+            if ((bool)value && DeviceInfo.Platform != DevicePlatform.WinUI)
                 border.Shadow = new Shadow { Brush = new SolidColorBrush(Color.FromArgb("#2095AE")), Opacity = 0.4f, Radius = 18, Offset = new Point(0, 8) };
             else border.ClearValue(ShadowProperty);
         });

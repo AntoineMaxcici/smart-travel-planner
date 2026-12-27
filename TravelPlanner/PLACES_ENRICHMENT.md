@@ -20,8 +20,13 @@ transaction (see [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md)). It does tw
 
 A stop keeps the AI's text and an empty `PlaceId` when Google finds nothing, returns an error (quota, bad key,
 outage), times out, or returns a place more than 30 km from where the AI put the stop. All lookups of one itinerary
-share an 8-second budget, so the trip's 20-second generation deadline isn't used up by Places. Without an API key
+share an 8-second budget, so the trip's 45-second generation deadline isn't used up by Places. Without an API key
 no requests are made and stops are only re-ordered. Provider payloads and exception details are never logged.
+
+When Google refuses the key (401 or 403: billing off, Places API (New) not enabled, or a key restricted to other APIs),
+the remaining lookups of that itinerary stop at once and `PlacesAccess` pauses Places for the whole API process for
+15 minutes, so later trips don't spend their deadline on lookups that cannot succeed. The API logs one warning per
+pause. Turning billing on starts working again within 15 minutes, without a restart.
 
 ## Setup
 
@@ -48,3 +53,17 @@ otherwise. Point Azure App Service's health check or an uptime monitor at it.
 `StopOrderingTests` (ordering rules), `GooglePlaceSearchTests` (request shape and parsing with a fake HTTP handler)
 and `PlacesEnrichmentTests` (the generate endpoint against PostgreSQL with a fake AI and fake Places search,
 including fallbacks, place reuse across revisions and the health endpoint). None of them call Google.
+
+## Stop photos (Wikipedia)
+
+After Places, `WikipediaPhotoFinder` looks for a free photo of each new stop: the lead image of the English Wikipedia
+article about it, only when the article is clearly the same place (its name fits, and it is within 2 km when both
+have coordinates) and only freely licensed images (`pilicense=free`). The card shows it beside the stop's name with
+the author and licence the licence requires; tapping the credit opens the photo's page.
+
+- Free, no key. Requests name the app in their User-Agent, as Wikimedia asks (`StopPhotos:UserAgent`).
+- Looked up once: the photo, credit and lookup time are kept on the stop and copied with it into later versions,
+  so editing, removing or replanning never looks up kept stops again. A failed lookup just means no photo.
+- 5-second budget inside generation's 45-second deadline (`StopPhotos:LookupBudgetSeconds`); `StopPhotos:Enabled` turns it off.
+- Google Place Photos are not used: Google's terms only allow keeping place IDs, so every view would be paid for.
+- Landmarks and museums usually get a photo; most restaurants and shops have no article and keep a card without one.

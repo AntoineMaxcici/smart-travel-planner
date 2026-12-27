@@ -107,14 +107,14 @@ public sealed class GeminiItineraryGeneratorTests
     }
 
     [Theory]
-    [InlineData(400, GenerationFailure.Unavailable)]
-    [InlineData(401, GenerationFailure.Unavailable)]
-    [InlineData(403, GenerationFailure.Unavailable)]
-    [InlineData(404, GenerationFailure.Unavailable)]
-    [InlineData(429, GenerationFailure.RateLimited)]
-    [InlineData(500, GenerationFailure.Unavailable)]
-    [InlineData(503, GenerationFailure.Unavailable)]
-    public async Task ProviderErrorsAreSafeAndDoNotRetry(int status, GenerationFailure failure)
+    [InlineData(400, GenerationFailure.Unavailable, false)]
+    [InlineData(401, GenerationFailure.Unavailable, false)]
+    [InlineData(403, GenerationFailure.Unavailable, false)]
+    [InlineData(404, GenerationFailure.Unavailable, false)]
+    [InlineData(429, GenerationFailure.RateLimited, false)]
+    [InlineData(500, GenerationFailure.Unavailable, true)]
+    [InlineData(503, GenerationFailure.Unavailable, true)]
+    public async Task ProviderErrorsAreSafeAndDoNotRetry(int status, GenerationFailure failure, bool transient)
     {
         var count = 0;
         var generator = Generator((_, _) =>
@@ -124,6 +124,7 @@ public sealed class GeminiItineraryGeneratorTests
         });
         var error = await Assert.ThrowsAsync<ItineraryGenerationException>(() => generator.GenerateAsync(ItineraryTestData.Trip()));
         Assert.Equal(failure, error.Failure);
+        Assert.Equal(transient, error.Transient);
         Assert.DoesNotContain(TestKey, error.ToString());
         Assert.DoesNotContain("private provider details", error.ToString());
         Assert.Equal(1, count);

@@ -140,8 +140,25 @@ public sealed class FakeTripsApi : ITripsApi
     public async Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default)
     {
         await PauseAsync(cancellationToken);
-        return SampleInterests;
+        lock (gate) return [.. AllInterests];
     }
+
+    public async Task<InterestDto> AddInterestAsync(string name, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        name = name.Trim();
+        lock (gate)
+        {
+            if (AllInterests.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)) is { } existing)
+                return existing;
+            var added = new InterestDto(100 + ownInterests.Count, name, null);
+            ownInterests.Add(added);
+            return added;
+        }
+    }
+
+    private readonly List<InterestDto> ownInterests = [];
+    private IEnumerable<InterestDto> AllInterests => SampleInterests.Concat(ownInterests);
 
     public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
@@ -245,6 +262,92 @@ public sealed class FakeTripsApi : ITripsApi
             return version;
         }
     }
+
+    public async Task<TripItineraryDto> RemoveStopAsync(int id, int dayNumber, int sortOrder, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber);
+            if (day is null || day.Stops.All(s => s.SortOrder != sortOrder))
+                throw new TripsApiException("This stop isn't in the plan any more.");
+            if (day.Stops.Count == 1) throw new TripsApiException("A day needs at least one stop. Use Replan this day to change it.");
+            return NewVersion(id, plan, day with { Stops = Renumber(day.Stops.Where(s => s.SortOrder != sortOrder)) });
+        }
+    }
+
+    public async Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        var problems = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), problems, true))
+            throw new TripsApiException(problems[0].ErrorMessage ?? "Check the times and cost, then try again.");
+        lock (gate)
+        {
+            Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber);
+            if (day is null || day.Stops.All(s => s.SortOrder != sortOrder)) throw new TripsApiException("This stop isn't in the plan any more.");
+            var stops = day.Stops.Select(s => s.SortOrder != sortOrder ? s : s with
+            {
+                StartTimeLocal = request.StartTimeLocal, EndTimeLocal = request.EndTimeLocal,
+                TimeSlot = request.StartTimeLocal is { } start
+                    ? start.Hour < 12 ? ItineraryTimeSlot.Morning : start.Hour < 18 ? ItineraryTimeSlot.Afternoon : ItineraryTimeSlot.Evening
+                    : s.TimeSlot,
+                EstimatedCost = request.EstimatedCost,
+                UserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim()
+            }).ToArray();
+            if (stops.All(s => s.StartTimeLocal is not null))
+                stops = stops.OrderBy(s => s.StartTimeLocal).Select((s, i) => s with { SortOrder = i + 1 }).ToArray();
+            return NewVersion(id, plan, day with { Stops = stops });
+        }
+    }
+
+    public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        if (GenerationDelay > TimeSpan.Zero) await Task.Delay(GenerationDelay, clock, cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber) ?? throw new TripsApiException("This day isn't part of the plan.");
+            if (FailNextGenerations > 0)
+            {
+                FailNextGenerations--;
+                throw new TripsApiException("Your plan wasn't changed. The itinerary service took too long to respond. Please try again.");
+            }
+            // A different set of sample stops for this day, in reverse order.
+            var sample = SampleDays(trip);
+            var other = sample[(dayNumber) % sample.Count];
+            var changed = NewVersion(id, plan, day with
+            {
+                Theme = other.Theme,
+                Stops = Renumber(other.Stops.Reverse().Select((s, i) => s with { SortOrder = i + 1 }))
+            });
+            return new TripGenerationDto(changed.RevisionNumber, changed.ItineraryId, changed.RevisionNumber, TripStatusDto.Ready, changed.Days);
+        }
+    }
+
+    // The current plan with one day replaced, as a new current version of the same saved state.
+    private TripItineraryDto NewVersion(int id, TripItineraryDto plan, ItineraryDayDto changedDay)
+    {
+        var revision = versions.GetValueOrDefault(id, []).Max(v => v.Itinerary.RevisionNumber) + 1;
+        var changed = plan with
+        {
+            ItineraryId = nextItineraryId++, RevisionNumber = revision,
+            Days = plan.Days.Select(d => d.DayNumber == changedDay.DayNumber ? changedDay : d).ToArray()
+        };
+        itineraries[id] = changed;
+        Remember(id, changed);
+        return changed;
+    }
+
+    private static ItineraryStopDto[] Renumber(IEnumerable<ItineraryStopDto> stops) =>
+        stops.OrderBy(s => s.SortOrder).Select((s, i) => s with { SortOrder = i + 1, TravelMinutesFromPrevious = i == 0 ? 0 : s.TravelMinutesFromPrevious }).ToArray();
 
     // Like the API: a version fits when it has one day for each date of the trip.
     private static bool FitsDates(TripItineraryDto itinerary, TripDetailDto trip) =>
@@ -383,12 +486,12 @@ public sealed class FakeTripsApi : ITripsApi
         var messages = results.Select(r => r.ErrorMessage).OfType<string>().ToList();
         if (checkPastStart && request.StartDate != default && TripRules.StartsInThePast(request.StartDate, clock))
             messages.Add(TripRules.PastStartMessage);
-        var unknown = (request.InterestIds ?? []).Where(id => SampleInterests.All(i => i.Id != id)).ToArray();
+        var unknown = (request.InterestIds ?? []).Where(id => AllInterests.All(i => i.Id != id)).ToArray();
         if (unknown.Length > 0) messages.Add($"Unknown interest IDs: {string.Join(", ", unknown)}.");
         if (messages.Count > 0) throw new TripsApiException(string.Join(" ", messages.Distinct()));
     }
 
-    private static TripDetailDto Build(int id, TripRequest request, TripStatusDto status, DateTime createdAtUtc, DateTime updatedAtUtc) => new()
+    private TripDetailDto Build(int id, TripRequest request, TripStatusDto status, DateTime createdAtUtc, DateTime updatedAtUtc) => new()
     {
         Id = id,
         DestinationName = request.DestinationName.Trim(),
@@ -397,7 +500,7 @@ public sealed class FakeTripsApi : ITripsApi
         EndDate = request.EndDate,
         BudgetLevel = request.BudgetLevel,
         Status = status,
-        Interests = SampleInterests.Where(i => request.InterestIds.Contains(i.Id)).ToList(),
+        Interests = AllInterests.Where(i => request.InterestIds.Contains(i.Id)).ToList(),
         Notes = request.Notes,
         CreatedAtUtc = createdAtUtc,
         UpdatedAtUtc = updatedAtUtc

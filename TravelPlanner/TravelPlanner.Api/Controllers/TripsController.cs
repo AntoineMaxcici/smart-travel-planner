@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +33,97 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     {
         var result = await generation.GenerateAsync(id, UserId, cancellationToken);
         return StatusCode(result.StatusCode, result.Body);
+    }
+
+    // Plans one day of the current plan again with AI (and the user's optional wishes), as a new version.
+    // Counts against the same limit as planning a whole trip.
+    [HttpPost("{id:int}/itinerary/days/{dayNumber:int}/replan")]
+    [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
+    public async Task<IActionResult> ReplanDay(int id, int dayNumber, ReplanDayRequest? request,
+        [FromServices] TripGenerationService generation, CancellationToken cancellationToken)
+    {
+        var result = await generation.GenerateAsync(id, UserId, cancellationToken, replan: new DayReplan(dayNumber, request?.Note));
+        return StatusCode(result.StatusCode, result.Body);
+    }
+
+    // Removes one stop from the current plan, as a new version (Plan history can bring it back).
+    [HttpDelete("{id:int}/itinerary/days/{dayNumber:int}/stops/{sortOrder:int}")]
+    public async Task<ActionResult<TripItineraryDto>> RemoveStop(int id, int dayNumber, int sortOrder,
+        CancellationToken cancellationToken)
+    {
+        await RecoverInterruptedAsync(cancellationToken);
+        // The trip row lock (also taken by generation, saving and restoring) keeps the current version from changing meanwhile.
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
+        var trip = await LoadAsync(id, tracked: true, cancellationToken);
+        if (trip is null) return TripNotFound();
+        if (trip.Status == TripStatus.Generating)
+            return Conflict(new ApiError("Wait for planning to finish before changing the plan."));
+        var current = await CurrentItinerary(id).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (current is null) return NotFound(new ApiError(NoItineraryMessage));
+        var day = current.Days.SingleOrDefault(d => d.DayNumber == dayNumber);
+        var stop = day?.Stops.SingleOrDefault(s => s.SortOrder == sortOrder);
+        if (day is null || stop is null) return NotFound(new ApiError("This stop isn't in the plan any more."));
+        if (day.Stops.Count == 1)
+            return BadRequest(new ApiError("A day needs at least one stop. Use Replan this day to change it."));
+
+        var revision = await database.Itineraries.Where(i => i.TripId == id).MaxAsync(i => i.RevisionNumber, cancellationToken) + 1;
+        var changed = ItineraryCopy.NewRevision(current, revision, UtcNow(),
+            d => d.DayNumber == dayNumber ? d.Stops.Where(s => s.SortOrder != sortOrder) : d.Stops);
+        await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), cancellationToken);
+        database.Itineraries.Add(changed);
+        trip.UpdatedAtUtc = UtcNow();
+        await database.SaveChangesAsync(cancellationToken);
+        var result = await CurrentItinerary(id).AsNoTracking().SingleAsync(cancellationToken);
+        await edit.CommitAsync(cancellationToken);
+        return result.ToDto();
+    }
+
+    // Changes one stop's times, cost and the traveller's note, as a new version (Plan history can undo it).
+    // A new start time also moves the stop to its part of the day, and to its place in the day when every stop has a time.
+    [HttpPut("{id:int}/itinerary/days/{dayNumber:int}/stops/{sortOrder:int}")]
+    public async Task<ActionResult<TripItineraryDto>> EditStop(int id, int dayNumber, int sortOrder, EditStopRequest request,
+        CancellationToken cancellationToken)
+    {
+        await RecoverInterruptedAsync(cancellationToken);
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
+        var trip = await LoadAsync(id, tracked: true, cancellationToken);
+        if (trip is null) return TripNotFound();
+        if (trip.Status == TripStatus.Generating)
+            return Conflict(new ApiError("Wait for planning to finish before changing the plan."));
+        var current = await CurrentItinerary(id).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (current is null) return NotFound(new ApiError(NoItineraryMessage));
+        var day = current.Days.SingleOrDefault(d => d.DayNumber == dayNumber);
+        if (day?.Stops.SingleOrDefault(s => s.SortOrder == sortOrder) is null)
+            return NotFound(new ApiError("This stop isn't in the plan any more."));
+        // A cost without a currency uses the one the rest of the plan is priced in.
+        var planCurrency = current.Days.SelectMany(d => d.Stops).Select(s => s.CurrencyCode).FirstOrDefault(c => c is not null);
+
+        var revision = await database.Itineraries.Where(i => i.TripId == id).MaxAsync(i => i.RevisionNumber, cancellationToken) + 1;
+        var changed = ItineraryCopy.NewRevision(current, revision, UtcNow());
+        var stops = changed.Days.Single(d => d.DayNumber == dayNumber).Stops;
+        var stop = stops.Single(s => s.SortOrder == sortOrder);
+        stop.StartTimeLocal = request.StartTimeLocal;
+        stop.EndTimeLocal = request.EndTimeLocal;
+        if (request.StartTimeLocal is { } start)
+            stop.TimeSlot = start.Hour < 12 ? TimeSlot.Morning : start.Hour < 18 ? TimeSlot.Afternoon : TimeSlot.Evening;
+        stop.EstimatedCost = request.EstimatedCost;
+        if (request.EstimatedCost is > 0) stop.CurrencyCode ??= planCurrency;
+        stop.UserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (stops.All(s => s.StartTimeLocal is not null))
+        {
+            var ordered = stops.OrderBy(s => s.StartTimeLocal).ThenBy(s => s.SortOrder).ToList();
+            for (var i = 0; i < ordered.Count; i++) ordered[i].SortOrder = i + 1;
+        }
+
+        await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), cancellationToken);
+        database.Itineraries.Add(changed);
+        trip.UpdatedAtUtc = UtcNow();
+        await database.SaveChangesAsync(cancellationToken);
+        var result = await CurrentItinerary(id).AsNoTracking().SingleAsync(cancellationToken);
+        await edit.CommitAsync(cancellationToken);
+        return result.ToDto();
     }
 
     public const string NoItineraryMessage = "This trip has no itinerary yet. Generate one first.";
@@ -270,7 +361,9 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     // Adds a model error for any ID that isn't a known interest.
     private async Task<List<Interest>> FindInterestsAsync(IReadOnlyList<int> ids, CancellationToken cancellationToken)
     {
-        var interests = await database.Interests.Where(i => ids.Contains(i.Id)).ToListAsync(cancellationToken);
+        // The app's interests, and the ones this user added: never another user's.
+        var interests = await database.Interests.Where(i => ids.Contains(i.Id) && (i.OwnerUserId == null || i.OwnerUserId == UserId))
+            .ToListAsync(cancellationToken);
         var unknown = ids.Except(interests.Select(i => i.Id)).ToArray();
         if (unknown.Length > 0)
             ModelState.AddModelError(nameof(TripRequest.InterestIds), $"Unknown interest IDs: {string.Join(", ", unknown)}.");

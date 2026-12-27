@@ -27,7 +27,8 @@ public sealed class WeatherTests
         var days = await service.GetForecastAsync(38.71391, -9.13942, TripTestData.Today.AddDays(9), TripTestData.Today.AddDays(19));
 
         Assert.Equal("https://api.open-meteo.com/v1/forecast?latitude=38.7139&longitude=-9.1394"
-            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+            + "&hourly=weather_code,temperature_2m,precipitation_probability&timezone=auto"
             + "&forecast_days=16", Assert.Single(requests));
         // A day with a missing value is left out rather than shown wrong.
         Assert.Equal(2, days.Count);
@@ -39,6 +40,94 @@ public sealed class WeatherTests
             Assert.Equal("Rain · 14° / 10° · 80% chance of rain", days[1].Text);
         }
         finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
+    public async Task TheNextThreeDaysAlsoGetMorningAfternoonAndEveningForecasts()
+    {
+        // Four days of hourly data. Day 1 is dry until a rainy evening, day 2 misses an afternoon hour,
+        // day 4 is too far ahead for part forecasts.
+        var dates = new[] { "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24" };
+        var times = new List<string>(); var codes = new List<string>(); var temps = new List<string>(); var rain = new List<string>();
+        foreach (var date in dates)
+            for (var hour = 0; hour < 24; hour++)
+            {
+                times.Add($"\"{date}T{hour:00}:00\"");
+                var isEvening = hour >= 17;
+                var missing = date == "2026-11-22" && hour == 14;
+                codes.Add(missing ? "null" : date == "2026-11-21" && isEvening ? "61" : hour == 9 ? "2" : "0");
+                temps.Add((10 + hour % 12).ToString(CultureInfo.InvariantCulture));
+                rain.Add(date == "2026-11-21" && isEvening ? "70" : "5");
+            }
+        var json = $$$"""
+            {"daily":{"time":["{{{string.Join("\",\"", dates)}}}"],"weather_code":[61,0,0,0],
+              "temperature_2m_max":[21,21,21,21],"temperature_2m_min":[10,10,10,10],"precipitation_probability_max":[70,5,5,5]},
+             "hourly":{"time":[{{{string.Join(",", times)}}}],"weather_code":[{{{string.Join(",", codes)}}}],
+              "temperature_2m":[{{{string.Join(",", temps)}}}],"precipitation_probability":[{{{string.Join(",", rain)}}}]}}
+            """;
+        var service = new OpenMeteoWeatherService(Answering([], json), TripTestData.Clock());
+        var days = await service.GetForecastAsync(1, 1, TripTestData.Today, TripTestData.Today.AddDays(3));
+
+        Assert.Equal(4, days.Count);
+        var morning = days[0].Part(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Morning)!;
+        // 8:00 to 11:00: the worst code (partly cloudy at 9) and the warmest hour (21° at 11).
+        Assert.Equal(2, morning.WeatherCode);
+        Assert.Equal(21, morning.HighCelsius);
+        Assert.False(morning.RainLikely);
+        var evening = days[0].Part(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Evening)!;
+        Assert.Equal(61, evening.WeatherCode);
+        Assert.Equal(70, evening.RainChancePercent);
+        Assert.True(evening.RainLikely);
+        // A part with a missing hour is left out; the other parts of that day stay.
+        Assert.Null(days[1].Part(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Afternoon));
+        Assert.NotNull(days[1].Part(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Morning));
+        Assert.Equal(3, days[2].Parts.Count);
+        Assert.Empty(days[3].Parts);
+        Assert.True(days[0].RainLikely);
+    }
+
+    [Fact]
+    public void PartAndDayTextsAreShortAndReadable()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            Assert.Equal("🌧️ 15° · 70% rain", new PartWeather(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Afternoon, 63, 14.6, 70).Text);
+            Assert.Equal("☀️ 18°", new PartWeather(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Morning, 0, 18.2, 0).Text);
+            var day = new DayWeather(new DateOnly(2026, 11, 21), 45, 16.4, 7.6, 12);
+            Assert.Equal("🌫️ 16°", day.ShortText);
+            Assert.Equal("16° / 8°", day.TemperatureText);
+            Assert.Equal("12% rain", day.RainText);
+            Assert.Equal("", (day with { RainChancePercent = null }).RainText);
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Fact]
+    public void AStopCardGetsTheWeatherOfItsPartOfTheDay()
+    {
+        var date = new DateOnly(2026, 11, 21);
+        var dayDto = new TravelPlanner.Core.Dtos.ItineraryDayDto
+        {
+            DayNumber = 1, ItineraryDate = date, Theme = null, Notes = null,
+            Stops =
+            [
+                CostTotalsTests.Stop(null, order: 1) with { TimeSlot = TravelPlanner.Core.Dtos.ItineraryTimeSlot.Morning },
+                CostTotalsTests.Stop(null, order: 2) with { TimeSlot = TravelPlanner.Core.Dtos.ItineraryTimeSlot.Afternoon }
+            ]
+        };
+        var day = new TripDayViewModel(dayDto);
+        day.Weather = new DayWeather(date, 61, 15, 9, 70)
+        {
+            Parts = [new PartWeather(TravelPlanner.Core.Dtos.ItineraryTimeSlot.Afternoon, 61, 15, 70)]
+        };
+        Assert.False(day.Stops[0].HasSlotWeather);
+        Assert.True(day.Stops[1].HasSlotWeather);
+        Assert.True(day.Stops[1].SlotRainLikely);
+        Assert.True(day.RainLikely);
+        day.Weather = null;
+        Assert.False(day.Stops[1].HasSlotWeather);
     }
 
     [Fact]

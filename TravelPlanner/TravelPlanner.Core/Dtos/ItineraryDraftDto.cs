@@ -62,4 +62,14 @@ public sealed record ItineraryStopDto
     /// ("Monday: 9:00 AM – 6:00 PM"), from Places enrichment. Only the API sets it, like <see cref="GoogleMapsUri"/>.
     /// </summary>
     public IReadOnlyList<string>? OpeningHours { get; init; }
+    /// <summary>The traveller's own note on this stop. Only the user sets it; it is not in Gemini's schema.</summary>
+    [StringLength(EditStopRequest.MaximumNoteLength)]
+    public string? UserNote { get; init; }
+    /// <summary>A free photo of the place from Wikipedia, with the credit its licence requires. Only the API sets these.</summary>
+    [StringLength(500)]
+    public string? PhotoUrl { get; init; }
+    [StringLength(300)]
+    public string? PhotoCredit { get; init; }
+    [StringLength(500)]
+    public string? PhotoSourceUrl { get; init; }
 }

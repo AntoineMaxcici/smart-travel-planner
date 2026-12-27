@@ -65,7 +65,9 @@ public static class TripMapping
                 EstimatedCost = s.EstimatedCost, CurrencyCode = s.CurrencyCode,
                 EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious,
                 GoogleMapsUri = SafeMapsLink(s.Place?.GoogleMapsUri),
-                OpeningHours = ReadOpeningHours(s.Place?.OpeningHours)
+                OpeningHours = ReadOpeningHours(s.Place?.OpeningHours),
+                UserNote = s.UserNote,
+                PhotoUrl = s.PhotoUrl, PhotoCredit = s.PhotoCredit, PhotoSourceUrl = s.PhotoSourceUrl
             }).ToArray()
         }).ToArray(), itinerary.PlannedDestination, itinerary.PlannedCountryCode);
 

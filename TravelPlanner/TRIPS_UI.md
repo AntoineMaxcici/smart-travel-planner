@@ -11,7 +11,7 @@ loaded from `GET /api/interests`, and a budget Picker. It checks the same rules 
 
 1. creates the trip with `POST /api/trips`;
 2. plans it with `POST /api/trips/{id}/generate`, showing an ActivityIndicator and "Planning your days in Lisbon… This
-   can take up to 20 seconds." The form is locked and Back is held meanwhile;
+   usually takes 10 to 30 seconds." The form is locked and Back is held meanwhile;
 3. on success, replaces New Trip with the **Trip** page, so Back returns to My Trips.
 
 If planning fails (timeout, provider error, quota, no connection), the page shows the server's message with **Retry**,
@@ -169,7 +169,7 @@ The app uses the real API (`TripsApi`) by default, and every build (Debug and Re
 deployed API at `https://travelplanner-api-4ey9g.azurewebsites.net/` (`ApiSettings.DeployedApiUrl`). To use the API on
 your own computer instead, set `UseLocalApiInDebug` to `true` in `TravelPlanner.Maui/Services/ApiSettings.cs` (Debug
 builds then use `http://localhost:5082/`, or `http://10.0.2.2:5082/` on the Android emulator), or set
-`TRAVELPLANNER_API_URL`. Both HTTP clients allow 60 seconds per request: generation can take the API up to 20 seconds,
+`TRAVELPLANNER_API_URL`. Both HTTP clients allow 60 seconds per request: generation can take the API up to 45 seconds,
 and the free Azure plan stops the API when idle, so the first request after a pause can take much longer than usual.
 
 `FakeTripsApi` is still there for working on the UI without the API, Gemini or Google keys. It returns four sample

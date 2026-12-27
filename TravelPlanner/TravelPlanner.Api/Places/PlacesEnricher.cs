@@ -14,7 +14,7 @@ namespace TravelPlanner.Api.Places;
 //    and PlaceId stays empty, so one bad suggestion never fails the whole trip (FR-4).
 // 3. Re-orders each day's stops to cut backtracking (StopOrdering).
 public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, IOptions<GooglePlacesOptions> options,
-    TimeProvider clock, ILogger<PlacesEnricher> logger) : IPlacesEnricher
+    TimeProvider clock, PlacesAccess access, ILogger<PlacesEnricher> logger) : IPlacesEnricher
 {
     // Temporary SortOrder offset: (ItineraryDayId, SortOrder) is unique, so swapping 1 and 2 directly would clash.
     private const int SortOrderOffset = 1000;
@@ -24,9 +24,12 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
         cancellationToken.ThrowIfCancellationRequested();
         if (itinerary.Trip is null)
             await database.Entry(itinerary).Reference(i => i.Trip).LoadAsync(cancellationToken);
-        var stops = itinerary.Days.SelectMany(d => d.Stops).ToList();
+        // Stops copied from an earlier version with a place already keep it; only new stops are looked up.
+        var stops = itinerary.Days.SelectMany(d => d.Stops).Where(s => s.PlaceId is null).ToList();
 
-        if (search.IsConfigured && stops.Count > 0)
+        if (search.IsConfigured && stops.Count > 0 && access.IsPaused)
+            logger.LogInformation("Places lookups skipped for itinerary {ItineraryId}: Google refused the key recently.", itinerary.Id);
+        else if (search.IsConfigured && stops.Count > 0)
         {
             var matches = await LookUpAsync(itinerary.Trip!, stops, cancellationToken);
             var placeIds = new Dictionary<string, int>();
@@ -58,7 +61,8 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
     {
         var settings = options.Value;
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(settings.LookupBudgetSeconds), clock);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(timer.Token, cancellationToken);
+        using var refused = new CancellationTokenSource();
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(timer.Token, refused.Token, cancellationToken);
         using var gate = new SemaphoreSlim(settings.MaxConcurrentLookups);
 
         async Task<PlaceMatch?> FindAsync(ItineraryStop stop)
@@ -74,6 +78,15 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
                     return IsPlausible(stop, match, settings) ? match : null;
                 }
                 finally { gate.Release(); }
+            }
+            catch (PlacesAccessDeniedException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Every other lookup would be refused too: stop them now and keep the AI's text.
+                if (access.MarkRefused())
+                    logger.LogWarning("Google Places refused the API key (check billing and that Places API (New) is enabled). " +
+                        "Lookups are paused for {Minutes} minutes.", PlacesAccess.PauseAfterRefusal.TotalMinutes);
+                refused.Cancel();
+                return null;
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {

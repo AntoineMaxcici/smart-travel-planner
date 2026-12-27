@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TravelPlanner.Api.Data.Entities;
 
@@ -75,7 +75,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         {
             e.Property(i => i.Name).HasMaxLength(100);
             e.Property(i => i.Description).HasMaxLength(500);
-            e.HasIndex(i => i.Name).IsUnique();
+            // Names are unique among the app's interests and among each user's own ones.
+            e.HasIndex(i => i.Name).IsUnique().HasFilter("\"OwnerUserId\" IS NULL");
+            e.HasIndex(i => new { i.OwnerUserId, i.Name }).IsUnique().HasFilter("\"OwnerUserId\" IS NOT NULL");
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(i => i.OwnerUserId).OnDelete(DeleteBehavior.Cascade);
             e.HasData(SeedInterests);
         });
 
@@ -169,6 +172,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(s => s.DisplayAddress).HasMaxLength(300);
             e.Property(s => s.EstimatedCost).HasPrecision(10, 2);
             e.Property(s => s.CurrencyCode).HasMaxLength(3);
+            e.Property(s => s.UserNote).HasMaxLength(300);
+            e.Property(s => s.PhotoUrl).HasMaxLength(500);
+            e.Property(s => s.PhotoCredit).HasMaxLength(300);
+            e.Property(s => s.PhotoSourceUrl).HasMaxLength(500);
 
             e.HasOne(s => s.ItineraryDay)
                 .WithMany(d => d.Stops)
