@@ -20,7 +20,23 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider c
     // a 401; after it, a used token coming back is treated as stolen and every sign-in of that user is ended.
     public static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
 
-    public async Task<LoginResponse> IssueAsync(ApplicationUser user, CancellationToken cancellationToken)
+    // All paths that create tokens take the user row before touching refresh rows.
+    // Identity updates this same row when resetting a password.
+    private Task<ApplicationUser?> LockUserAsync(string id, CancellationToken cancellationToken) =>
+        database.Users.FromSqlInterpolated($"SELECT * FROM \"AspNetUsers\" WHERE \"Id\" = {id} FOR UPDATE")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<LoginResponse?> IssueForSignInAsync(ApplicationUser checkedUser, CancellationToken cancellationToken)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var current = await LockUserAsync(checkedUser.Id, cancellationToken);
+        if (current is null || current.SecurityStamp != checkedUser.SecurityStamp) return null;
+        var issued = await IssueAsync(current, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return issued;
+    }
+
+    internal async Task<LoginResponse> IssueAsync(ApplicationUser user, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         var now = clock.GetUtcNow();
@@ -45,30 +61,40 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider c
         Func<ApplicationUser, Task<bool>> canSignIn, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(refreshToken) || refreshToken.Length > 200) return (RefreshOutcome.Invalid, null);
-        var now = clock.GetUtcNow().UtcDateTime;
         var hash = Hash(refreshToken);
-        var stored = await database.RefreshTokens.AsNoTracking().Include(r => r.User)
+        var userId = await database.RefreshTokens.Where(r => r.TokenHash == hash)
+            .Select(r => r.UserId).SingleOrDefaultAsync(cancellationToken);
+        if (userId is null) return (RefreshOutcome.Invalid, null);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var user = await LockUserAsync(userId, cancellationToken);
+        if (user is null) return (RefreshOutcome.Invalid, null);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var stored = await database.RefreshTokens.AsNoTracking()
             .SingleOrDefaultAsync(r => r.TokenHash == hash, cancellationToken);
         if (stored is null) return (RefreshOutcome.Invalid, null);
         if (stored.RevokedAtUtc is { } revoked)
         {
             if (now - revoked <= ReuseGrace) return (RefreshOutcome.Invalid, null);
             await RevokeAllAsync(stored.UserId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return (RefreshOutcome.Reused, null);
         }
-        if (stored.ExpiresAtUtc <= now || !await canSignIn(stored.User)) return (RefreshOutcome.Invalid, null);
+        if (stored.ExpiresAtUtc <= now || !await canSignIn(user)) return (RefreshOutcome.Invalid, null);
         // Only one request can use the token, even if two arrive at once.
         var claimed = await database.RefreshTokens.Where(r => r.Id == stored.Id && r.RevokedAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.RevokedAtUtc, now), cancellationToken);
         if (claimed == 0) return (RefreshOutcome.Invalid, null);
-        return (RefreshOutcome.Refreshed, await IssueAsync(stored.User, cancellationToken));
+        var issued = await IssueAsync(user, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return (RefreshOutcome.Refreshed, issued);
     }
 
     // Sign-out: the token stops working. Unknown tokens are ignored.
     public Task RevokeAsync(string refreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(refreshToken) || refreshToken.Length > 200) return Task.CompletedTask;
-        var hash = Hash(refreshToken);
+        // Offline sign-out queues only a revocation fingerprint, never a reusable credential.
+        var hash = refreshToken.StartsWith("logout:", StringComparison.Ordinal) ? refreshToken[7..] : Hash(refreshToken);
         var now = clock.GetUtcNow().UtcDateTime;
         return database.RefreshTokens.Where(r => r.TokenHash == hash && r.RevokedAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.RevokedAtUtc, now), cancellationToken);
@@ -90,6 +116,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider c
         var claims = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id),
+            new Claim("session_version", Hash(user.SecurityStamp!)),
             new Claim(JwtRegisteredClaimNames.Email, user.Email ?? ""),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new Claim(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
@@ -99,6 +126,17 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider c
             new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.SigningKey)), SecurityAlgorithms.HmacSha256));
         return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expires,
             new UserProfile(user.Id, user.Email ?? "", user.DisplayName));
+    }
+
+    public static async Task ValidateSessionAsync(Microsoft.AspNetCore.Authentication.JwtBearer.TokenValidatedContext context)
+    {
+        var id = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var version = context.Principal?.FindFirstValue("session_version");
+        if (id is null || version is null) { context.Fail("Session expired."); return; }
+        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        var stamp = await db.Users.Where(u => u.Id == id).Select(u => u.SecurityStamp)
+            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+        if (stamp is null || version != Hash(stamp)) context.Fail("Session expired.");
     }
 
     private static string Hash(string token) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

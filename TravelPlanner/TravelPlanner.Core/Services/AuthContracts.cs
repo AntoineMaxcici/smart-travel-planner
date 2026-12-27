@@ -10,6 +10,8 @@ public interface ITokenStore
     Task<string?> ReadRefreshAsync();
     Task WriteRefreshAsync(string value);
     Task RemoveAsync();
+    Task<string?> ReadPendingLogoutsAsync();
+    Task WritePendingLogoutsAsync(string value);
 }
 
 public interface IAuthApi
@@ -38,6 +40,7 @@ public interface ISessionService
     /// <summary>Sets a new password with the emailed code, then signs the user in.</summary>
     Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
     Task SignOutAsync();
+    Task RetryLogoutsAsync();
     Task<string?> GetAccessTokenAsync();
     Task InvalidateAsync(string rejectedToken);
 }

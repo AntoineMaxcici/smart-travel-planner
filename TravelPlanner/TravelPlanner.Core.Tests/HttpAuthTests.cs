@@ -116,6 +116,15 @@ public sealed class HttpAuthTests
     }
 
     [Fact]
+    public async Task FailedLogoutIsReportedForRetry()
+    {
+        using var client = new HttpClient(new StubHttpHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))))
+            { BaseAddress = new Uri("https://api.example/") };
+        await Assert.ThrowsAsync<HttpRequestException>(() => new AuthApi(client).LogoutAsync("logout:pending"));
+    }
+
+    [Fact]
     public async Task LogoutSendsTheRefreshToken()
     {
         string? sent = null;

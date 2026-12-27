@@ -159,9 +159,31 @@ public sealed class StaySignedInTests
         using var session = Create();
         await session.SignInAsync(Request);
         await session.SignOutAsync();
-        Assert.Equal(["refresh-1"], api.LogoutCalls);
+        Assert.StartsWith("logout:", Assert.Single(api.LogoutCalls));
+        Assert.Empty(store.Pending!);
         Assert.Null(store.Refresh);
         Assert.False(session.IsAuthenticated);
+    }
+
+    [Fact]
+    public async Task OfflineSignOutRetriesAfterRestartWithoutKeepingTheCredential()
+    {
+        using var session = Create();
+        await session.SignInAsync(Request);
+        api.Offline = true;
+        await session.SignOutAsync();
+        Assert.Null(store.Token);
+        Assert.Null(store.Refresh);
+        Assert.False(session.IsAuthenticated);
+        var pending = Assert.Single(api.LogoutCalls);
+        Assert.Equal(pending, store.Pending);
+        Assert.DoesNotContain("refresh-1", pending);
+        api.Offline = false;
+        using var restarted = Create();
+        await restarted.InitializeAsync();
+        await restarted.RetryLogoutsAsync();
+        Assert.Equal([pending, pending], api.LogoutCalls);
+        Assert.Empty(store.Pending!);
     }
 
     [Fact]

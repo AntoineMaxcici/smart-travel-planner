@@ -18,6 +18,10 @@ public partial class App : Application
         this.session = session;
         this.services = services;
         session.SessionChanged += OnSessionChanged;
+        Connectivity.Current.ConnectivityChanged += (_, e) =>
+        {
+            if (e.NetworkAccess == NetworkAccess.Internet) _ = session.RetryLogoutsAsync();
+        };
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
@@ -35,7 +39,11 @@ public partial class App : Application
             }
         });
         window.Created += async (_, _) => await RestoreSessionAsync();
-        window.Resumed += async (_, _) => await CheckExpiryAsync();
+        window.Resumed += async (_, _) =>
+        {
+            _ = session.RetryLogoutsAsync();
+            await CheckExpiryAsync();
+        };
         return window;
     }
 

@@ -114,6 +114,45 @@ public sealed class RefreshTokenTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task SignOutFingerprintCanOnlyRevoke()
+    {
+        var login = await LoginAsync(await NewUserAsync());
+        var receipt = "logout:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(login.RefreshToken!)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(receipt)).Status);
+        using var response = await factory.Client.PostAsJsonAsync("/api/auth/logout", new RefreshRequest(receipt));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(login.RefreshToken)).Status);
+    }
+
+    [Fact]
+    public async Task ConcurrentRefreshIssuesExactlyOneReplacement()
+    {
+        var login = await LoginAsync(await NewUserAsync());
+        var results = await Task.WhenAll(RefreshAsync(login.RefreshToken), RefreshAsync(login.RefreshToken));
+        var winner = Assert.Single(results, r => r.Status == HttpStatusCode.OK);
+        Assert.Single(results, r => r.Status == HttpStatusCode.Unauthorized);
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(winner.Tokens!.RefreshToken)).Status);
+    }
+
+    [Fact]
+    public async Task FailedReplacementRollsBackTheClaim()
+    {
+        var email = await NewUserAsync();
+        var login = await LoginAsync(email);
+        using var scope = factory.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<JwtTokenService>();
+        // Force replacement SaveChanges to violate the unique token index.
+        var duplicate = await database.RefreshTokens.AsNoTracking().SingleAsync(r => r.User.Email == email);
+        duplicate.Id = 0;
+        database.RefreshTokens.Add(duplicate);
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            service.RefreshAsync(login.RefreshToken!, _ => Task.FromResult(true), CancellationToken.None));
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(login.RefreshToken)).Status);
+    }
+
+    [Fact]
     public async Task ALockedOutAccountCannotStaySignedIn()
     {
         var email = await NewUserAsync();

@@ -17,7 +17,7 @@ namespace TravelPlanner.Api.Controllers;
 [Route("api/auth")]
 public sealed class AuthController(UserManager<ApplicationUser> users,
     SignInManager<ApplicationUser> signInManager, JwtTokenService tokens,
-    EmailConfirmationService confirmation) : ControllerBase
+    EmailConfirmationService confirmation, AppDbContext database) : ControllerBase
 {
     private const string DuplicateEmailMessage = "An account with this email already exists.";
     private const string InvalidCodeMessage = "That code is invalid or has expired. Request a new code and try again.";
@@ -40,7 +40,8 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
             return StatusCode(StatusCodes.Status403Forbidden,
                 new ApiError("Confirm your email address to sign in. We've sent a new code to your inbox."));
         }
-        return Ok(await tokens.IssueAsync(user, cancellationToken));
+        var issued = await tokens.IssueForSignInAsync(user, cancellationToken);
+        return issued is null ? Unauthorized(new ApiError(SessionEndedMessage)) : Ok(issued);
     }
 
     public const string SessionEndedMessage = "Your session has ended. Please sign in again.";
@@ -117,7 +118,8 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
         }
         await users.ResetAccessFailedCountAsync(user);
         // The code proves the user owns the inbox, so they are signed in straight away.
-        return Ok(await tokens.IssueAsync(user, cancellationToken));
+        var issued = await tokens.IssueForSignInAsync(user, cancellationToken);
+        return issued is null ? Unauthorized(new ApiError(SessionEndedMessage)) : Ok(issued);
     }
 
     [AllowAnonymous]
@@ -161,6 +163,7 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
             await users.AccessFailedAsync(user);
             return BadRequest(new ApiError(InvalidCodeMessage));
         }
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         // Changes the password and the security stamp, so the code can't be used again.
         var result = await users.ResetPasswordAsync(user, request.Code, request.NewPassword);
         if (!result.Succeeded)
@@ -174,7 +177,9 @@ public sealed class AuthController(UserManager<ApplicationUser> users,
         }
         // A new password signs every other device out: whoever knew the old one can't stay signed in.
         await tokens.RevokeAllAsync(user.Id, cancellationToken);
-        return Ok(await tokens.IssueAsync(user, cancellationToken));
+        var issued = await tokens.IssueAsync(user, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(issued);
     }
 
     [Authorize]

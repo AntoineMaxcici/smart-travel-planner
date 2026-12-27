@@ -78,6 +78,7 @@ public class Program
             {
                 var jwt = settings.Value;
                 options.MapInboundClaims = false;
+                options.Events = new JwtBearerEvents { OnTokenValidated = JwtTokenService.ValidateSessionAsync };
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuerSigningKey = true,

@@ -27,6 +27,7 @@ public sealed class SessionService(IAuthApi api, ITokenStore store, TimeProvider
         await gate.WaitAsync(cancellationToken);
         try
         {
+            _ = RetryLogoutsAsync();
             var saved = await store.ReadAsync();
             if (string.IsNullOrEmpty(saved)) return;
             var savedRefresh = SavedRefresh.Parse(await store.ReadRefreshAsync());
@@ -78,7 +79,7 @@ public sealed class SessionService(IAuthApi api, ITokenStore store, TimeProvider
     private async Task StartSessionAsync(Func<Task<LoginResponse>> authenticate, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
-        try { await SaveAsync(await authenticate()); }
+        try { await SaveAsync(await authenticate()); _ = RetryLogoutsAsync(); }
         finally { gate.Release(); }
         SessionChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -113,21 +114,71 @@ public sealed class SessionService(IAuthApi api, ITokenStore store, TimeProvider
         SetSession(response.AccessToken, newRefresh, response.User, expiry);
     }
 
+    private readonly SemaphoreSlim queueGate = new(1, 1);
+    private readonly SemaphoreSlim sending = new(1, 1);
+
     public async Task SignOutAsync()
     {
-        string? ended;
+        string? receipt = null;
         await gate.WaitAsync();
-        try { ended = refresh?.Token; await store.RemoveAsync(); ClearSession(); }
+        try
+        {
+            if (refresh is { } current)
+            {
+                // A receipt can revoke a token but cannot sign anyone in.
+                var bytes = System.Text.Encoding.UTF8.GetBytes(current.Token);
+                receipt = "logout:" + Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(bytes));
+            }
+            await store.RemoveAsync();
+            ClearSession();
+        }
         finally { gate.Release(); }
         SessionChanged?.Invoke(this, EventArgs.Empty);
-        // Tell the server so the refresh token can't be used again. Signing out never waits for the network.
-        if (ended is not null) _ = LogoutQuietlyAsync(ended);
+        if (receipt is null) return;
+        try { await UpdateQueueAsync(add: receipt); }
+        catch (AuthException)
+        {
+            // Storage unavailable: still attempt to notify the server immediately.
+            _ = TryLogoutAsync(receipt);
+            return;
+        }
+        _ = RetryLogoutsAsync();
     }
 
-    private async Task LogoutQuietlyAsync(string ended)
+    private async Task<string[]> UpdateQueueAsync(string? add = null, string? remove = null)
     {
-        try { await api.LogoutAsync(ended); }
-        catch (Exception) { /* It also stops working after 30 days, and this device no longer has it. */ }
+        await queueGate.WaitAsync();
+        try
+        {
+            var pending = (await store.ReadPendingLogoutsAsync() ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Where(item => item.StartsWith("logout:", StringComparison.Ordinal)).ToHashSet();
+            if (add is not null) pending.Add(add);
+            if (remove is not null) pending.Remove(remove);
+            if (add is not null || remove is not null) await store.WritePendingLogoutsAsync(string.Join("\n", pending));
+            return pending.ToArray();
+        }
+        finally { queueGate.Release(); }
+    }
+
+    private async Task<bool> TryLogoutAsync(string receipt)
+    {
+        try { await api.LogoutAsync(receipt); return true; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or AuthException) { return false; }
+    }
+
+    public async Task RetryLogoutsAsync()
+    {
+        await sending.WaitAsync();
+        try
+        {
+            foreach (var receipt in await UpdateQueueAsync())
+            {
+                if (!await TryLogoutAsync(receipt)) break;
+                await UpdateQueueAsync(remove: receipt);
+            }
+        }
+        catch (AuthException) { /* Retry on resume or reconnect. */ }
+        finally { sending.Release(); }
     }
 
     public async Task<string?> GetAccessTokenAsync()

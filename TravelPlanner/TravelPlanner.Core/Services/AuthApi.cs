@@ -119,6 +119,7 @@ public sealed class AuthApi(HttpClient client) : IAuthApi
     public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken = default)
     {
         using var response = await client.PostAsJsonAsync("api/auth/logout", new RefreshRequest(refreshToken), cancellationToken);
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task<UserProfile> GetMeAsync(string token, CancellationToken cancellationToken = default)
