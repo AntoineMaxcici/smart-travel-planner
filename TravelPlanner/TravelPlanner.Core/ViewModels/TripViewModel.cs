@@ -7,10 +7,11 @@ using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Core.ViewModels;
 
-/// <summary>One stop card on the Trip page.</summary>
-public sealed class StopCardViewModel(ItineraryStopDto stop)
+/// <summary>One stop card on the Trip page. <paramref name="date"/> is the day it is planned for, if known.</summary>
+public sealed class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = null)
 {
     public ItineraryStopDto Stop { get; } = stop;
+    public DateOnly? Date { get; } = date;
     public int Order => Stop.SortOrder;
     public string Name => Stop.DisplayName;
     public ItineraryTimeSlot TimeSlot => Stop.TimeSlot;
@@ -29,6 +30,34 @@ public sealed class StopCardViewModel(ItineraryStopDto stop)
     public bool HasAddress => !string.IsNullOrWhiteSpace(Stop.DisplayAddress);
     public string Description => Stop.ShortDescription?.Trim() ?? "";
     public bool HasDescription => !string.IsNullOrWhiteSpace(Stop.ShortDescription);
+
+    /// <summary>
+    /// The place's opening hours on the day of the visit, e.g. "Open Tuesday: 9:00 AM – 6:00 PM" or "Closed on Tuesday",
+    /// from Google Places. Empty when Places has no hours for it.
+    /// </summary>
+    public string OpeningHoursText
+    {
+        get
+        {
+            var hours = HoursOnTheDay();
+            if (hours is null) return "";
+            var day = Date!.Value.DayOfWeek;
+            return IsClosedOnTheDay ? $"Closed on {day}" : $"Open {day}: {hours}";
+        }
+    }
+    public bool HasOpeningHours => OpeningHoursText.Length > 0;
+    /// <summary>True when Google says the place is closed all day on the day of the visit.</summary>
+    public bool IsClosedOnTheDay => HoursOnTheDay() is { } hours && hours.Equals("Closed", StringComparison.OrdinalIgnoreCase);
+
+    // Google writes one line per weekday in English: "Tuesday: 9:00 AM – 6:00 PM", "Tuesday: Closed".
+    private string? HoursOnTheDay()
+    {
+        if (Date is not { } date || Stop.OpeningHours is not { Count: > 0 } lines) return null;
+        var prefix = date.DayOfWeek + ":";
+        var line = lines.FirstOrDefault(l => l.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        var hours = line?[prefix.Length..].Trim();
+        return string.IsNullOrEmpty(hours) ? null : hours;
+    }
 
     /// <summary>True when the stop has coordinates, so it can be a pin on the trip map.</summary>
     public bool HasLocation => Stop.DisplayLatitude is >= -90 and <= 90 && Stop.DisplayLongitude is >= -180 and <= 180;
@@ -83,7 +112,7 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     public string? Notes => string.IsNullOrWhiteSpace(Day.Notes) ? null : Day.Notes.Trim();
     public bool HasNotes => Notes is not null;
     public IReadOnlyList<StopCardViewModel> Stops { get; } =
-        day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop)).ToArray();
+        day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop, day.ItineraryDate)).ToArray();
     public string StopCountText => Stops.Count == 1 ? "1 stop" : $"{Stops.Count} stops";
 
     /// <summary>The stops' stored costs added up for this day (per currency).</summary>
