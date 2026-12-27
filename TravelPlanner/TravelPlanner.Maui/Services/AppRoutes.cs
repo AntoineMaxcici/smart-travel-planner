@@ -9,4 +9,6 @@ public static class AppRoutes
     public const string Trip = "trip";
     /// <summary>Edit one trip: "edittrip?id=5", pushed on top of its Trip page.</summary>
     public const string EditTrip = "edittrip";
+    /// <summary>All stops of one trip on a map: "tripmap?id=5", pushed on top of its Trip page.</summary>
+    public const string TripMap = "tripmap";
 }

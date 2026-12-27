@@ -207,6 +207,22 @@ public sealed class FakeTripsApi : ITripsApi
         if (index >= 0) trips[index] = trips[index] with { Status = status, UpdatedAtUtc = clock.GetUtcNow().UtcDateTime };
     }
 
+    // City centres of the sample trips, so their stops show on the trip map. Other destinations have no coordinates.
+    private static readonly Dictionary<string, (double Latitude, double Longitude)> SampleCentres = new()
+    {
+        ["Lisbon"] = (38.7139, -9.1394), ["Kyoto"] = (35.0116, 135.7681),
+        ["Marrakesh"] = (31.6295, -7.9811), ["Reykjavík"] = (64.1355, -21.8954)
+    };
+
+    // Each sample place keeps its own made-up spot, up to about 2 km from the centre.
+    private static (double? Latitude, double? Longitude) SampleSpot(string city, int idea)
+    {
+        if (!SampleCentres.TryGetValue(city, out var centre)) return (null, null);
+        var angle = idea * 2.4;
+        var distance = 0.006 + idea % 4 * 0.004;
+        return (Math.Round(centre.Latitude + distance * Math.Sin(angle), 6), Math.Round(centre.Longitude + distance * Math.Cos(angle), 6));
+    }
+
     // Plausible stops built from the trip's interests: three or four per day, morning to evening, with costs.
     private static IReadOnlyList<ItineraryDayDto> SampleDays(TripDetailDto trip)
     {
@@ -230,7 +246,9 @@ public sealed class FakeTripsApi : ITripsApi
                 Notes = "Sample plan: check opening hours and prices before you go.",
                 Stops = slots.Select((slot, order) =>
                 {
-                    var idea = ideas[next++ % ideas.Length];
+                    var position = next++ % ideas.Length;
+                    var idea = ideas[position];
+                    var spot = SampleSpot(city, position);
                     return new ItineraryStopDto
                     {
                         SortOrder = order + 1,
@@ -241,8 +259,8 @@ public sealed class FakeTripsApi : ITripsApi
                         Category = idea.Category,
                         ShortDescription = idea.Description,
                         DisplayAddress = $"{city} city centre",
-                        DisplayLatitude = null,
-                        DisplayLongitude = null,
+                        DisplayLatitude = spot.Latitude,
+                        DisplayLongitude = spot.Longitude,
                         EstimatedCost = idea.Cost * factor,
                         CurrencyCode = "USD",
                         EstimatedVisitMinutes = 90,

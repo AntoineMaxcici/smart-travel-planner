@@ -7,6 +7,8 @@ public interface INavigationService
     /// <summary>Opens the Trip page. <paramref name="replaceCurrent"/> removes the current page first (New Trip → Trip).</summary>
     Task GoToTripAsync(int tripId, bool replaceCurrent = false);
     Task GoToEditTripAsync(int tripId);
+    /// <summary>Opens the map with all of the trip's stops.</summary>
+    Task GoToTripMapAsync(int tripId);
     Task GoBackAsync();
 }
 

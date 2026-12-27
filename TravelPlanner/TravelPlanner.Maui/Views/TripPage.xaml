@@ -171,6 +171,10 @@
                                Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
                         <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
                                AutomationId="TripMapError" Margin="0,6,0,0" />
+                        <!-- Every stop of the trip on one map -->
+                        <Button Text="See all stops on a map" Command="{Binding OpenTripMapCommand}" Style="{StaticResource TvGhostButton}"
+                                HorizontalOptions="Start" Margin="0,8,0,0" AutomationId="OpenTripMapButton"
+                                behaviors:HandCursor.IsEnabled="True" />
                     </VerticalStackLayout>
 
                     <!-- One card per stop -->

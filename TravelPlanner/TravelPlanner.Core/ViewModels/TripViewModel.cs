@@ -30,6 +30,9 @@ public sealed class StopCardViewModel(ItineraryStopDto stop)
     public string Description => Stop.ShortDescription?.Trim() ?? "";
     public bool HasDescription => !string.IsNullOrWhiteSpace(Stop.ShortDescription);
 
+    /// <summary>True when the stop has coordinates, so it can be a pin on the trip map.</summary>
+    public bool HasLocation => Stop.DisplayLatitude is >= -90 and <= 90 && Stop.DisplayLongitude is >= -180 and <= 180;
+
     /// <summary>
     /// The stop on Google Maps: the matched place's own link when Places enrichment found one, otherwise a Maps search
     /// (https://developers.google.com/maps/documentation/urls/get-started) for its coordinates, or its name and address.
@@ -285,6 +288,10 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         catch (Exception) { opened = false; }
         if (!opened) MapError = $"Google Maps couldn't be opened for {stop.Name} on this device.";
     }
+
+    /// <summary>Opens the map with every stop of the trip.</summary>
+    [RelayCommand]
+    private Task OpenTripMapAsync() => HasItinerary ? navigation.GoToTripMapAsync(TripId) : Task.CompletedTask;
 
     private void ShowItinerary(TripItineraryDto? value)
     {

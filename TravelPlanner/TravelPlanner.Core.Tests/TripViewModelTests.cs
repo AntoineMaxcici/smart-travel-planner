@@ -280,6 +280,19 @@ public sealed class TripViewModelTests
     }
 
     [Fact]
+    public async Task TripMapOpensOnceThereIsAPlan()
+    {
+        var trip = api.Seed("Kyoto", 20, 2, 4);
+        var vm = Create(trip.Id);
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.OpenTripMapCommand.ExecuteAsync(null);
+        Assert.Empty(navigation.MapsOpened);
+        await vm.GenerateCommand.ExecuteAsync(null);
+        await vm.OpenTripMapCommand.ExecuteAsync(null);
+        Assert.Equal(trip.Id, Assert.Single(navigation.MapsOpened));
+    }
+
+    [Fact]
     public async Task MapThatCannotOpenShowsAMessage()
     {
         var (vm, _) = await PlannedTripAsync();
