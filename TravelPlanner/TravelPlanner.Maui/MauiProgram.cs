@@ -55,6 +55,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<INavigationService, ShellNavigationService>();
         builder.Services.AddSingleton<IDialogService, ShellDialogService>();
         builder.Services.AddSingleton<IUrlLauncher, MauiUrlLauncher>();
+        builder.Services.AddSingleton<IShareService, MauiShareService>();
         builder.Services.AddTransient<LoginViewModel>();
         builder.Services.AddTransient<RegisterViewModel>();
         builder.Services.AddTransient<ConfirmEmailViewModel>();

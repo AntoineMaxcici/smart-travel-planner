@@ -433,6 +433,84 @@ public sealed class StopCardViewModelTests
         finally { CultureInfo.CurrentCulture = previous; }
     }
 
+    [Theory]
+    [InlineData("Rome", 0)]
+    [InlineData("Lisbon", 1)]
+    public async Task SharingRefusesStalePlan(string destination, int offset)
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        await api.Inner.SaveTripAsync(trip.Id, new TripRequest
+        {
+            DestinationName = destination, StartDate = trip.StartDate.AddDays(offset),
+            EndDate = trip.EndDate.AddDays(offset), BudgetLevel = trip.BudgetLevel, InterestIds = [1]
+        }, regenerate: false);
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Empty(vm.ShareText);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
+    [Fact]
+    public async Task FailedRegenerationBlocksSharingEvenIfDatesAreUnchanged()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        api.Inner.FailNextGenerations = 1;
+        await Assert.ThrowsAsync<TripsApiException>(() => api.Inner.GenerateItineraryAsync(trip.Id));
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
+    [Fact]
+    public async Task SharingSendsTheWholePlanAsText()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            var api = new StubTripsApi();
+            var trip = api.Seed("Lisbon", 10, 2, 1, 3);
+            var share = new StubShare();
+            var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+            await vm.LoadCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.ShareText);
+            await vm.ShareCommand.ExecuteAsync(null);
+            Assert.Empty(share.Shared);
+
+            await vm.GenerateCommand.ExecuteAsync(null);
+            await vm.ShareCommand.ExecuteAsync(null);
+            var (title, text) = Assert.Single(share.Shared);
+            Assert.Equal("Lisbon trip plan", title);
+            var lines = text.Split(Environment.NewLine);
+            Assert.StartsWith("Lisbon · ", lines[0]);
+            Assert.EndsWith("(2 days · 1 night)", lines[0]);
+            Assert.StartsWith("Day 1, ", lines[2]);
+            Assert.Contains(": First look at Lisbon", lines[2]);
+            var firstStop = vm.Days[0].Stops[0];
+            Assert.Equal($"  {firstStop.TimeRangeText}  {firstStop.Name} ({firstStop.Category}), {firstStop.Address}. {firstStop.CostText}", lines[3]);
+            Assert.Contains(lines, line => line.StartsWith("Day 2, "));
+            Assert.Contains($"Budget: {vm.TripBudgetText}", lines);
+            Assert.StartsWith("Planned with Triply.", lines[^1]);
+
+            vm.Days[0].Weather = new DayWeather(trip.StartDate, 0, 18, 12, 10);
+            Assert.Contains("https://open-meteo.com/en/licence", vm.ShareText);
+            share.Result = false;
+            await vm.ShareCommand.ExecuteAsync(null);
+            Assert.Equal("Sharing isn't available on this device.", vm.MapError);
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
     [Fact]
     public async Task TheBudgetCardShowsTheBreakdownOnlyForOneCurrency()
     {

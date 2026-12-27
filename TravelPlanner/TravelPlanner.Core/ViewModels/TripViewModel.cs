@@ -178,7 +178,7 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
 public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
-    IWeatherService? weather = null) : ObservableObject
+    IWeatherService? weather = null, IShareService? share = null) : ObservableObject
 {
     /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
     public Task WeatherLoad { get; private set; } = Task.CompletedTask;
@@ -377,6 +377,69 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         try { opened = await launcher.OpenAsync(directions); }
         catch (Exception) { opened = false; }
         if (!opened) MapError = $"Google Maps couldn't be opened for {day.Label} on this device.";
+    }
+
+    private bool MatchesCurrentTrip => Header is { Trip: var trip } && Itinerary is { } plan
+        && trip.Status is not (TripStatusDto.Failed or TripStatusDto.Generating)
+        && string.Equals(plan.PlannedDestination, trip.DestinationName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(plan.PlannedCountryCode, trip.DestinationCountryCode, StringComparison.OrdinalIgnoreCase)
+        && plan.Days.Count == Header.Days && Days.Count == Header.Days
+        && Days.Select(d => d.Day.ItineraryDate).SequenceEqual(
+            Enumerable.Range(0, Header.Days).Select(offset => trip.StartDate.AddDays(offset)));
+
+    /// <summary>The whole plan as plain text, for the share sheet. Empty without a plan.</summary>
+    public string ShareText
+    {
+        get
+        {
+            if (!MatchesCurrentTrip || Header is null) return "";
+            var text = new System.Text.StringBuilder();
+            text.AppendLine($"{Header.Destination} · {Header.DateRangeText} ({Header.DurationText})");
+            foreach (var day in Days)
+            {
+                text.AppendLine();
+                text.AppendLine(day.HasTheme ? $"{day.Label}, {day.DateText}: {day.Theme}" : $"{day.Label}, {day.DateText}");
+                if (day.HasWeather) text.AppendLine($"  Weather: {day.WeatherText}");
+                foreach (var stop in day.Stops)
+                {
+                    var line = new System.Text.StringBuilder("  ");
+                    if (stop.HasTimeRange) line.Append(stop.TimeRangeText).Append("  ");
+                    line.Append(stop.Name).Append(" (").Append(stop.Category).Append(')');
+                    if (stop.HasAddress) line.Append(", ").Append(stop.Address);
+                    if (stop.Stop.EstimatedCost is not null) line.Append(". ").Append(stop.CostText);
+                    text.AppendLine(line.ToString());
+                }
+                if (day.CostSummaryText.Length > 0) text.AppendLine($"  {day.CostSummaryText}");
+            }
+            if (HasBudget)
+            {
+                text.AppendLine();
+                text.AppendLine($"Budget: {TripBudgetText}");
+                if (HasTripBudgetDetail) text.AppendLine(TripBudgetDetailText);
+            }
+            text.AppendLine();
+            if (Days.Any(day => day.HasWeather))
+                text.AppendLine("Weather by Open-Meteo (rounded, CC BY 4.0) https://open-meteo.com/en/licence");
+            text.Append("Planned with Triply. AI suggestions: check opening hours, prices and bookings before you go.");
+            return text.ToString();
+        }
+    }
+
+    /// <summary>Opens the device's share sheet with the plan as text.</summary>
+    [RelayCommand]
+    private async Task ShareAsync()
+    {
+        if (share is null || Itinerary is null) return;
+        if (ShareText is not { Length: > 0 } text)
+        {
+            MapError = "This plan may be out of date. Regenerate it before sharing.";
+            return;
+        }
+        MapError = null;
+        bool shared;
+        try { shared = await share.ShareTextAsync($"{Title} trip plan", text); }
+        catch (Exception) { shared = false; }
+        if (!shared) MapError = "Sharing isn't available on this device.";
     }
 
     /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>
