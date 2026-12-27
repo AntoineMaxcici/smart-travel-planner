@@ -242,17 +242,17 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
     private string? loadError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
     private TripItineraryDto? itinerary;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;

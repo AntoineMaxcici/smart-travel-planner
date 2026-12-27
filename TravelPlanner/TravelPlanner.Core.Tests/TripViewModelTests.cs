@@ -147,6 +147,10 @@ public sealed class TripViewModelTests
         var (vm, _) = await PlannedTripAsync(days: 2);
         var before = vm.Stops.Select(s => s.Name).ToArray();
         vm.OpenReplanCommand.Execute(null);
+        // The buttons are enabled once the plan is loaded (they start disabled, before it is).
+        Assert.True(vm.ReplanDayCommand.CanExecute(null));
+        Assert.True(vm.RemoveStopCommand.CanExecute(vm.Stops[0]));
+        Assert.True(vm.SaveStopEditCommand.CanExecute(null));
         api.Inner.FailNextGenerations = 1;
         await vm.ReplanDayCommand.ExecuteAsync(null);
         Assert.True(vm.HasReplanError);
