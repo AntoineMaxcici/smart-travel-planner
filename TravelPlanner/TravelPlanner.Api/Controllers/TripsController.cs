@@ -76,14 +76,14 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<IReadOnlyList<ItineraryRevisionDto>>> ListItineraries(int id,
         CancellationToken cancellationToken)
     {
-        var trip = await MyTrips.AsNoTracking().Select(t => new { t.Id, t.StartDate, t.EndDate })
+        var trip = await MyTrips.AsNoTracking().Select(t => new { t.Id, t.StartDate, t.EndDate, t.DestinationName, t.DestinationCountryCode })
             .SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (trip is null) return TripNotFound();
         var revisions = await database.Itineraries.AsNoTracking().Where(i => i.TripId == id)
             .OrderByDescending(i => i.RevisionNumber)
             .Select(i => new
             {
-                i.Id, i.RevisionNumber, i.IsCurrent, i.Status, i.CreatedAtUtc,
+                i.Id, i.RevisionNumber, i.IsCurrent, i.Status, i.CreatedAtUtc, i.PlannedDestination, i.PlannedCountryCode,
                 FirstDate = i.Days.Min(d => (DateOnly?)d.ItineraryDate),
                 LastDate = i.Days.Max(d => (DateOnly?)d.ItineraryDate),
                 DayCount = i.Days.Count, StopCount = i.Days.Sum(d => d.Stops.Count)
@@ -91,7 +91,8 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
             .ToListAsync(cancellationToken);
         return revisions.Select(r => new ItineraryRevisionDto(r.Id, r.RevisionNumber, r.IsCurrent,
             r.Status == ItineraryStatus.Saved, r.CreatedAtUtc, r.FirstDate, r.LastDate, r.DayCount, r.StopCount,
-            !r.IsCurrent && MatchesDates(r.FirstDate, r.LastDate, r.DayCount, trip.StartDate, trip.EndDate))).ToList();
+            !r.IsCurrent && MatchesDestination(r.PlannedDestination, r.PlannedCountryCode, trip.DestinationName, trip.DestinationCountryCode)
+                && MatchesDates(r.FirstDate, r.LastDate, r.DayCount, trip.StartDate, trip.EndDate))).ToList();
     }
 
     // Makes an older version the current plan again (POST /api/trips/{id}/itineraries/{itineraryId}/restore).
@@ -109,13 +110,15 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         var dates = await database.Itineraries.AsNoTracking().Where(i => i.Id == itineraryId && i.TripId == id)
             .Select(i => new
             {
-                i.IsCurrent, First = i.Days.Min(d => (DateOnly?)d.ItineraryDate),
+                i.IsCurrent, i.PlannedDestination, i.PlannedCountryCode, First = i.Days.Min(d => (DateOnly?)d.ItineraryDate),
                 Last = i.Days.Max(d => (DateOnly?)d.ItineraryDate), Count = i.Days.Count
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (dates is null) return NotFound(new ApiError("This version of the plan wasn't found."));
         if (!dates.IsCurrent)
         {
+            if (!MatchesDestination(dates.PlannedDestination, dates.PlannedCountryCode, trip.DestinationName, trip.DestinationCountryCode))
+                return BadRequest(new ApiError("This plan's destination is different or unknown. Please regenerate it."));
             if (!MatchesDates(dates.First, dates.Last, dates.Count, trip.StartDate, trip.EndDate))
                 return BadRequest(new ApiError(OtherDatesMessage));
             // One statement each, in this order: the database allows only one current version per trip.
@@ -128,10 +131,14 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
             trip.UpdatedAtUtc = UtcNow();
             await database.SaveChangesAsync(cancellationToken);
         }
-        await edit.CommitAsync(cancellationToken);
         var restored = await CurrentItinerary(id).AsNoTracking().SingleAsync(cancellationToken);
+        await edit.CommitAsync(cancellationToken);
         return restored.ToDto();
     }
+
+    private static bool MatchesDestination(string? name, string? code, string current, string? country) =>
+        !string.IsNullOrWhiteSpace(name) && string.Equals(name, current, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(code, country, StringComparison.OrdinalIgnoreCase);
 
     // A version fits the trip when it has one day for each date of the trip, from the first to the last.
     private static bool MatchesDates(DateOnly? first, DateOnly? last, int dayCount, DateOnly start, DateOnly end) =>
