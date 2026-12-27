@@ -361,18 +361,24 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     {
         if (!CanReplanSelectedDay) return;
         ReplanNote = "";
+        ReplanError = null;
         PlanChangeError = null;
         IsReplanOpen = true;
     }
 
     [RelayCommand]
-    private void CloseReplan() => IsReplanOpen = false;
+    private void CloseReplan()
+    {
+        IsReplanOpen = false;
+        ReplanError = null;
+    }
 
     /// <summary>Plans the selected day again with AI and the optional wishes; the other days stay as they are.</summary>
     [RelayCommand(CanExecute = nameof(CanChangePlan))]
     private async Task ReplanDayAsync(CancellationToken cancellationToken)
     {
         if (SelectedDay is not { } day || Itinerary is not { } before || !CanChangePlan() || !CanReplanSelectedDay) return;
+        ReplanError = null;
         var note = string.IsNullOrWhiteSpace(ReplanNote) ? null : ReplanNote.Trim();
         if (note?.Length > ReplanDayRequest.MaximumNoteLength) note = note[..ReplanDayRequest.MaximumNoteLength];
         isReplanningDay = true;
@@ -385,6 +391,12 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
                     ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
             }, cancellationToken);
             if (!HasPlanChangeError) IsReplanOpen = false;
+            else
+            {
+                // Shown inside the box, next to the button that was pressed.
+                ReplanError = PlanChangeError;
+                PlanChangeError = null;
+            }
         }
         finally
         {
@@ -392,6 +404,10 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             OnPropertyChanged(nameof(ReplanBusyText));
         }
     }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReplanError))]
+    private string? replanError;
+    public bool HasReplanError => !string.IsNullOrWhiteSpace(ReplanError);
 
     // The stop being edited, and the panel's fields as typed.
     private StopCardViewModel? editingStop;

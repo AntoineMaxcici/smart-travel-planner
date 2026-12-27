@@ -285,6 +285,8 @@
                                            IsEnabled="{Binding IsNotChangingPlan}" ReturnCommand="{Binding ReplanDayCommand}"
                                            AutomationId="ReplanNoteEntry" />
                                 </Border>
+                                <Label Text="{Binding ReplanError}" IsVisible="{Binding HasReplanError}" Style="{StaticResource TvError}"
+                                       AutomationId="ReplanError" />
                                 <HorizontalStackLayout Spacing="8">
                                     <Button Text="Replan" Command="{Binding ReplanDayCommand}" BackgroundColor="{StaticResource TourvexTeal}"
                                             TextColor="White" CornerRadius="19" HeightRequest="38" Padding="20,0"

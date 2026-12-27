@@ -158,9 +158,14 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
             new ReplanDayRequest { Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim() }, cancellationToken);
         if (!response.IsSuccessStatusCode && response.StatusCode is not HttpStatusCode.Unauthorized)
         {
-            var fallback = response.StatusCode == HttpStatusCode.TooManyRequests
-                ? "You've planned a lot recently. Please wait a while and try again."
-                : "This day couldn't be planned again. Your plan wasn't changed.";
+            var fallback = response.StatusCode switch
+            {
+                HttpStatusCode.TooManyRequests => "You've planned a lot recently. Please wait a while and try again.",
+                // A server without this endpoint answers 404 or 405 with no message of its own.
+                HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed =>
+                    "The server doesn't support replanning a day yet. It needs the latest update.",
+                _ => "This day couldn't be planned again. Your plan wasn't changed."
+            };
             throw new TripsApiException(await ReadErrorAsync(response, fallback, cancellationToken));
         }
         await EnsureSuccessAsync(response, "This day couldn't be planned again. Your plan wasn't changed.", cancellationToken);

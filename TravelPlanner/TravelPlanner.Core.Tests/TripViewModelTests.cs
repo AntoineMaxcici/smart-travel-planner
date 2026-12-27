@@ -149,8 +149,11 @@ public sealed class TripViewModelTests
         vm.OpenReplanCommand.Execute(null);
         api.Inner.FailNextGenerations = 1;
         await vm.ReplanDayCommand.ExecuteAsync(null);
-        Assert.True(vm.HasPlanChangeError);
+        Assert.True(vm.HasReplanError);
+        Assert.False(vm.HasPlanChangeError);
         Assert.True(vm.IsReplanOpen);
+        vm.CloseReplanCommand.Execute(null);
+        Assert.False(vm.HasReplanError);
         Assert.Equal(before, vm.Stops.Select(s => s.Name));
     }
 
