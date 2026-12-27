@@ -52,7 +52,7 @@ public sealed class FakeTripsApi : ITripsApi
         Add("Reykjavík", "IS", today.AddDays(-20), today.AddDays(-15), TripBudgetLevel.High, TripStatusDto.Ready, [4], "Northern lights tour.");
         // Ready trips already have a saved plan, like trips planned earlier with the real API.
         foreach (var trip in trips.Where(t => t.Status == TripStatusDto.Ready))
-            Remember(trip.Id, itineraries[trip.Id] = new TripItineraryDto(nextItineraryId++, 1, IsSaved: true, SampleDays(trip)));
+            Remember(trip.Id, itineraries[trip.Id] = new TripItineraryDto(nextItineraryId++, 1, IsSaved: true, SampleDays(trip), trip.DestinationName, trip.DestinationCountryCode));
     }
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -174,7 +174,7 @@ public sealed class FakeTripsApi : ITripsApi
                 throw new TripsApiException("The itinerary service took too long to respond. Please try again.");
             }
             var revision = versions.TryGetValue(id, out var previous) ? previous.Max(v => v.Itinerary.RevisionNumber) + 1 : 1;
-            var itinerary = new TripItineraryDto(nextItineraryId++, revision, IsSaved: false, SampleDays(trip));
+            var itinerary = new TripItineraryDto(nextItineraryId++, revision, IsSaved: false, SampleDays(trip), trip.DestinationName, trip.DestinationCountryCode);
             itineraries[id] = itinerary;
             Remember(id, itinerary);
             SetStatus(id, TripStatusDto.Ready);
@@ -239,7 +239,7 @@ public sealed class FakeTripsApi : ITripsApi
                 ?? throw new TripsApiException("This version of the plan wasn't found.");
             if (itineraries.GetValueOrDefault(id)?.ItineraryId == itineraryId) return version;
             if (!FitsDates(version, trip))
-                throw new TripsApiException("This version was planned for different dates. Change the trip's dates back to restore it, or plan the trip again.");
+                throw new TripsApiException("This version was planned for different dates or destination. Change the trip's dates back to restore it, or plan the trip again.");
             itineraries[id] = version;
             SetStatus(id, TripStatusDto.Ready);
             return version;
@@ -248,6 +248,8 @@ public sealed class FakeTripsApi : ITripsApi
 
     // Like the API: a version fits when it has one day for each date of the trip.
     private static bool FitsDates(TripItineraryDto itinerary, TripDetailDto trip) =>
+        string.Equals(itinerary.PlannedDestination, trip.DestinationName, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(itinerary.PlannedCountryCode, trip.DestinationCountryCode, StringComparison.OrdinalIgnoreCase) &&
         itinerary.Days.Count == trip.EndDate.DayNumber - trip.StartDate.DayNumber + 1
         && itinerary.Days.Min(d => d.ItineraryDate) == trip.StartDate && itinerary.Days.Max(d => d.ItineraryDate) == trip.EndDate;
 

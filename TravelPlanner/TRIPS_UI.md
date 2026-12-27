@@ -59,7 +59,7 @@ or any app that takes text.
 
 **Weather.** Each day shows the forecast at the destination, e.g. "Partly cloudy · 18° / 11° · 20% chance of rain",
 from [Open-Meteo](https://open-meteo.com) (`OpenMeteoWeatherService`, free for non-commercial use, no key). The place is
-the middle of the plan's stops, or the destination found by name when no stop has coordinates. Forecasts only exist up
+the day's first located stop, or the destination found by name when that day has no coordinates. Forecasts only exist up
 to 16 days ahead, so days further away (and past days) show none. The forecast loads after the plan is on screen; if it
 fails (no connection, a timeout), the days simply have no forecast. Only the destination's coordinates or name are sent.
 
