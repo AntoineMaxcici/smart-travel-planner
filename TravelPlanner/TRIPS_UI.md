@@ -101,6 +101,9 @@ total per currency and counts the stops that have no price. The card shows:
 - one line per day with its stop count and total ("$60", "Free", "No prices yet"), and a bar comparing it to the most
   expensive day. Tapping a line opens that day, like the day buttons;
 - "2 stops in this trip have no price, so the real total may be higher." when some stops have no cost.
+- **By kind of stop** (`BudgetLineViewModel.ByCategory`): the three biggest kinds of stop by the stop's category,
+  ignoring case, with a bar for their share of the total and the rest as "Everything else". Shown when every price uses
+  one currency and at least two kinds cost something.
 
 Prices in more than one currency (say USD and LBP) are shown side by side ("$40 + 1,500 LBP") and the bars are hidden,
 because amounts in different currencies can't be compared. Flights and hotels aren't included: the plan only prices the
