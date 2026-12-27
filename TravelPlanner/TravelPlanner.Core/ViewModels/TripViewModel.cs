@@ -379,12 +379,20 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         if (!opened) MapError = $"Google Maps couldn't be opened for {day.Label} on this device.";
     }
 
+    private bool MatchesCurrentTrip => Header is { Trip: var trip } && Itinerary is { } plan
+        && trip.Status is not (TripStatusDto.Failed or TripStatusDto.Generating)
+        && string.Equals(plan.PlannedDestination, trip.DestinationName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(plan.PlannedCountryCode, trip.DestinationCountryCode, StringComparison.OrdinalIgnoreCase)
+        && plan.Days.Count == Header.Days && Days.Count == Header.Days
+        && Days.Select(d => d.Day.ItineraryDate).SequenceEqual(
+            Enumerable.Range(0, Header.Days).Select(offset => trip.StartDate.AddDays(offset)));
+
     /// <summary>The whole plan as plain text, for the share sheet. Empty without a plan.</summary>
     public string ShareText
     {
         get
         {
-            if (Itinerary is null || Header is null) return "";
+            if (!MatchesCurrentTrip || Header is null) return "";
             var text = new System.Text.StringBuilder();
             text.AppendLine($"{Header.Destination} · {Header.DateRangeText} ({Header.DurationText})");
             foreach (var day in Days)
@@ -410,6 +418,8 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
                 if (HasTripBudgetDetail) text.AppendLine(TripBudgetDetailText);
             }
             text.AppendLine();
+            if (Days.Any(day => day.HasWeather))
+                text.AppendLine("Weather by Open-Meteo (rounded, CC BY 4.0) https://open-meteo.com/en/licence");
             text.Append("Planned with Triply. AI suggestions: check opening hours, prices and bookings before you go.");
             return text.ToString();
         }
@@ -419,7 +429,12 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [RelayCommand]
     private async Task ShareAsync()
     {
-        if (share is null || ShareText is not { Length: > 0 } text) return;
+        if (share is null || Itinerary is null) return;
+        if (ShareText is not { Length: > 0 } text)
+        {
+            MapError = "This plan may be out of date. Regenerate it before sharing.";
+            return;
+        }
         MapError = null;
         bool shared;
         try { shared = await share.ShareTextAsync($"{Title} trip plan", text); }

@@ -433,6 +433,44 @@ public sealed class StopCardViewModelTests
         finally { CultureInfo.CurrentCulture = previous; }
     }
 
+    [Theory]
+    [InlineData("Rome", 0)]
+    [InlineData("Lisbon", 1)]
+    public async Task SharingRefusesStalePlan(string destination, int offset)
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        await api.Inner.SaveTripAsync(trip.Id, new TripRequest
+        {
+            DestinationName = destination, StartDate = trip.StartDate.AddDays(offset),
+            EndDate = trip.EndDate.AddDays(offset), BudgetLevel = trip.BudgetLevel, InterestIds = [1]
+        }, regenerate: false);
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Empty(vm.ShareText);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
+    [Fact]
+    public async Task FailedRegenerationBlocksSharingEvenIfDatesAreUnchanged()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        api.Inner.FailNextGenerations = 1;
+        await Assert.ThrowsAsync<TripsApiException>(() => api.Inner.GenerateItineraryAsync(trip.Id));
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.ShareCommand.ExecuteAsync(null);
+        Assert.Empty(share.Shared);
+        Assert.Contains("Regenerate", vm.MapError);
+    }
+
     [Fact]
     public async Task SharingSendsTheWholePlanAsText()
     {
@@ -464,6 +502,8 @@ public sealed class StopCardViewModelTests
             Assert.Contains($"Budget: {vm.TripBudgetText}", lines);
             Assert.StartsWith("Planned with Triply.", lines[^1]);
 
+            vm.Days[0].Weather = new DayWeather(trip.StartDate, 0, 18, 12, 10);
+            Assert.Contains("https://open-meteo.com/en/licence", vm.ShareText);
             share.Result = false;
             await vm.ShareCommand.ExecuteAsync(null);
             Assert.Equal("Sharing isn't available on this device.", vm.MapError);
