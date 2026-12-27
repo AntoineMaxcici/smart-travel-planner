@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -395,26 +395,41 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
-        WeatherLoad = LoadWeatherAsync(value, Header?.Destination);
+        WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
     }
 
     // The forecast is a bonus: without a connection, or for a trip more than 16 days away, the days simply show none.
     private async Task LoadWeatherAsync(TripItineraryDto plan, string? destination)
     {
         if (weather is null || plan.Days.Count == 0) return;
-        try
+        // Forecast at the first located stop of each day, never between two distant cities.
+        var groups = Days.GroupBy(day => day.Stops.FirstOrDefault(s => s.HasLocation)?.Stop is { } stop
+            ? (stop.DisplayLatitude!.Value, stop.DisplayLongitude!.Value) : ((double, double)?)null).ToArray();
+        foreach (var group in groups)
         {
-            var located = plan.Days.SelectMany(d => d.Stops).Select(s => new StopCardViewModel(s)).Where(s => s.HasLocation).ToList();
-            var place = located.Count > 0
-                ? (located.Average(s => s.Stop.DisplayLatitude!.Value), located.Average(s => s.Stop.DisplayLongitude!.Value))
-                : destination is null ? null : await weather.FindAsync(destination);
-            if (place is not { } where) return;
-            var forecast = await weather.GetForecastAsync(where.Item1, where.Item2,
-                plan.Days.Min(d => d.ItineraryDate), plan.Days.Max(d => d.ItineraryDate));
-            if (!ReferenceEquals(Itinerary, plan)) return; // Another plan is on screen now.
-            foreach (var day in Days) day.Weather = forecast.FirstOrDefault(f => f.Date == day.Day.ItineraryDate);
+            if (!ReferenceEquals(Itinerary, plan)) return;
+            try
+            {
+                var location = group.Key ?? (destination is null ? null : await weather.FindAsync(destination));
+                if (location is not { } where) continue;
+                var forecast = await weather.GetForecastAsync(where.Item1, where.Item2,
+                    group.Min(d => d.Day.ItineraryDate), group.Max(d => d.Day.ItineraryDate));
+                if (!ReferenceEquals(Itinerary, plan)) return;
+                foreach (var day in group) day.Weather = forecast.FirstOrDefault(f => f.Date == day.Day.ItineraryDate);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or NotSupportedException)
+            {
+                // A missing forecast for one city shouldn't hide another city's weather.
+            }
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or NotSupportedException) { }
+    }
+
+    [RelayCommand]
+    private async Task OpenWeatherSourceAsync()
+    {
+        try { if (await launcher.OpenAsync(new Uri("https://open-meteo.com/en/licence"))) return; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        MapError = "Couldn't open the Open-Meteo licence.";
     }
 
     private void UpdateBudget()
