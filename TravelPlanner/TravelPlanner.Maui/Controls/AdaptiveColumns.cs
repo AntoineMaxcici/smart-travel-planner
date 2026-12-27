@@ -36,7 +36,7 @@ public sealed class AdaptiveColumns : Layout
     public double ColumnSpacing { get => (double)GetValue(ColumnSpacingProperty); set => SetValue(ColumnSpacingProperty, value); }
     public double RowSpacing { get => (double)GetValue(RowSpacingProperty); set => SetValue(RowSpacingProperty, value); }
 
-    /// <summary>True after the last layout pass used two columns.</summary>
+    /// <summary>True when the last measure chose two columns.</summary>
     public bool IsWide { get; internal set; }
 
     protected override ILayoutManager CreateLayoutManager() => new AdaptiveColumnsManager(this);
@@ -57,9 +57,12 @@ internal sealed class AdaptiveColumnsManager(AdaptiveColumns layout) : LayoutMan
         var padding = layout.Padding;
         var (width, height) = Place(widthConstraint - padding.HorizontalThickness, origin: null);
         var measuredWidth = double.IsInfinity(widthConstraint) ? width + padding.HorizontalThickness : widthConstraint;
+        // IView reports an unset size as NaN, which ResolveConstraints expects. WidthRequest and HeightRequest would give -1,
+        // a negative size that crashes the app on Windows.
+        IView view = layout;
         return new Size(
-            ResolveConstraints(widthConstraint, layout.WidthRequest, measuredWidth, layout.MinimumWidthRequest, layout.MaximumWidthRequest),
-            ResolveConstraints(heightConstraint, layout.HeightRequest, height + padding.VerticalThickness, layout.MinimumHeightRequest, layout.MaximumHeightRequest));
+            ResolveConstraints(widthConstraint, view.Width, measuredWidth, view.MinimumWidth, view.MaximumWidth),
+            ResolveConstraints(heightConstraint, view.Height, height + padding.VerticalThickness, view.MinimumHeight, view.MaximumHeight));
     }
 
     public override Size ArrangeChildren(Rect bounds)
@@ -69,15 +72,19 @@ internal sealed class AdaptiveColumnsManager(AdaptiveColumns layout) : LayoutMan
         return bounds.Size;
     }
 
-    // Measures every visible child for its slot and, when origin is given, arranges it there.
+    // Measures every visible child for its slot or, when origin is given, arranges it there with the sizes already measured.
+    // Arranging must not measure again: on a scaled display Windows arranges a pixel wider than it measured, so measuring
+    // there changes the children's sizes and starts the layout over until WinUI stops the app ("Layout cycle detected").
     // Returns the widest child (for an unconstrained width) and the total height.
     private (double Width, double Height) Place(double width, Point? origin)
     {
         var children = layout.Children.Where(child => child.Visibility != Visibility.Collapsed).ToList();
         if (children.Count == 0) return (0, 0);
         var rowSpacing = Math.Max(0, layout.RowSpacing);
-        var wide = !double.IsInfinity(width) && width >= layout.Breakpoint;
-        layout.IsWide = wide;
+        Size SizeOf(IView child, double childWidth) =>
+            origin is null ? child.Measure(childWidth, double.PositiveInfinity) : child.DesiredSize;
+        if (origin is null) layout.IsWide = !double.IsInfinity(width) && width >= layout.Breakpoint;
+        var wide = layout.IsWide;
         var widest = 0.0;
 
         if (!wide)
@@ -85,7 +92,7 @@ internal sealed class AdaptiveColumnsManager(AdaptiveColumns layout) : LayoutMan
             var y = 0.0;
             foreach (var child in children)
             {
-                var size = child.Measure(width, double.PositiveInfinity);
+                var size = SizeOf(child, width);
                 widest = Math.Max(widest, size.Width);
                 var slotWidth = double.IsInfinity(width) ? size.Width : width;
                 if (origin is { } at) child.Arrange(new Rect(at.X, at.Y + y, slotWidth, size.Height));
@@ -103,14 +110,14 @@ internal sealed class AdaptiveColumnsManager(AdaptiveColumns layout) : LayoutMan
             if (child is BindableObject bindable && AdaptiveColumns.GetSpan(bindable))
             {
                 var top = Math.Max(left, right);
-                var size = child.Measure(width, double.PositiveInfinity);
+                var size = SizeOf(child, width);
                 if (origin is { } at) child.Arrange(new Rect(at.X, at.Y + top, width, size.Height));
                 left = right = top + size.Height + rowSpacing;
                 continue;
             }
             var inSecond = child is BindableObject placed && AdaptiveColumns.GetColumn(placed) == 1;
             var columnWidth = inSecond ? second : first;
-            var measured = child.Measure(columnWidth, double.PositiveInfinity);
+            var measured = SizeOf(child, columnWidth);
             if (origin is { } point)
             {
                 var x = inSecond ? first + spacing : 0;

@@ -114,6 +114,21 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripItineraryDto>(response, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ItineraryRevisionDto>> GetItineraryVersionsAsync(int id,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await client.GetAsync($"api/trips/{id}/itineraries", cancellationToken);
+        await EnsureSuccessAsync(response, "Earlier versions of this plan couldn't be loaded. Please try again.", cancellationToken);
+        return await ReadAsync<List<ItineraryRevisionDto>>(response, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsync($"api/trips/{id}/itineraries/{itineraryId}/restore", content: null, cancellationToken);
+        await EnsureSuccessAsync(response, "This version couldn't be restored. Please try again.", cancellationToken);
+        return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
     // 401 means the session ended: BearerTokenHandler has already signed the user out, so the app returns to login.
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, string fallback, CancellationToken cancellationToken)
     {

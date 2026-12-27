@@ -63,6 +63,9 @@ public static class MauiProgram
         builder.Services.AddTransient<NewTripViewModel>();
         builder.Services.AddTransient<TripViewModel>();
         builder.Services.AddTransient<EditTripViewModel>();
+        builder.Services.AddSingleton(new TripMapAddress(new Uri(ApiSettings.BaseAddress, "trip-map")));
+        builder.Services.AddTransient<TripMapViewModel>();
+        builder.Services.AddTransient<TripVersionsViewModel>();
         builder.Services.AddTransient<LoginPage>();
         builder.Services.AddTransient<RegisterPage>();
         builder.Services.AddTransient<ConfirmEmailPage>();
@@ -71,6 +74,8 @@ public static class MauiProgram
         builder.Services.AddTransient<NewTripPage>();
         builder.Services.AddTransient<TripPage>();
         builder.Services.AddTransient<EditTripPage>();
+        builder.Services.AddTransient<TripMapPage>();
+        builder.Services.AddTransient<TripVersionsPage>();
         builder.Services.AddTransient<AppShell>();
 #if DEBUG
         builder.Logging.AddDebug();

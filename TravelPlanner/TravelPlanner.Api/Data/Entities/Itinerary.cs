@@ -1,4 +1,4 @@
-﻿namespace TravelPlanner.Api.Data.Entities;
+namespace TravelPlanner.Api.Data.Entities;
 
 public class Itinerary
 {
@@ -10,6 +10,9 @@ public class Itinerary
     public int? GenerationRunId { get; set; }
     public GenerationRun? GenerationRun { get; set; }
 
+    // Null on legacy plans whose original destination cannot be verified.
+    public string? PlannedDestination { get; set; }
+    public string? PlannedCountryCode { get; set; }
     public int RevisionNumber { get; set; }
     public ItineraryStatus Status { get; set; } = ItineraryStatus.Draft;
     public bool IsCurrent { get; set; }
