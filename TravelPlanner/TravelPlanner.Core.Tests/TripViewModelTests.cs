@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -445,7 +445,7 @@ public sealed class StopCardViewModelTests
         var single = vm.TripBudget.SingleCurrency;
         Assert.NotNull(single);
         Assert.Equal(single.Amount > 0 && vm.BudgetCategories.Count > 1, vm.HasBudgetCategories);
-        Assert.Equal((double)vm.BudgetCategories.Sum(l => l.Share), 1d, 6);
+        Assert.Equal(1d, vm.BudgetCategories.Sum(l => l.Share), 6);
     }
 
     [Fact]
