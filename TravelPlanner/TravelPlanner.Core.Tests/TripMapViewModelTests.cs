@@ -203,5 +203,7 @@ public sealed class TripMapViewModelTests
         public Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ItineraryRevisionDto>> GetItineraryVersionsAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

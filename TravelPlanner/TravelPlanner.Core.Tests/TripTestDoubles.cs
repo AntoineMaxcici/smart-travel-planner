@@ -110,6 +110,20 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.SaveItineraryAsync(id, cancellationToken);
     }
 
+    public int RestoreCalls { get; private set; }
+    public async Task<IReadOnlyList<ItineraryRevisionDto>> GetItineraryVersionsAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.GetItineraryVersionsAsync(id, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default)
+    {
+        RestoreCalls++;
+        await BeforeAsync();
+        return await Inner.RestoreItineraryAsync(id, itineraryId, cancellationToken);
+    }
+
     // Adds a trip through the fake so it gets a real ID, starting the given number of days from TripTestData.Today.
     public TripDetailDto Seed(string destination, int startInDays, int days = 3, params int[] interestIds) =>
         Inner.CreateTripAsync(new TripRequest
@@ -136,6 +150,8 @@ internal sealed class StubNavigation : INavigationService
     public Task GoToEditTripAsync(int tripId) { EditsOpened.Add(tripId); return Task.CompletedTask; }
     public List<int> MapsOpened { get; } = [];
     public Task GoToTripMapAsync(int tripId) { MapsOpened.Add(tripId); return Task.CompletedTask; }
+    public List<int> VersionsOpened { get; } = [];
+    public Task GoToTripVersionsAsync(int tripId) { VersionsOpened.Add(tripId); return Task.CompletedTask; }
     public Task GoToTripAsync(int tripId, bool replaceCurrent = false) { TripsOpened.Add((tripId, replaceCurrent)); return Task.CompletedTask; }
     public Task GoToNewTripAsync() { NewTripCalls++; return Task.CompletedTask; }
     public Task GoBackAsync() { BackCalls++; return Task.CompletedTask; }

@@ -182,6 +182,29 @@ public sealed class TripsApiTests
         Assert.Equal("access-token", session.RejectedToken);
         Assert.Null(session.Token);
     }
+
+    [Fact]
+    public async Task PlanHistoryCallsTheVersionEndpointsAndShowsTheServersRefusal()
+    {
+        var requests = new List<string>();
+        var versions = new[] { new ItineraryRevisionDto(9, 2, true, false, new DateTime(2026, 11, 21, 9, 0, 0, DateTimeKind.Utc),
+            new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 4), 4, 14, false) };
+        using var client = Client(request =>
+        {
+            requests.Add($"{request.Method} {request.RequestUri!.PathAndQuery}");
+            return Task.FromResult(request.Method == HttpMethod.Get
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(versions) }
+                : new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("{\"message\":\"This version was planned for different dates.\"}", Encoding.UTF8, "application/json")
+                });
+        });
+        var api = new TripsApi(client);
+        Assert.Equal(versions, await api.GetItineraryVersionsAsync(5));
+        var refused = await Assert.ThrowsAsync<TripsApiException>(() => api.RestoreItineraryAsync(5, 7));
+        Assert.Equal("This version was planned for different dates.", refused.Message);
+        Assert.Equal(["GET /api/trips/5/itineraries", "POST /api/trips/5/itineraries/7/restore"], requests);
+    }
 }
 
 public sealed class FakeTripsApiTests

@@ -380,6 +380,12 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("PlannedCountryCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PlannedDestination")
+                        .HasColumnType("text");
+
                     b.Property<int>("RevisionNumber")
                         .HasColumnType("integer");
 

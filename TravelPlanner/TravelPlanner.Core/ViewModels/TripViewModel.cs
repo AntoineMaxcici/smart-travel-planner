@@ -293,6 +293,10 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [RelayCommand]
     private Task OpenTripMapAsync() => HasItinerary ? navigation.GoToTripMapAsync(TripId) : Task.CompletedTask;
 
+    /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>
+    [RelayCommand]
+    private Task OpenVersionsAsync() => HasItinerary ? navigation.GoToTripVersionsAsync(TripId) : Task.CompletedTask;
+
     private void ShowItinerary(TripItineraryDto? value)
     {
         var previousDay = SelectedDay?.DayNumber;

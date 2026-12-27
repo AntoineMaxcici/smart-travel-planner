@@ -66,7 +66,7 @@ public static class TripMapping
                 EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious,
                 GoogleMapsUri = SafeMapsLink(s.Place?.GoogleMapsUri)
             }).ToArray()
-        }).ToArray());
+        }).ToArray(), itinerary.PlannedDestination, itinerary.PlannedCountryCode);
 
     // Only an absolute HTTPS link is passed to the app, which opens it in the browser or Maps.
     private static string? SafeMapsLink(string? link) =>

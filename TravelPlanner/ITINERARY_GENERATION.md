@@ -93,6 +93,12 @@ A new revision is saved as a **draft** (`ItineraryStatus.Draft`). The app's Trip
 
 Generating again creates a new draft revision that replaces the saved one as current; the older revision stays stored.
 
+### Plan history
+
+- `GET /api/trips/{id}/itineraries` lists every revision, newest first: `itineraryId`, `revisionNumber`, `isCurrent`, `isSaved`, `createdAtUtc`, `firstDate`, `lastDate`, `dayCount`, `stopCount` and `canRestore`.
+- `POST /api/trips/{id}/itineraries/{itineraryId}/restore` (no body) makes that revision current and returns it in the same shape as `GET /api/trips/{id}/itinerary`. It keeps its own saved or draft state, and the trip becomes `Ready` (also after a failed generation). Restoring the current revision changes nothing.
+- A revision can only be restored when it has one day for each date of the trip as it is now; after the dates were edited, older revisions answer 400 with a readable message, and `canRestore` is false. It returns 409 while the trip is generating, and 404 for a revision of another trip or user.
+
 Failures return `{ "generationRunId": 123, "code": "Timeout", "message": "Itinerary generation took too long. Please try again." }`. The app can show `message`. HTTP statuses are 504 for timeout, 502 for invalid/blocked output, 429 for provider quota, and 503 for unavailable/unconfigured services. Provider payloads and exception details are not returned or logged.
 
 `IPlacesEnricher.EnrichAsync(Itinerary, CancellationToken)` receives the saved aggregate, including stop IDs, inside the publication transaction. The workflow saves its modifications before marking success. The registered implementation is `PlacesEnricher` (Google Places lookups and stop ordering, see [PLACES_ENRICHMENT.md](PLACES_ENRICHMENT.md)); `NoOpPlacesEnricher` remains for tests. Enrichers must honor cancellation and should avoid irreversible external writes because database rollback cannot undo those.
