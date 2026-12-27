@@ -25,6 +25,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
         Trip trip;
         GenerationRun run;
         TripInput input;
+        // A run cut off by an API restart would otherwise block this trip with a permanent 409.
+        await InterruptedGenerations.RecoverAsync(database, clock, userId, cancellationToken);
         // The row lock serializes claims and edits. Commit Pending before external work starts.
         await using (var claim = await database.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -91,6 +93,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             // Publish the new revision atomically. Rollback preserves the previous current revision
             // if saving/enrichment fails; the Pending run remains available for failure recording.
             await using var publish = await database.Database.BeginTransactionAsync(deadline.Token);
+            if (!await LockPendingAsync(run.Id, deadline.Token))
+                return new(409, new ApiError(InterruptedGenerations.Message));
             var revision = (await database.Itineraries.Where(i => i.TripId == id)
                 .MaxAsync(i => (int?)i.RevisionNumber, deadline.Token) ?? 0) + 1;
             await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
@@ -156,6 +160,12 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             logger.LogWarning("Generation run {RunId} failed ({Code}).", run.Id, failure);
             database.ChangeTracker.Clear();
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await using var recordFailure = await database.Database.BeginTransactionAsync(cleanup.Token);
+            if (!await LockPendingAsync(run.Id, cleanup.Token))
+            {
+                if (cancelled) throw;
+                return new(409, new ApiError(InterruptedGenerations.Message));
+            }
             var savedRun = await database.GenerationRuns.Include(r => r.Trip).SingleAsync(r => r.Id == run.Id, cleanup.Token);
             savedRun.Trip.Status = TripStatus.Failed;
             savedRun.Trip.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
@@ -163,6 +173,7 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             savedRun.ErrorCode = cancelled ? "Cancelled" : failure.ToString();
             savedRun.ErrorMessage = message;
             await database.SaveChangesAsync(cleanup.Token);
+            await recordFailure.CommitAsync(cleanup.Token);
             if (cancelled) throw;
             var status = failure switch
             {
@@ -175,6 +186,16 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
 
     private static bool IsBadJson(Exception error) => error is JsonException
         || error is ItineraryGenerationException { Failure: GenerationFailure.InvalidResponse };
+
+    // Recovery updates this same row first. The lock keeps the ownership check
+    // valid until the transaction finishes publishing or recording a failure.
+    private async Task<bool> LockPendingAsync(int runId, CancellationToken cancellationToken)
+    {
+        var current = await database.GenerationRuns.FromSqlInterpolated(
+            $"SELECT * FROM \"GenerationRuns\" WHERE \"Id\" = {runId} FOR UPDATE")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        return current?.Status == GenerationStatus.Pending;
+    }
 
     private void Complete(GenerationRun run, GenerationStatus status, Stopwatch elapsed)
     {
