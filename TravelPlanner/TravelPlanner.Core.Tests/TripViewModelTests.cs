@@ -411,6 +411,68 @@ public sealed class StopCardViewModelTests
     }
 
     [Fact]
+    public void DirectionsGoThroughTheDaysStopsInVisitingOrder()
+    {
+        ItineraryStopDto At(int order, string name, double? latitude = null, double? longitude = null, string? address = null) =>
+            Stop(address: address) with { SortOrder = order, DisplayName = name, DisplayLatitude = latitude, DisplayLongitude = longitude };
+        var day = new ItineraryDayDto
+        {
+            DayNumber = 1, ItineraryDate = new DateOnly(2026, 12, 22), Theme = null, Notes = null,
+            // Out of order on purpose: directions follow SortOrder.
+            Stops = [At(3, "Castle", 38.7139, -9.1334), At(1, "Market", 38.7071, -9.1456), At(2, "Tile Museum", address: "Rua Augusta 1")]
+        };
+        var uri = new TripDayViewModel(day).DirectionsUri!;
+        Assert.Equal("https://www.google.com/maps/dir/?api=1&origin=38.7071%2C-9.1456&destination=38.7139%2C-9.1334"
+            + "&waypoints=Tile%20Museum%2C%20Rua%20Augusta%201", uri.AbsoluteUri);
+
+        var two = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456), At(2, "Castle", 38.7139, -9.1334)] });
+        Assert.DoesNotContain("waypoints", two.DirectionsUri!.AbsoluteUri);
+        var one = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456)] });
+        Assert.Null(one.DirectionsUri);
+        Assert.False(one.HasDirections);
+    }
+
+    [Theory]
+    [InlineData(5, 1)]
+    [InlineData(6, 2)]
+    public void MobileDirectionsKeepEveryStopInOrder(int count, int segments)
+    {
+        var stops = Enumerable.Range(1, count).Select(i => Stop() with
+        {
+            SortOrder = i, DisplayName = $"Stop{i}", DisplayAddress = null,
+            DisplayLatitude = null, DisplayLongitude = null
+        }).ToArray();
+        var day = new ItineraryDayDto { DayNumber = 1, ItineraryDate = default, Theme = null, Notes = null, Stops = stops };
+        var legs = new TripDayViewModel(day).Directions;
+        Assert.Equal(segments, legs.Count);
+        Assert.EndsWith("origin=Stop1&destination=Stop5&waypoints=Stop2%7CStop3%7CStop4", legs[0].Url.AbsoluteUri);
+        if (count == 6) Assert.EndsWith("origin=Stop5&destination=Stop6", legs[1].Url.AbsoluteUri);
+        var longer = day with { Stops = stops.Select(s => s with { DisplayAddress = new string('é', 125) }).ToArray() };
+        var split = new TripDayViewModel(longer).Directions;
+        Assert.Equal(count - 1, split.Count);
+        Assert.All(split, leg => Assert.True(leg.Url.AbsoluteUri.Length <= 2048));
+        Assert.True(new TripDayViewModel(day with { Stops = stops.Select(s => s with { DisplayName = new string('é', 400) }).ToArray() }).RouteTooLong);
+    }
+
+    [Fact]
+    public async Task DirectionsOpenInGoogleMapsOrExplainWhyNot()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1, 3);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        var launcher = new StubLauncher();
+        var vm = new TripViewModel(api, new StubNavigation(), launcher, TripTestData.Clock()) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        await vm.OpenDirectionsCommand.ExecuteAsync(null);
+        Assert.Equal([vm.SelectedDay!.DirectionsUri!], launcher.Opened);
+        Assert.False(vm.HasMapError);
+        launcher.Result = false;
+        await vm.OpenDirectionsCommand.ExecuteAsync(null);
+        Assert.Equal("Google Maps couldn't be opened for Day 1 on this device.", vm.MapError);
+    }
+
+    [Fact]
     public void OpeningHoursShowTheDayOfTheVisit()
     {
         string[] hours = ["Monday: Closed", "Tuesday: 9:00 AM – 6:00 PM", "Wednesday: 9:00 AM – 6:00 PM"];

@@ -71,12 +71,14 @@ public sealed class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = nu
         get
         {
             if (Uri.TryCreate(Stop.GoogleMapsUri, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps) return link;
-            var query = Stop.DisplayLatitude is { } latitude && Stop.DisplayLongitude is { } longitude
-                ? string.Create(CultureInfo.InvariantCulture, $"{latitude:0.######},{longitude:0.######}")
-                : string.Join(", ", new[] { Stop.DisplayName, Stop.DisplayAddress }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            return new Uri("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(query));
+            return new Uri("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(Locate(this)));
         }
     }
+
+    /// <summary>How Google Maps finds the stop: "38.7139,-9.1394", or its name and address.</summary>
+    internal static string Locate(StopCardViewModel card) => card.HasLocation
+        ? string.Create(CultureInfo.InvariantCulture, $"{card.Stop.DisplayLatitude:0.######},{card.Stop.DisplayLongitude:0.######}")
+        : string.Join(", ", new[] { card.Stop.DisplayName, card.Stop.DisplayAddress }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     /// <summary>"Free", "$15", "€12.50", "1,500 LBP", or "Cost not available".</summary>
     public string CostText => FormatCost(Stop.EstimatedCost, Stop.CurrencyCode);
@@ -100,6 +102,8 @@ public sealed class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = nu
     }
 }
 
+public sealed record DirectionLeg(string Label, Uri Url);
+
 /// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
 public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 {
@@ -117,6 +121,36 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
 
     /// <summary>The stops' stored costs added up for this day (per currency).</summary>
     public CostTotals Budget { get; } = CostTotals.Of(day.Stops);
+
+    // Mobile browsers support three intermediate waypoints. Adjacent legs share one stop.
+    public IReadOnlyList<DirectionLeg> Directions => BuildDirections(Stops);
+    public Uri? DirectionsUri => Directions.FirstOrDefault()?.Url;
+    public bool HasDirections => Directions.Count > 0;
+    public bool RouteTooLong => Stops.Count >= 2 && !HasDirections;
+
+    private static IReadOnlyList<DirectionLeg> BuildDirections(IReadOnlyList<StopCardViewModel> stops)
+    {
+        var places = stops.Select(StopCardViewModel.Locate).Select(Uri.EscapeDataString).ToArray();
+        var legs = new List<DirectionLeg>();
+        for (int start = 0, end; start < places.Length - 1; start = end)
+        {
+            end = Math.Min(start + 4, places.Length - 1);
+            while (true)
+            {
+                var url = $"https://www.google.com/maps/dir/?api=1&origin={places[start]}&destination={places[end]}";
+                if (end > start + 1) url += "&waypoints=" + string.Join("%7C", places[(start + 1)..end]);
+                if (url.Length <= 2048)
+                {
+                    var label = start == 0 && end == places.Length - 1
+                        ? "Directions for this day" : $"Directions · stops {start + 1}–{end + 1}";
+                    legs.Add(new DirectionLeg(label, new Uri(url)));
+                    break;
+                }
+                if (--end == start) return [];
+            }
+        }
+        return legs;
+    }
 
     /// <summary>Total of the stops' known costs, e.g. "About $60 per person". Empty when no stop has a cost.</summary>
     public string CostSummaryText => !Budget.HasPrices ? "" : Budget.IsFree ? "Free day" : $"About {Budget.AmountText} per person";
@@ -321,6 +355,20 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     /// <summary>Opens the map with every stop of the trip.</summary>
     [RelayCommand]
     private Task OpenTripMapAsync() => HasItinerary ? navigation.GoToTripMapAsync(TripId) : Task.CompletedTask;
+
+    /// <summary>Opens Google Maps with directions through the selected day's stops.</summary>
+    [RelayCommand]
+    private async Task OpenDirectionsAsync(DirectionLeg? leg)
+    {
+        var day = SelectedDay;
+        if (day is null || (leg is not null && !day.Directions.Contains(leg))) return;
+        if ((leg?.Url ?? day.DirectionsUri) is not { } directions) return;
+        MapError = null;
+        bool opened;
+        try { opened = await launcher.OpenAsync(directions); }
+        catch (Exception) { opened = false; }
+        if (!opened) MapError = $"Google Maps couldn't be opened for {day.Label} on this device.";
+    }
 
     /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>
     [RelayCommand]

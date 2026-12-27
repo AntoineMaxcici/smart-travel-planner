@@ -52,6 +52,11 @@ browser. The link is the matched place's own Google Maps link when Places enrich
 `googleMapsUri` on `GET /api/trips/{id}/itinerary`, HTTPS only), otherwise a Maps search for the stop's coordinates, or
 its name and address. Android needs the `<queries>` entry in `Platforms/Android/AndroidManifest.xml` for this.
 
+**Directions for this day** opens Google Maps with a route through the selected day's stops in visiting order
+(`TripDayViewModel.DirectionsUri`, a [Maps directions URL](https://developers.google.com/maps/documentation/urls/get-started#directions-action)):
+the first stop is the start, the last the end, the others waypoints. It needs no API key. Stops are given by their
+coordinates, or their name and address. The button is hidden for a day with fewer than two stops.
+
 **Opening hours.** When Places enrichment matched a stop to a Google place with opening hours, the API returns them as
 `openingHours` (Google's seven lines, e.g. `"Tuesday: 9:00 AM – 6:00 PM"`) and the stop card shows the hours for the
 day of the visit: "Open Tuesday: 9:00 AM – 6:00 PM", or "Closed on Monday" in orange when the place is closed that day.
