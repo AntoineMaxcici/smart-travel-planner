@@ -1,3 +1,4 @@
+using TravelPlanner.Api.Photos;
 using Microsoft.Extensions.Options;
 using TravelPlanner.Api.Itineraries;
 
@@ -18,7 +19,18 @@ public static class PlacesServiceRegistration
                 client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<GooglePlacesOptions>>().Value.RequestTimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders(["X-Goog-Api-Key"]);
+        services.AddSingleton<PlacesAccess>();
         services.AddScoped<IPlacesEnricher, PlacesEnricher>();
+
+        // Free stop photos from Wikipedia; nothing secret, and a failure only means no photo.
+        services.AddOptions<StopPhotoOptions>().BindConfiguration(StopPhotoOptions.SectionName)
+            .Validate(o => o.LookupBudgetSeconds is >= 1 and <= 15, "StopPhotos:LookupBudgetSeconds must be between 1 and 15.")
+            .Validate(o => o.MaxConcurrentLookups is >= 1 and <= 10, "StopPhotos:MaxConcurrentLookups must be between 1 and 10.")
+            .Validate(o => o.MaxDistanceKm is > 0 and <= 50, "StopPhotos:MaxDistanceKm must be between 0 and 50.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.UserAgent), "StopPhotos:UserAgent is required by Wikimedia.")
+            .ValidateOnStart();
+        services.AddHttpClient<IStopPhotoFinder, WikipediaPhotoFinder>(client => client.Timeout = TimeSpan.FromSeconds(5))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         return services;
     }
 }

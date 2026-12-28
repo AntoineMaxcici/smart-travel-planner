@@ -24,7 +24,7 @@ public partial class NewTripViewModel(ITripsApi api, INavigationService navigati
     public bool ShowCreateButton => CreatedTripId is null;
     public bool HasGenerationError => !string.IsNullOrWhiteSpace(GenerationError);
     public string BusyText => IsGenerating
-        ? $"Planning your days in {Destination.Trim()}… This can take up to 20 seconds."
+        ? $"Planning your days in {Destination.Trim()}… This usually takes 10 to 30 seconds."
         : "Creating your trip…";
 
     protected override void OnFormStateChanged()

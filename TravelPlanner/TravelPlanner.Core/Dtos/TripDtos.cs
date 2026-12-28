@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace TravelPlanner.Core.Dtos;
@@ -7,6 +8,48 @@ namespace TravelPlanner.Core.Dtos;
 public enum TripStatusDto { Draft, Generating, Ready, Failed }
 
 public sealed record InterestDto(int Id, string Name, string? Description);
+
+// POST /api/trips/{id}/itinerary/days/{dayNumber}/replan: plans one day again with AI, keeping the other days.
+public sealed record ReplanDayRequest
+{
+    public const int MaximumNoteLength = 300;
+
+    /// <summary>Optional wishes for the new day, such as "more relaxed" or "add a beach".</summary>
+    [StringLength(MaximumNoteLength)]
+    public string? Note { get; init; }
+}
+
+// PUT /api/trips/{id}/itinerary/days/{dayNumber}/stops/{sortOrder}: the traveller's own changes to one stop.
+// Times are local wall-clock times; a cost is per person, in the stop's currency (or the plan's).
+public sealed record EditStopRequest : IValidatableObject
+{
+    public const int MaximumNoteLength = 300;
+
+    public TimeOnly? StartTimeLocal { get; init; }
+    public TimeOnly? EndTimeLocal { get; init; }
+    [Range(typeof(decimal), "0", "99999999.99", ErrorMessage = "Enter a cost of 0 or more.")]
+    public decimal? EstimatedCost { get; init; }
+    [StringLength(MaximumNoteLength, ErrorMessage = "Keep the note to 300 characters.")]
+    public string? Note { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (EndTimeLocal is not null && StartTimeLocal is null)
+            yield return new("Add a start time before the end time.", [nameof(StartTimeLocal)]);
+        if (StartTimeLocal is { } start && EndTimeLocal is { } end && end <= start)
+            yield return new("The end time must be after the start time.", [nameof(EndTimeLocal)]);
+    }
+}
+
+// POST /api/interests: an interest of the user's own, added with the + button on the trip form.
+public sealed record InterestRequest
+{
+    public const int MaximumLength = 40;
+    public const int MaximumPerUser = 20;
+
+    [Required, StringLength(MaximumLength, MinimumLength = 2)]
+    public string Name { get; init; } = "";
+}
 
 // One row of GET /api/trips.
 public sealed record TripSummaryDto

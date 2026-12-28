@@ -86,12 +86,22 @@ public sealed class GooglePlaceSearchTests
 
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task ReturnsNullForProviderErrors(HttpStatusCode status)
     {
         var (search, _) = Create(_ => Task.FromResult(Json("""{"error":{"message":"private"}}""", status)));
         Assert.Null(await search.FindAsync(new PlaceQuery("Louvre, Paris", "FR", null, null)));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task RefusedKeyThrowsSoTheCallerCanStopLookingUp(HttpStatusCode status)
+    {
+        var (search, _) = Create(_ => Task.FromResult(Json("""{"error":{"message":"private"}}""", status)));
+        var error = await Assert.ThrowsAsync<PlacesAccessDeniedException>(
+            () => search.FindAsync(new PlaceQuery("Louvre, Paris", "FR", null, null)));
+        Assert.DoesNotContain("private", error.Message);
     }
 
     [Fact]

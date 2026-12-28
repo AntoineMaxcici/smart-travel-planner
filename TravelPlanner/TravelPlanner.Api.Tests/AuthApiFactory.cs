@@ -1,3 +1,5 @@
+using TravelPlanner.Api.Photos;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -48,7 +50,12 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
             ["RateLimiting:PasswordReset:PermitLimit"] = "1000",
             ["Logging:LogLevel:Default"] = "Warning"
         }));
-        builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Emails));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IEmailSender>(Emails);
+            // Tests never reach Wikipedia; WikipediaPhotoFinderTests cover it with canned answers.
+            services.Replace(ServiceDescriptor.Transient<IStopPhotoFinder, NoStopPhotos>());
+        });
     }
 
     public async Task InitializeAsync()

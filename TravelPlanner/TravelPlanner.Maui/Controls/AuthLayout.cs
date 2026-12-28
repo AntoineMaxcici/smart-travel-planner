@@ -129,7 +129,8 @@ public sealed class AuthLayout : ContentView
             Text = Title.ToUpperInvariant(),
             FontFamily = "BarlowCondensedMedium",
             FontSize = titleSize,
-            CharacterSpacing = -2,
+            // Slightly open spacing: negative spacing ran the condensed letters and words together.
+            CharacterSpacing = 0.5,
             TextColor = Colors.White
         });
         if (!string.IsNullOrWhiteSpace(Accent))

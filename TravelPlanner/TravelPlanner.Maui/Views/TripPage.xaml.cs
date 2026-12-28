@@ -12,6 +12,28 @@ public partial class TripPage : ContentPage, IQueryAttributable
     {
         InitializeComponent();
         BindingContext = this.viewModel = viewModel;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TripViewModel.SelectedDay)) Dispatcher.Dispatch(CenterSelectedDay);
+        };
+        // After a reload the buttons are laid out later than the selection is restored, so centre again then.
+        DayScroller.SizeChanged += (_, _) => CenterSelectedDay(animate: false);
+        DayButtons.SizeChanged += (_, _) => CenterSelectedDay(animate: false);
+    }
+
+    private void CenterSelectedDay() => CenterSelectedDay(animate: true);
+
+    // Scrolls the day buttons so the chosen day sits in the middle, with its neighbours visible on both sides.
+    // Works for taps on a day, for the Budget card's day lines, and when the trip first loads.
+    private async void CenterSelectedDay(bool animate)
+    {
+        if (viewModel.SelectedDay is not { } day) return;
+        var button = DayButtons.Children.OfType<VisualElement>().FirstOrDefault(b => b.BindingContext == day);
+        if (button is null || button.Width <= 0 || DayScroller.Width <= 0) return;
+        var maximum = Math.Max(0, DayButtons.Width - DayScroller.Width);
+        var target = Math.Clamp(button.X + button.Width / 2 - DayScroller.Width / 2, 0, maximum);
+        if (Math.Abs(target - DayScroller.ScrollX) < 1) return;
+        await DayScroller.ScrollToAsync(target, 0, animate);
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)

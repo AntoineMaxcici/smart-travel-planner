@@ -1,3 +1,4 @@
+using TravelPlanner.Api.Photos;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Text.Json;
@@ -13,18 +14,32 @@ namespace TravelPlanner.Api.Itineraries;
 
 public sealed record TripGenerationResult(int StatusCode, object Body, TripDetailDto? Trip = null);
 
+/// <summary>Plan only this day of the current plan again, with the user's optional wishes.</summary>
+public sealed record DayReplan(int DayNumber, string? Note);
+
 public sealed class TripGenerationService(AppDbContext database, IItineraryGenerator generator,
-    IPlacesEnricher enricher, TimeProvider clock, IOptions<GeminiOptions> settings,
+    IPlacesEnricher enricher, IStopPhotoFinder photos, TimeProvider clock, IOptions<GeminiOptions> settings,
     ILogger<TripGenerationService> logger)
 {
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
+    // Gemini alone can take 15-20 s for a 14-day trip, then Places and saving still need time.
+    // The app waits 60 s for an answer, so this leaves room for the reply and a slow start.
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(45);
+
+    // A retry only starts when at least this much of the deadline is left, so it has a real chance to finish.
+    public static readonly TimeSpan MinimumTimeForRetry = TimeSpan.FromSeconds(20);
+
+    // Pause before retrying when Gemini was busy (503) or the network failed.
+    public static readonly TimeSpan BusyRetryDelay = TimeSpan.FromSeconds(1);
 
     public async Task<TripGenerationResult> GenerateAsync(int id, string userId, CancellationToken cancellationToken,
-        TripRequest? changes = null)
+        TripRequest? changes = null, DayReplan? replan = null)
     {
         Trip trip;
         GenerationRun run;
         TripInput input;
+        // When replanning one day: the plan it changes, and that day's date.
+        int? sourceItineraryId = null;
+        DateOnly replanDate = default;
         // A run cut off by an API restart would otherwise block this trip with a permanent 409.
         await InterruptedGenerations.RecoverAsync(database, clock, userId, cancellationToken);
         // The row lock serializes claims and edits. Commit Pending before external work starts.
@@ -42,7 +57,7 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 var validation = new List<ValidationResult>();
                 if (!Validator.TryValidateObject(changes, new ValidationContext(changes), validation, true))
                     return new(400, new ApiError(string.Join(" ", validation.Select(v => v.ErrorMessage))));
-                var interests = await database.Interests.Where(i => changes.InterestIds.Contains(i.Id))
+                var interests = await database.Interests.Where(i => changes.InterestIds.Contains(i.Id) && (i.OwnerUserId == null || i.OwnerUserId == userId))
                     .ToListAsync(cancellationToken);
                 if (interests.Count != changes.InterestIds.Count)
                     return new(400, new ApiError("Choose interests from the available interest list."));
@@ -53,6 +68,19 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                     trip.TripInterests.Add(new TripInterest { Interest = interest });
             }
             input = trip.ToDetailDto().ToTripInput();
+            if (replan is not null)
+            {
+                var source = await database.Itineraries.AsNoTracking().Where(i => i.TripId == id && i.IsCurrent)
+                    .Include(i => i.Days).ThenInclude(d => d.Stops).AsSplitQuery().SingleOrDefaultAsync(cancellationToken);
+                if (source is null) return new(404, new ApiError("This trip has no itinerary yet. Generate one first."));
+                var day = source.Days.SingleOrDefault(d => d.DayNumber == replan.DayNumber);
+                if (day is null) return new(404, new ApiError("This day isn't part of the plan."));
+                if (TripRules.StartsInThePast(day.ItineraryDate, clock))
+                    return new(400, new ApiError("This day has already passed, so it can't be planned again."));
+                sourceItineraryId = source.Id;
+                replanDate = day.ItineraryDate;
+                input = ForOneDay(input, day, source, replan.Note);
+            }
             try { ItineraryValidation.ValidateInput(input); }
             catch (ValidationException)
             {
@@ -71,6 +99,7 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
         }
 
         var elapsed = Stopwatch.StartNew();
+        var started = clock.GetUtcNow();
         using var timer = new CancellationTokenSource(Timeout, clock);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(timer.Token, cancellationToken);
         try
@@ -88,6 +117,14 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 {
                     // Exactly one retry for malformed JSON/schema or invalid generated content.
                 }
+                catch (ItineraryGenerationException busy) when (busy.Transient && attempt == 0 && !deadline.IsCancellationRequested
+                    && Timeout - (clock.GetUtcNow() - started) >= MinimumTimeForRetry)
+                {
+                    // Gemini is often briefly overloaded: one quick retry turns most of these into a plan
+                    // instead of an error on the user's first try.
+                    logger.LogInformation("Generation run {RunId}: Gemini was busy, trying once more.", run.Id);
+                    await Task.Delay(BusyRetryDelay, deadline.Token);
+                }
             }
             deadline.Token.ThrowIfCancellationRequested();
             // Publish the new revision atomically. Rollback preserves the previous current revision
@@ -97,9 +134,17 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 return new(409, new ApiError(InterruptedGenerations.Message));
             var revision = (await database.Itineraries.Where(i => i.TripId == id)
                 .MaxAsync(i => (int?)i.RevisionNumber, deadline.Token) ?? 0) + 1;
+            Itinerary? source = null;
+            if (sourceItineraryId is { } sourceId)
+            {
+                source = await database.Itineraries.AsNoTracking().Where(i => i.Id == sourceId && i.IsCurrent)
+                    .Include(i => i.Days).ThenInclude(d => d.Stops).AsSplitQuery().SingleOrDefaultAsync(deadline.Token);
+                // The plan changed meanwhile (restored or edited): don't replace a version the user didn't see.
+                if (source is null) throw new ItineraryGenerationException(GenerationFailure.Unavailable);
+            }
             await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), deadline.Token);
-            var itinerary = new Itinerary
+            var itinerary = source is not null ? WithNewDay(source, replan!.DayNumber, replanDate, days[0], revision, run) : new Itinerary
             {
                 PlannedDestination = trip.DestinationName, PlannedCountryCode = trip.DestinationCountryCode,
                 Trip = trip, GenerationRun = run, RevisionNumber = revision, IsCurrent = true,
@@ -124,6 +169,9 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             database.Itineraries.Add(itinerary);
             await database.SaveChangesAsync(deadline.Token);
             await enricher.EnrichAsync(itinerary, deadline.Token);
+            // After Places, so photos are matched against the real coordinates. Stops kept from the
+            // previous version (Replan this day) keep their photo and are not looked up again.
+            await photos.FillAsync(itinerary.Days.SelectMany(d => d.Stops).ToList(), trip.DestinationName, deadline.Token);
             deadline.Token.ThrowIfCancellationRequested();
             trip.Status = TripStatus.Ready;
             trip.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
@@ -141,7 +189,9 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                         Category = s.Category, ShortDescription = s.ShortDescription, DisplayAddress = s.DisplayAddress,
                         DisplayLatitude = s.DisplayLatitude, DisplayLongitude = s.DisplayLongitude,
                         EstimatedCost = s.EstimatedCost, CurrencyCode = s.CurrencyCode,
-                        EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious
+                        EstimatedVisitMinutes = s.EstimatedVisitMinutes, TravelMinutesFromPrevious = s.TravelMinutesFromPrevious,
+                        UserNote = s.UserNote,
+                        PhotoUrl = s.PhotoUrl, PhotoCredit = s.PhotoCredit, PhotoSourceUrl = s.PhotoSourceUrl
                     }).ToArray()
                 }).ToArray()), trip.ToDetailDto());
         }
@@ -156,6 +206,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 : new ItineraryGenerationException(failure).Message;
             if (changes is not null)
                 message = $"Your changes were saved. Regeneration failed: {message}";
+            if (replan is not null)
+                message = $"Your plan wasn't changed. {message}";
             // Do not log provider payloads, input or exception text.
             logger.LogWarning("Generation run {RunId} failed ({Code}).", run.Id, failure);
             database.ChangeTracker.Clear();
@@ -167,7 +219,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
                 return new(409, new ApiError(InterruptedGenerations.Message));
             }
             var savedRun = await database.GenerationRuns.Include(r => r.Trip).SingleAsync(r => r.Id == run.Id, cleanup.Token);
-            savedRun.Trip.Status = TripStatus.Failed;
+            // A failed day replan leaves the plan as it was, so the trip is still ready.
+            savedRun.Trip.Status = replan is not null ? TripStatus.Ready : TripStatus.Failed;
             savedRun.Trip.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
             Complete(savedRun, GenerationStatus.Failed, elapsed);
             savedRun.ErrorCode = cancelled ? "Cancelled" : failure.ToString();
@@ -182,6 +235,41 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
             };
             return new(status, new TripGenerationErrorDto(run.Id, failure.ToString(), message));
         }
+    }
+
+    // The trip limited to one date, with the user's wishes and the other days' stops so they aren't repeated.
+    private static TripInput ForOneDay(TripInput trip, ItineraryDay day, Itinerary plan, string? note)
+    {
+        var elsewhere = plan.Days.Where(d => d.DayNumber != day.DayNumber).SelectMany(d => d.Stops)
+            .Select(s => s.DisplayName).Distinct().Take(60);
+        var wishes = string.IsNullOrWhiteSpace(note) ? "" : $" The traveler's wishes for this day: \"{note.Trim()}\".";
+        var notes = $"Replanning only day {day.DayNumber} of a {plan.Days.Count}-day trip, on {day.ItineraryDate:yyyy-MM-dd}."
+            + wishes + $" Do not repeat stops already planned on other days: {string.Join("; ", elsewhere)}."
+            + (string.IsNullOrWhiteSpace(trip.Notes) ? "" : $" Trip notes: {trip.Notes}");
+        return trip with { StartDate = day.ItineraryDate, EndDate = day.ItineraryDate, Notes = notes.Length > 2000 ? notes[..2000] : notes };
+    }
+
+    // The current plan as a new version, with one day's stops replaced by the generated ones.
+    private Itinerary WithNewDay(Itinerary source, int dayNumber, DateOnly date, ItineraryDayDto generated, int revision,
+        GenerationRun run)
+    {
+        var itinerary = ItineraryCopy.NewRevision(source, revision, clock.GetUtcNow().UtcDateTime);
+        itinerary.GenerationRun = run;
+        var day = itinerary.Days.Single(d => d.DayNumber == dayNumber);
+        day.ItineraryDate = date;
+        day.Theme = generated.Theme;
+        day.Notes = generated.Notes;
+        day.Stops = generated.Stops.Select(stop => new ItineraryStop
+        {
+            SortOrder = stop.SortOrder, TimeSlot = Enum.Parse<TimeSlot>(stop.TimeSlot.ToString()),
+            StartTimeLocal = stop.StartTimeLocal, EndTimeLocal = stop.EndTimeLocal,
+            DisplayName = stop.DisplayName, Category = stop.Category, ShortDescription = stop.ShortDescription,
+            DisplayAddress = stop.DisplayAddress, DisplayLatitude = stop.DisplayLatitude,
+            DisplayLongitude = stop.DisplayLongitude, EstimatedCost = stop.EstimatedCost,
+            CurrencyCode = stop.CurrencyCode, EstimatedVisitMinutes = stop.EstimatedVisitMinutes,
+            TravelMinutesFromPrevious = stop.TravelMinutesFromPrevious
+        }).ToList();
+        return itinerary;
     }
 
     private static bool IsBadJson(Exception error) => error is JsonException

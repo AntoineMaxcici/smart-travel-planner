@@ -34,7 +34,10 @@ public sealed class GooglePlaceSearch(HttpClient client, IOptions<GooglePlacesOp
                 ? new LocationBias(new Circle(new LatLng(lat, lng), BiasRadiusMeters)) : null), options: Json);
 
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        // Quota, key and server errors are not fatal: the caller keeps the AI's text for this stop.
+        // A refused key fails every lookup the same way, so tell the caller to stop instead of trying each stop.
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            throw new PlacesAccessDeniedException();
+        // Quota and server errors are not fatal: the caller keeps the AI's text for this stop.
         if (!response.IsSuccessStatusCode) return null;
         if (response.Content.Headers.ContentLength > MaximumResponseBytes) return null;
         var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);

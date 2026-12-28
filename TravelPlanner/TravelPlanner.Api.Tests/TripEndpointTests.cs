@@ -58,7 +58,48 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.All(interests!, i => Assert.False(string.IsNullOrWhiteSpace(i.Description)));
     }
 
+    [Fact]
+    public async Task OwnInterestsAreAddedOnceAndOnlyTheirOwnerCanUseThem()
+    {
+        using var owner = await SignIn("own-interests@example.com");
+        using var created = await owner.PostAsJsonAsync("/api/interests", new InterestRequest { Name = "  Jazz   bars " });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var jazz = (await created.Content.ReadFromJsonAsync<InterestDto>())!;
+        Assert.Equal("Jazz bars", jazz.Name);
+
+        // The same name in another case returns the same interest; a seeded name returns the seeded one.
+        using var again = await owner.PostAsJsonAsync("/api/interests", new InterestRequest { Name = "JAZZ BARS" });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(jazz.Id, (await again.Content.ReadFromJsonAsync<InterestDto>())!.Id);
+        using var food = await owner.PostAsJsonAsync("/api/interests", new InterestRequest { Name = "food" });
+        Assert.Equal(1, (await food.Content.ReadFromJsonAsync<InterestDto>())!.Id);
+
+        var mine = await owner.GetFromJsonAsync<List<InterestDto>>("/api/interests");
+        Assert.Equal("Jazz bars", mine!.Last().Name);
+        var trip = await CreateTrip(owner, Paris() with { InterestIds = [1, jazz.Id] });
+        Assert.Contains(trip.Interests, i => i.Name == "Jazz bars");
+
+        // Another user neither sees it nor can put it on a trip.
+        using var other = await SignIn(OtherEmail);
+        var theirs = await other.GetFromJsonAsync<List<InterestDto>>("/api/interests");
+        Assert.DoesNotContain(theirs!, i => i.Id == jazz.Id);
+        using var refused = await other.PostAsJsonAsync("/api/trips", Paris() with { InterestIds = [jazz.Id] });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
     [Theory]
+    [InlineData("")]
+    [InlineData(" a ")]
+    [InlineData("This interest name is far too long to be a chip")]
+    public async Task OwnInterestNamesMustBeShort(string name)
+    {
+        using var client = await SignIn("own-interests-invalid@example.com");
+        using var response = await client.PostAsJsonAsync("/api/interests", new InterestRequest { Name = name });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("POST", "/api/interests")]
     [InlineData("GET", "/api/interests")]
     [InlineData("GET", "/api/trips")]
     [InlineData("GET", "/api/trips/1")]

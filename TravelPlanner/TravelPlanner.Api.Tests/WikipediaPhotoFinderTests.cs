@@ -1,0 +1,139 @@
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using TravelPlanner.Api.Data.Entities;
+using TravelPlanner.Api.Photos;
+
+namespace TravelPlanner.Api.Tests;
+
+public class WikipediaPhotoFinderTests
+{
+    // Canned Wikipedia answers: a search answer per query word, and the credits answer.
+    private sealed class FakeWikipedia(Func<string, string?> answer) : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+        public List<string?> UserAgents { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = Uri.UnescapeDataString(request.RequestUri!.Query);
+            lock (Requests)
+            {
+                Requests.Add(url);
+                UserAgents.Add(request.Headers.UserAgent.ToString());
+            }
+            var json = answer(url);
+            return Task.FromResult(json is null
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    private const string LouvreSearch = """
+        {"query":{"pages":[
+          {"title":"Louvre Abu Dhabi","index":2,"pageimage":"LouvreAD.jpg","thumbnail":{"source":"https://upload.wikimedia.org/ad.jpg"},"coordinates":[{"lat":24.53,"lon":54.40}]},
+          {"title":"Louvre","index":1,"pageimage":"Louvre_Museum.jpg","thumbnail":{"source":"https://upload.wikimedia.org/louvre.jpg"},"coordinates":[{"lat":48.8611,"lon":2.3358}]}
+        ]}}
+        """;
+
+    private const string Credits = """
+        {"query":{"pages":[
+          {"title":"File:Louvre Museum.jpg","imageinfo":[{"extmetadata":{
+            "Artist":{"value":"<a href=\"//commons.wikimedia.org/wiki/User:Jane\">Jane &amp; Co</a>"},
+            "LicenseShortName":{"value":"CC BY-SA 4.0"}}}]}
+        ]}}
+        """;
+
+    private static WikipediaPhotoFinder Finder(FakeWikipedia wikipedia, StopPhotoOptions? settings = null) =>
+        new(new HttpClient(wikipedia), Options.Create(settings ?? new StopPhotoOptions()), TimeProvider.System,
+            NullLogger<WikipediaPhotoFinder>.Instance);
+
+    private static ItineraryStop Stop(string name, double? lat = null, double? lng = null) =>
+        new() { DisplayName = name, DisplayLatitude = lat, DisplayLongitude = lng };
+
+    [Fact]
+    public async Task ANearbyArticleNamedLikeTheStopGivesItsPhotoAndCredit()
+    {
+        var wikipedia = new FakeWikipedia(url => url.Contains("generator=search") ? LouvreSearch : Credits);
+        var stop = Stop("Louvre Museum", 48.8606, 2.3376);
+        await Finder(wikipedia).FillAsync([stop], "Paris");
+
+        Assert.Equal("https://upload.wikimedia.org/louvre.jpg", stop.PhotoUrl);
+        Assert.Equal("Photo: Jane & Co, CC BY-SA 4.0", stop.PhotoCredit);
+        Assert.Equal("https://en.wikipedia.org/wiki/File:Louvre_Museum.jpg", stop.PhotoSourceUrl);
+        Assert.NotNull(stop.PhotoCheckedAtUtc);
+        Assert.Contains(wikipedia.Requests, r => r.Contains("gsrsearch=Louvre Museum Paris") && r.Contains("pilicense=free"));
+        Assert.All(wikipedia.UserAgents, ua => Assert.StartsWith("TravelPlanner/", ua));
+    }
+
+    [Fact]
+    public async Task StopsAlreadyLookedUpAreNotLookedUpAgain()
+    {
+        var wikipedia = new FakeWikipedia(_ => throw new InvalidOperationException("no request expected"));
+        var stop = Stop("Louvre Museum");
+        stop.PhotoCheckedAtUtc = DateTime.UtcNow;
+        await Finder(wikipedia).FillAsync([stop], "Paris");
+        Assert.Empty(wikipedia.Requests);
+    }
+
+    [Fact]
+    public async Task WhenWikipediaFailsTheStopHasNoPhotoAndCanBeTriedAgain()
+    {
+        var wikipedia = new FakeWikipedia(_ => null);
+        var stop = Stop("Louvre Museum", 48.8606, 2.3376);
+        await Finder(wikipedia).FillAsync([stop], "Paris");
+        Assert.Null(stop.PhotoUrl);
+        Assert.Null(stop.PhotoCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task APhotoWithoutAReadableCreditIsLeftOut()
+    {
+        var wikipedia = new FakeWikipedia(url => url.Contains("generator=search") ? LouvreSearch : """{"query":{"pages":[]}}""");
+        var stop = Stop("Louvre Museum", 48.8606, 2.3376);
+        await Finder(wikipedia).FillAsync([stop], "Paris");
+        Assert.Null(stop.PhotoUrl);
+        Assert.NotNull(stop.PhotoCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task SwitchedOffMeansNoRequests()
+    {
+        var wikipedia = new FakeWikipedia(_ => LouvreSearch);
+        await Finder(wikipedia, new StopPhotoOptions { Enabled = false }).FillAsync([Stop("Louvre Museum")], "Paris");
+        Assert.Empty(wikipedia.Requests);
+    }
+
+    [Fact]
+    public void OnlyAnArticleThatIsClearlyTheStopIsPicked()
+    {
+        WikipediaPhotoFinder.WikiPage Page(string title, double? lat = null, double? lng = null) =>
+            new(title, "https://upload.wikimedia.org/x.jpg", "x.jpg", lat, lng);
+
+        // Real Beirut results for "Beirut Corniche": the city and a district are not the promenade.
+        Assert.Null(WikipediaPhotoFinder.PickPage(Stop("Beirut Corniche", 33.901, 35.482), "Beirut",
+            [Page("Beirut", 33.898, 35.506), Page("Ras Beirut", 33.9, 35.467), Page("West Beirut")], 2));
+        // A nearby event is not the place either, however close it is.
+        Assert.Null(WikipediaPhotoFinder.PickPage(Stop("Port of Beirut walk", 33.9014, 35.5192), "Beirut",
+            [Page("2020 Beirut explosion", 33.9013, 35.5191)], 2));
+        // A restaurant without an article: the people the search finds are never used.
+        Assert.Null(WikipediaPhotoFinder.PickPage(Stop("Em Sherif"), "Beirut", [Page("Nicole Saba"), Page("Magdi Yacoub")], 2));
+        // An article without coordinates is used when its name is the stop's.
+        Assert.Equal("National Museum of Beirut", WikipediaPhotoFinder.PickPage(Stop("National Museum of Beirut", 33.878, 35.515), "Beirut",
+            [Page("1983 Beirut barracks bombings", 33.829, 35.495), Page("National Museum of Beirut")], 2)?.Title);
+        // A shorter name only counts nearby: "Louvre" in Paris, not in Abu Dhabi.
+        Assert.Null(WikipediaPhotoFinder.PickPage(Stop("Louvre Museum", 48.86, 2.337), "Paris", [Page("Louvre Abu Dhabi", 24.53, 54.4)], 2));
+        Assert.Null(WikipediaPhotoFinder.PickPage(Stop("Louvre Museum"), "Paris", [Page("Louvre")], 2));
+    }
+
+    [Theory]
+    [InlineData("Corniche Beirut", "Beirut Corniche", true)]
+    [InlineData("Château de Versailles", "Chateau de Versailles", true)]
+    [InlineData("Sagrada Família", "Sagrada Familia Basilica", true)]
+    [InlineData("Museum", "Museum", true)]
+    [InlineData("Museum of Fine Arts", "Museum", false)]
+    [InlineData("Beirut", "Beirut Corniche", false)]
+    public void NamesAreComparedWordByWord(string title, string stopName, bool expected) =>
+        Assert.Equal(expected, WikipediaPhotoFinder.IsNamedLike(title, stopName, "Beirut"));
+}

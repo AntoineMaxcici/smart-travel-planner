@@ -8,8 +8,29 @@ using TravelPlanner.Core.Services;
 namespace TravelPlanner.Core.ViewModels;
 
 /// <summary>One stop card on the Trip page. <paramref name="date"/> is the day it is planned for, if known.</summary>
-public sealed class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = null)
+public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? date = null) : ObservableObject
 {
+    /// <summary>The weather in this stop's part of the day (only for today and the next two days), once known.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SlotWeatherText), nameof(HasSlotWeather), nameof(SlotRainLikely))]
+    private PartWeather? slotWeather;
+    /// <summary>True while this card shows its edit panel (times, cost, note).</summary>
+    [ObservableProperty]
+    private bool isEditing;
+    public string? UserNote => string.IsNullOrWhiteSpace(Stop.UserNote) ? null : Stop.UserNote.Trim();
+    public bool HasUserNote => UserNote is not null;
+
+    /// <summary>The place's free Wikipedia photo; only Wikimedia's own https image server is shown.</summary>
+    public string? PhotoUrl => Uri.TryCreate(Stop.PhotoUrl, UriKind.Absolute, out var photo) && photo.Scheme == Uri.UriSchemeHttps
+                               && photo.Host == "upload.wikimedia.org" ? photo.AbsoluteUri : null;
+    public bool HasPhoto => PhotoUrl is not null && !string.IsNullOrWhiteSpace(Stop.PhotoCredit);
+    public string PhotoCredit => Stop.PhotoCredit ?? "";
+    public Uri? PhotoSourceUri => Uri.TryCreate(Stop.PhotoSourceUrl, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps
+                                  && page.Host.EndsWith("wikipedia.org", StringComparison.Ordinal) ? page : null;
+
+    public string SlotWeatherText => SlotWeather?.Text ?? "";
+    public bool HasSlotWeather => SlotWeather is not null;
+    public bool SlotRainLikely => SlotWeather?.RainLikely == true;
+
     public ItineraryStopDto Stop { get; } = stop;
     public DateOnly? Date { get; } = date;
     public int Order => Stop.SortOrder;
@@ -118,6 +139,8 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     public IReadOnlyList<StopCardViewModel> Stops { get; } =
         day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop, day.ItineraryDate)).ToArray();
     public string StopCountText => Stops.Count == 1 ? "1 stop" : $"{Stops.Count} stops";
+    /// <summary>A day keeps at least one stop, so its last one has no remove button.</summary>
+    public bool CanRemoveStops => Stops.Count > 1;
 
     /// <summary>The stops' stored costs added up for this day (per currency).</summary>
     public CostTotals Budget { get; } = CostTotals.Of(day.Stops);
@@ -125,6 +148,11 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     // Mobile browsers support three intermediate waypoints. Adjacent legs share one stop.
     public IReadOnlyList<DirectionLeg> Directions => BuildDirections(Stops);
     public Uri? DirectionsUri => Directions.FirstOrDefault()?.Url;
+    /// <summary>The route the Directions tile opens: the whole day, or its first part when it is split.</summary>
+    public DirectionLeg? FirstDirections => Directions.FirstOrDefault();
+    /// <summary>The other parts of a long day's route, listed under the tiles.</summary>
+    public IReadOnlyList<DirectionLeg> MoreDirections => Directions.Skip(1).ToArray();
+    public bool HasMoreDirections => Directions.Count > 1;
     public bool HasDirections => Directions.Count > 0;
     public bool RouteTooLong => Stops.Count >= 2 && !HasDirections;
 
@@ -167,10 +195,26 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     private bool isSelected;
 
     /// <summary>The day's forecast at the destination, once it is known (up to 16 days ahead).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(WeatherText), nameof(HasWeather))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WeatherText), nameof(HasWeather), nameof(WeatherShortText),
+        nameof(WeatherIcon), nameof(WeatherSummary), nameof(WeatherTemperatureText), nameof(WeatherRainText),
+        nameof(HasWeatherRain), nameof(RainLikely))]
     private DayWeather? weather;
     public string WeatherText => Weather?.Text ?? "";
     public bool HasWeather => Weather is not null;
+    /// <summary>"☀️ 17°" under the date on the day button.</summary>
+    public string WeatherShortText => Weather?.ShortText ?? "";
+    public string WeatherIcon => Weather?.Icon ?? "";
+    public string WeatherSummary => Weather?.Summary ?? "";
+    public string WeatherTemperatureText => Weather?.TemperatureText ?? "";
+    public string WeatherRainText => Weather?.RainText ?? "";
+    public bool HasWeatherRain => WeatherRainText.Length > 0;
+    /// <summary>True when rain is likely enough that the weather chip turns blue.</summary>
+    public bool RainLikely => Weather?.RainLikely == true;
+
+    partial void OnWeatherChanged(DayWeather? value)
+    {
+        foreach (var stop in Stops) stop.SlotWeather = value?.Part(stop.TimeSlot);
+    }
 }
 
 /// <summary>
@@ -198,22 +242,38 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
     private string? loadError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
     private TripItineraryDto? itinerary;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMapError))]
     private string? mapError;
+    // The user's own changes to the plan: removing a stop, replanning the selected day, and undoing the last one.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowReplanButton), nameof(ReplanBusyText), nameof(IsNotChangingPlan)),
+     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
+    private bool isChangingPlan;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPlanChangeMessage))]
+    private string? planChangeMessage;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPlanChangeError))]
+    private string? planChangeError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanUndoPlanChange)), NotifyCanExecuteChangedFor(nameof(UndoPlanChangeCommand))]
+    private int? undoItineraryId;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowReplanButton))]
+    private bool isReplanOpen;
+    [ObservableProperty]
+    private string replanNote = "";
+    private bool isReplanningDay;
+
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBudget), nameof(TripBudgetText), nameof(TripBudgetDetailText), nameof(HasTripBudgetDetail),
      nameof(BudgetNoteText), nameof(HasBudgetNote), nameof(ShowBudgetBars))]
     private CostTotals tripBudget = CostTotals.Empty;
@@ -261,6 +321,233 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public bool ShowBudgetBars => TripBudget.SingleCurrency is { Amount: > 0 };
 
     private DateOnly Today => TripRules.LocalToday(clock);
+
+    public bool HasPlanChangeMessage => !string.IsNullOrWhiteSpace(PlanChangeMessage);
+    public bool IsNotChangingPlan => !IsChangingPlan;
+    public bool HasPlanChangeError => !string.IsNullOrWhiteSpace(PlanChangeError);
+    public bool CanUndoPlanChange => UndoItineraryId is not null;
+    /// <summary>Days that have already passed can't be planned again.</summary>
+    public bool CanReplanSelectedDay => SelectedDay is { } day && day.Day.ItineraryDate >= Today;
+    public bool ShowReplanButton => CanReplanSelectedDay && !IsReplanOpen && !IsChangingPlan;
+    public string ReplanBusyText => isReplanningDay
+        ? $"Planning {SelectedDay?.Label ?? "this day"} again… This usually takes 10 to 30 seconds." : "Updating your plan…";
+
+    partial void OnSelectedDayChanged(TripDayViewModel? value)
+    {
+        IsReplanOpen = false;
+        OnPropertyChanged(nameof(CanReplanSelectedDay));
+        OnPropertyChanged(nameof(ShowReplanButton));
+    }
+
+    private bool CanChangePlan() => HasItinerary && !IsChangingPlan && !IsGenerating && !IsSaving;
+
+    /// <summary>Takes a stop out of its day. The old version stays in Plan history, and Undo brings it straight back.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task RemoveStopAsync(StopCardViewModel? stop, CancellationToken cancellationToken)
+    {
+        var day = stop is null ? null : Days.FirstOrDefault(d => d.Stops.Contains(stop));
+        if (stop is null || day is null || Itinerary is not { } before || !CanChangePlan()) return;
+        if (!day.CanRemoveStops)
+        {
+            PlanChangeError = "A day needs at least one stop. Use Replan this day to change it.";
+            return;
+        }
+        await ChangePlanAsync(before, $"Removed {stop.Name} from {day.Label}.",
+            () => api.RemoveStopAsync(TripId, day.DayNumber, stop.Order, cancellationToken), cancellationToken);
+    }
+
+    [RelayCommand]
+    private void OpenReplan()
+    {
+        if (!CanReplanSelectedDay) return;
+        ReplanNote = "";
+        ReplanError = null;
+        PlanChangeError = null;
+        IsReplanOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseReplan()
+    {
+        IsReplanOpen = false;
+        ReplanError = null;
+    }
+
+    /// <summary>Plans the selected day again with AI and the optional wishes; the other days stay as they are.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task ReplanDayAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedDay is not { } day || Itinerary is not { } before || !CanChangePlan() || !CanReplanSelectedDay) return;
+        ReplanError = null;
+        var note = string.IsNullOrWhiteSpace(ReplanNote) ? null : ReplanNote.Trim();
+        if (note?.Length > ReplanDayRequest.MaximumNoteLength) note = note[..ReplanDayRequest.MaximumNoteLength];
+        isReplanningDay = true;
+        try
+        {
+            await ChangePlanAsync(before, $"{day.Label} was planned again.", async () =>
+            {
+                await api.ReplanDayAsync(TripId, day.DayNumber, note, cancellationToken);
+                return await api.GetItineraryAsync(TripId, cancellationToken)
+                    ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            }, cancellationToken);
+            if (!HasPlanChangeError) IsReplanOpen = false;
+            else
+            {
+                // Shown inside the box, next to the button that was pressed.
+                ReplanError = PlanChangeError;
+                PlanChangeError = null;
+            }
+        }
+        finally
+        {
+            isReplanningDay = false;
+            OnPropertyChanged(nameof(ReplanBusyText));
+        }
+    }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReplanError))]
+    private string? replanError;
+    public bool HasReplanError => !string.IsNullOrWhiteSpace(ReplanError);
+
+    // The stop being edited, and the panel's fields as typed.
+    private StopCardViewModel? editingStop;
+    // Times are chosen from a dropdown of quarter hours ("09:30"), so they are always set: a stop without times
+    // starts from its part of the day. A stop's own off-grid time ("10:20") is added to the list so it stays.
+    [ObservableProperty]
+    private IReadOnlyList<string> editTimeChoices = [];
+    [ObservableProperty]
+    private string? editStartChoice;
+    [ObservableProperty]
+    private string? editEndChoice;
+    [ObservableProperty]
+    private string editCostText = "";
+    [ObservableProperty]
+    private string editNote = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStopEditError))]
+    private string? stopEditError;
+    public bool HasStopEditError => !string.IsNullOrWhiteSpace(StopEditError);
+    public string EditCostCurrency => editingStop?.Stop.CurrencyCode
+        ?? Itinerary?.Days.SelectMany(d => d.Stops).Select(s => s.CurrencyCode).FirstOrDefault(c => c is not null) ?? "";
+
+    /// <summary>The pencil on a stop card: opens its panel filled with the stop's times, cost and note.</summary>
+    [RelayCommand]
+    private void StartEditStop(StopCardViewModel? stop)
+    {
+        if (stop is null || !CanChangePlan()) return;
+        if (editingStop is not null) editingStop.IsEditing = false;
+        editingStop = stop;
+        var start = stop.Stop.StartTimeLocal ?? stop.TimeSlot switch
+        {
+            ItineraryTimeSlot.Morning => new TimeOnly(9, 0),
+            ItineraryTimeSlot.Evening => new TimeOnly(19, 0),
+            _ => new TimeOnly(13, 0)
+        };
+        var end = stop.Stop.EndTimeLocal ?? start.AddMinutes(stop.Stop.EstimatedVisitMinutes ?? 90);
+        EditTimeChoices = Enumerable.Range(0, 96).Select(i => new TimeOnly(i / 4, i % 4 * 15))
+            .Append(start).Append(end).Distinct().Order().Select(FormatTime).ToArray();
+        EditStartChoice = FormatTime(start);
+        EditEndChoice = FormatTime(end);
+        EditCostText = stop.Stop.EstimatedCost?.ToString("0.##", CultureInfo.CurrentCulture) ?? "";
+        EditNote = stop.UserNote ?? "";
+        StopEditError = null;
+        OnPropertyChanged(nameof(EditCostCurrency));
+        stop.IsEditing = true;
+    }
+
+    [RelayCommand]
+    private void CancelEditStop()
+    {
+        if (editingStop is not null) editingStop.IsEditing = false;
+        editingStop = null;
+        StopEditError = null;
+    }
+
+    /// <summary>Saves the panel: the stop's new times, cost and note, as a new version with Undo.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task SaveStopEditAsync(CancellationToken cancellationToken)
+    {
+        var stop = editingStop;
+        var day = stop is null ? null : Days.FirstOrDefault(d => d.Stops.Contains(stop));
+        if (stop is null || day is null || Itinerary is not { } before || !CanChangePlan()) return;
+        if (!TimeOnly.TryParseExact(EditStartChoice, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+            || !TimeOnly.TryParseExact(EditEndChoice, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end))
+        {
+            StopEditError = "Choose a start and an end time.";
+            return;
+        }
+        if (!TryReadCost(EditCostText, out var cost)) { StopEditError = "Write the cost as a number, like 12 or 12.50, or leave it empty."; return; }
+        var request = new EditStopRequest
+        {
+            StartTimeLocal = start, EndTimeLocal = end, EstimatedCost = cost,
+            Note = string.IsNullOrWhiteSpace(EditNote) ? null : EditNote.Trim()
+        };
+        var problems = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+        if (!System.ComponentModel.DataAnnotations.Validator.TryValidateObject(request,
+                new System.ComponentModel.DataAnnotations.ValidationContext(request), problems, true))
+        {
+            StopEditError = problems[0].ErrorMessage;
+            return;
+        }
+        StopEditError = null;
+        await ChangePlanAsync(before, $"Updated {stop.Name}.",
+            () => api.EditStopAsync(TripId, day.DayNumber, stop.Order, request, cancellationToken), cancellationToken);
+        if (HasPlanChangeError)
+        {
+            StopEditError = PlanChangeError;
+            PlanChangeError = null;
+        }
+        else editingStop = null;
+    }
+
+    private static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static bool TryReadCost(string text, out decimal? cost)
+    {
+        cost = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var value = new string(text.Where(c => char.IsDigit(c) || c is '.' or ',').ToArray());
+        // "12,50" and "12.50" both mean twelve and a half; "1,200" is read as 1200.
+        if (value.Count(c => c == ',') == 1 && !value.Contains('.') && value.Length - value.IndexOf(',') - 1 is 1 or 2)
+            value = value.Replace(',', '.');
+        value = value.Replace(",", "");
+        if (decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0)
+        {
+            cost = decimal.Round(parsed, 2);
+            return true;
+        }
+        return false;
+    }
+
+    private bool CanUndo() => UndoItineraryId is not null && CanChangePlan();
+
+    /// <summary>Brings back the plan from before the last removal or replan.</summary>
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private async Task UndoPlanChangeAsync(CancellationToken cancellationToken)
+    {
+        if (UndoItineraryId is not { } previous || Itinerary is not { } before || !CanUndo()) return;
+        await ChangePlanAsync(before, "Your last change was undone.",
+            () => api.RestoreItineraryAsync(TripId, previous, cancellationToken), cancellationToken);
+        if (!HasPlanChangeError) UndoItineraryId = null;
+    }
+
+    private async Task ChangePlanAsync(TripItineraryDto before, string done, Func<Task<TripItineraryDto>> change,
+        CancellationToken cancellationToken)
+    {
+        IsChangingPlan = true;
+        PlanChangeError = null;
+        PlanChangeMessage = null;
+        try
+        {
+            var changed = await change();
+            ShowItinerary(changed);
+            UndoItineraryId = before.ItineraryId;
+            PlanChangeMessage = done;
+        }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { PlanChangeError = Describe(ex, "Changing your plan"); }
+        finally { IsChangingPlan = false; }
+    }
 
     /// <summary>Loads the trip and its current itinerary. Also the Retry button when loading failed.</summary>
     [RelayCommand]
@@ -361,6 +648,15 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         if (!opened) MapError = $"Google Maps couldn't be opened for {stop.Name} on this device.";
     }
 
+    /// <summary>Opens the photo's page on Wikipedia, with its author and licence.</summary>
+    [RelayCommand]
+    private async Task OpenPhotoSourceAsync(StopCardViewModel? stop)
+    {
+        if (stop?.PhotoSourceUri is not { } page) return;
+        try { await launcher.OpenAsync(page); }
+        catch (Exception) { /* the credit stays on the card */ }
+    }
+
     /// <summary>Opens the map with every stop of the trip.</summary>
     [RelayCommand]
     private Task OpenTripMapAsync() => HasItinerary ? navigation.GoToTripMapAsync(TripId) : Task.CompletedTask;
@@ -408,6 +704,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
                     if (stop.HasAddress) line.Append(", ").Append(stop.Address);
                     if (stop.Stop.EstimatedCost is not null) line.Append(". ").Append(stop.CostText);
                     text.AppendLine(line.ToString());
+                    if (stop.HasUserNote) text.AppendLine($"    Note: {stop.UserNote}");
                 }
                 if (day.CostSummaryText.Length > 0) text.AppendLine($"  {day.CostSummaryText}");
             }

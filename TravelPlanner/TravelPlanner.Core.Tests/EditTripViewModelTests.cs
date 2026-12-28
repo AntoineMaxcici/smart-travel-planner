@@ -40,6 +40,59 @@ public sealed class EditTripViewModelTests
     }
 
     [Fact]
+    public async Task SavingAnUnchangedTripJustGoesBackWithoutPlanningAgain()
+    {
+        var vm = await LoadedAsync(10, 3, 1, 3);
+        // Touching things and putting them back is still no change.
+        vm.ToggleInterestCommand.Execute(vm.Interests.First(c => c.Id == 2));
+        vm.ToggleInterestCommand.Execute(vm.Interests.First(c => c.Id == 2));
+        vm.Destination = "lisbon";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(0, api.SaveTripCalls);
+        Assert.Equal(1, navigation.BackCalls);
+    }
+
+    [Fact]
+    public async Task LoadingTellsTheFieldsTheyCanBeEdited()
+    {
+        // The page binds IsEnabled to CanEdit: without this notification the fields stayed greyed out after loading.
+        var trip = api.Seed("Lisbon", 10, 3, [1, 3]);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        var vm = new EditTripViewModel(api, navigation, TripTestData.Clock()) { TripId = trip.Id };
+        Assert.False(vm.CanEdit);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        await vm.LoadCommand.ExecuteAsync(null);
+        Assert.True(vm.CanEdit);
+        Assert.Contains(nameof(EditTripViewModel.CanEdit), changed);
+    }
+
+    [Fact]
+    public async Task AnInterestOfYourOwnIsAddedSelectedAndKeptForLater()
+    {
+        var vm = await LoadedAsync(10, 3, 1, 3);
+        vm.StartAddingInterestCommand.Execute(null);
+        Assert.True(vm.IsAddingInterest);
+        Assert.False(vm.AddInterestCommand.CanExecute(null));
+        vm.NewInterestName = "  Street   food  tours ";
+        await vm.AddInterestCommand.ExecuteAsync(null);
+        var chip = vm.Interests.Last();
+        Assert.Equal("Street food tours", chip.Name);
+        Assert.True(chip.IsSelected);
+        Assert.False(vm.IsAddingInterest);
+        Assert.Equal("3 selected", vm.SelectedInterestsText);
+        Assert.Contains(await api.Inner.GetInterestsAsync(), i => i.Name == "Street food tours");
+
+        // The same name again (any case) selects the existing chip instead of adding a second one.
+        chip.IsSelected = false;
+        vm.StartAddingInterestCommand.Execute(null);
+        vm.NewInterestName = "street FOOD tours";
+        await vm.AddInterestCommand.ExecuteAsync(null);
+        Assert.Single(vm.Interests, c => c.Name == "Street food tours");
+        Assert.True(chip.IsSelected);
+    }
+
+    [Fact]
     public async Task LongTripLoadsItsFullDateRange()
     {
         // The end date is set before the start date, so loading never clamps a 14-day trip.
@@ -85,6 +138,7 @@ public sealed class EditTripViewModelTests
     public async Task SavingShowsProgressAndLocksTheForm()
     {
         var vm = await LoadedAsync();
+        vm.EndDate = vm.EndDate.AddDays(1);
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         api.OnGenerate = () => pending.Task;
         var save = vm.SaveCommand.ExecuteAsync(null);
@@ -129,6 +183,7 @@ public sealed class EditTripViewModelTests
     public async Task RetryThatFailsAgainKeepsRetryAvailable()
     {
         var vm = await LoadedAsync();
+        vm.EndDate = vm.EndDate.AddDays(1);
         api.Inner.FailNextGenerations = 2;
         await vm.SaveCommand.ExecuteAsync(null);
         await vm.RetryPlanningCommand.ExecuteAsync(null);
@@ -150,6 +205,7 @@ public sealed class EditTripViewModelTests
             "network" => new HttpRequestException(),
             _ => new TaskCanceledException()
         };
+        vm.EndDate = vm.EndDate.AddDays(1);
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.True(vm.HasError);
         Assert.False(vm.HasPlanningError);

@@ -82,6 +82,13 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<List<InterestDto>>(response, cancellationToken);
     }
 
+    public async Task<InterestDto> AddInterestAsync(string name, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync("api/interests", new InterestRequest { Name = name }, cancellationToken);
+        await EnsureSuccessAsync(response, "This interest couldn't be added. Please try again.", cancellationToken);
+        return await ReadAsync<InterestDto>(response, cancellationToken);
+    }
+
     public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
         using var response = await client.PostAsync($"api/trips/{id}/generate", content: null, cancellationToken);
@@ -120,6 +127,49 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         using var response = await client.GetAsync($"api/trips/{id}/itineraries", cancellationToken);
         await EnsureSuccessAsync(response, "Earlier versions of this plan couldn't be loaded. Please try again.", cancellationToken);
         return await ReadAsync<List<ItineraryRevisionDto>>(response, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> RemoveStopAsync(int id, int dayNumber, int sortOrder, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.DeleteAsync($"api/trips/{id}/itinerary/days/{dayNumber}/stops/{sortOrder}", cancellationToken);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+            throw new TripsApiException(await ReadErrorAsync(response, "This stop couldn't be removed. Please try again.", cancellationToken));
+        await EnsureSuccessAsync(response, "This stop couldn't be removed. Please try again.", cancellationToken);
+        return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PutAsJsonAsync($"api/trips/{id}/itinerary/days/{dayNumber}/stops/{sortOrder}", request, cancellationToken);
+        // A server without this endpoint answers 404 or 405 with no message of its own.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+            throw new TripsApiException(await ReadErrorAsync(response,
+                "The server doesn't support editing stops yet. It needs the latest update.", cancellationToken));
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+            throw new TripsApiException(await ReadErrorAsync(response, "Check the times and cost, then try again.", cancellationToken));
+        await EnsureSuccessAsync(response, "This stop couldn't be changed. Please try again.", cancellationToken);
+        return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
+    public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync($"api/trips/{id}/itinerary/days/{dayNumber}/replan",
+            new ReplanDayRequest { Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim() }, cancellationToken);
+        if (!response.IsSuccessStatusCode && response.StatusCode is not HttpStatusCode.Unauthorized)
+        {
+            var fallback = response.StatusCode switch
+            {
+                HttpStatusCode.TooManyRequests => "You've planned a lot recently. Please wait a while and try again.",
+                // A server without this endpoint answers 404 or 405 with no message of its own.
+                HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed =>
+                    "The server doesn't support replanning a day yet. It needs the latest update.",
+                _ => "This day couldn't be planned again. Your plan wasn't changed."
+            };
+            throw new TripsApiException(await ReadErrorAsync(response, fallback, cancellationToken));
+        }
+        await EnsureSuccessAsync(response, "This day couldn't be planned again. Your plan wasn't changed.", cancellationToken);
+        return await ReadAsync<TripGenerationDto>(response, cancellationToken);
     }
 
     public async Task<TripItineraryDto> RestoreItineraryAsync(int id, int itineraryId, CancellationToken cancellationToken = default)
