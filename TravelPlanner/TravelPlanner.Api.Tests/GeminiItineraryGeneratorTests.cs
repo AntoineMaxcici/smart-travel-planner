@@ -131,6 +131,28 @@ public sealed class GeminiItineraryGeneratorTests
     }
 
     [Fact]
+    public async Task TheStayAndFlightTimesAreSentToThePlanner()
+    {
+        var trip = ItineraryTestData.Trip("Lisbon") with
+        {
+            StayAddress = "Hotel Avenida Palace", ArrivalTimeLocal = new TimeOnly(14, 30), DepartureTimeLocal = new TimeOnly(17, 0)
+        };
+        var generator = Generator(async (request, _) =>
+        {
+            var json = JsonNode.Parse(await request.Content!.ReadAsStringAsync())!;
+            var input = JsonNode.Parse((string)json["contents"]![0]!["parts"]![0]!["text"]!)!;
+            Assert.Equal("Hotel Avenida Palace", (string?)input["stayAddress"]);
+            Assert.Equal("14:30:00", (string?)input["arrivalTimeLocal"]);
+            Assert.Equal("17:00:00", (string?)input["departureTimeLocal"]);
+            var instructions = (string)json["systemInstruction"]!["parts"]![0]!["text"]!;
+            Assert.Contains("When stayAddress is given", instructions);
+            Assert.Contains("at least 3 hours before it", instructions);
+            return Reply(ValidJson(trip));
+        });
+        Assert.NotEmpty(await generator.GenerateAsync(trip));
+    }
+
+    [Fact]
     public async Task MissingKeyNeverSendsRequest()
     {
         var generator = Generator((_, _) => throw new Xunit.Sdk.XunitException("No HTTP request expected"), key: "");

@@ -46,6 +46,9 @@ public static class TripMapping
         Status = trip.Status.ToDto(),
         Interests = trip.TripInterests.Select(ti => ti.Interest).OrderBy(i => i.Id).Select(ToDto).ToArray(),
         Notes = trip.Notes,
+        StayAddress = trip.StayAddress,
+        ArrivalTimeLocal = trip.ArrivalTimeLocal,
+        DepartureTimeLocal = trip.DepartureTimeLocal,
         CreatedAtUtc = trip.CreatedAtUtc,
         UpdatedAtUtc = trip.UpdatedAtUtc
     };
@@ -96,5 +99,9 @@ public static class TripMapping
         trip.EndDate = request.EndDate;
         trip.BudgetLevel = request.BudgetLevel.ToEntity();
         trip.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+        trip.StayAddress = string.IsNullOrWhiteSpace(request.StayAddress)
+            ? null : string.Join(' ', request.StayAddress.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        trip.ArrivalTimeLocal = request.ArrivalTimeLocal;
+        trip.DepartureTimeLocal = request.DepartureTimeLocal;
     }
 }

@@ -685,6 +685,12 @@ public sealed class StopCardViewModelTests
         var one = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456)] });
         Assert.Null(one.DirectionsUri);
         Assert.False(one.HasDirections);
+
+        // With a place to stay, the day's route starts there, even with one stop.
+        var fromHotel = new TripDayViewModel(day with { Stops = [At(1, "Market", 38.7071, -9.1456)] }, "Hotel Avenida Palace");
+        Assert.Equal("https://www.google.com/maps/dir/?api=1&origin=Hotel%20Avenida%20Palace&destination=38.7071%2C-9.1456",
+            fromHotel.DirectionsUri!.AbsoluteUri);
+        Assert.Equal("Directions from where you stay", fromHotel.FirstDirections!.Label);
     }
 
     [Theory]

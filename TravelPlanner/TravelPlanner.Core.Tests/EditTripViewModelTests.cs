@@ -53,6 +53,29 @@ public sealed class EditTripViewModelTests
     }
 
     [Fact]
+    public async Task AddingWhereYouStayIsAChangeThatPlansAgain()
+    {
+        var vm = await LoadedAsync(10, 3, 1, 3);
+        Assert.Equal("", vm.StayAddress);
+        Assert.Equal(TripFormViewModel.NoTime, vm.ArrivalChoice);
+        vm.StayAddress = "  Hotel  Avenida Palace ";
+        vm.ArrivalChoice = "14:30";
+        await vm.SaveCommand.ExecuteAsync(null);
+        var (request, regenerate) = Assert.Single(api.SavedTrips);
+        Assert.True(regenerate);
+        Assert.Equal("Hotel Avenida Palace", request.StayAddress);
+        Assert.Equal(new TimeOnly(14, 30), request.ArrivalTimeLocal);
+        Assert.Null(request.DepartureTimeLocal);
+
+        // Opened again, the form shows what was saved.
+        var again = new EditTripViewModel(api, navigation, TripTestData.Clock()) { TripId = vm.TripId };
+        await again.LoadCommand.ExecuteAsync(null);
+        Assert.Equal("Hotel Avenida Palace", again.StayAddress);
+        Assert.Equal("14:30", again.ArrivalChoice);
+        Assert.Equal(TripFormViewModel.NoTime, again.DepartureChoice);
+    }
+
+    [Fact]
     public async Task LoadingTellsTheFieldsTheyCanBeEdited()
     {
         // The page binds IsEnabled to CanEdit: without this notification the fields stayed greyed out after loading.

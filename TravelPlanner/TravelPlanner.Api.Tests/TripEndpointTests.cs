@@ -141,6 +141,39 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task WhereYouStayAndFlightTimesAreSavedAndCanBeCleared()
+    {
+        using var client = await SignIn();
+        var created = await CreateTrip(client, Paris() with
+        {
+            StayAddress = "  Hotel   Le Marais,  Paris ", ArrivalTimeLocal = new TimeOnly(14, 30), DepartureTimeLocal = new TimeOnly(18, 0)
+        });
+        var opened = (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{created.Id}"))!;
+        Assert.Equal("Hotel Le Marais, Paris", opened.StayAddress);
+        Assert.Equal(new TimeOnly(14, 30), opened.ArrivalTimeLocal);
+        Assert.Equal(new TimeOnly(18, 0), opened.DepartureTimeLocal);
+
+        using var cleared = await client.PutAsJsonAsync($"/api/trips/{created.Id}?regenerate=false", Paris());
+        cleared.EnsureSuccessStatusCode();
+        var saved = (await cleared.Content.ReadFromJsonAsync<TripDetailDto>())!;
+        Assert.Null(saved.StayAddress);
+        Assert.Null(saved.ArrivalTimeLocal);
+        Assert.Null(saved.DepartureTimeLocal);
+    }
+
+    [Fact]
+    public async Task AOneDayTripMustLeaveAfterItArrives()
+    {
+        using var client = await SignIn();
+        using var response = await client.PostAsJsonAsync("/api/trips", Paris() with
+        {
+            EndDate = Start, ArrivalTimeLocal = new TimeOnly(15, 0), DepartureTimeLocal = new TimeOnly(9, 0)
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("departure time must be after the arrival time", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task BudgetAndStatusAreSentAsText()
     {
         using var client = await SignIn();

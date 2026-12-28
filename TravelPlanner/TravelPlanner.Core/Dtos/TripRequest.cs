@@ -26,6 +26,16 @@ public sealed record TripRequest : IValidatableObject
     [StringLength(2000)]
     public string? Notes { get; init; }
 
+    /// <summary>Where the traveller stays: a hotel's name or an address. Optional.</summary>
+    [StringLength(StayRules.MaximumAddressLength, ErrorMessage = "Keep where you're staying to 200 characters.")]
+    public string? StayAddress { get; init; }
+
+    /// <summary>Local arrival time on the first day (a flight or train). Optional.</summary>
+    public TimeOnly? ArrivalTimeLocal { get; init; }
+
+    /// <summary>Local departure time on the last day. Optional.</summary>
+    public TimeOnly? DepartureTimeLocal { get; init; }
+
     // The "cannot start in the past" rule is applied by the API: always when creating, and when saving
     // only if the start date changes, so a trip that has already begun can still be edited.
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -42,5 +52,7 @@ public sealed record TripRequest : IValidatableObject
             yield return new("Each interest can only be chosen once.", [nameof(InterestIds)]);
         else if (InterestIds.Any(id => id <= 0))
             yield return new("Interest IDs must be positive.", [nameof(InterestIds)]);
+        if (StayRules.CheckTimes(StartDate, EndDate, ArrivalTimeLocal, DepartureTimeLocal) is { } timeError)
+            yield return new(timeError, [nameof(DepartureTimeLocal)]);
     }
 }

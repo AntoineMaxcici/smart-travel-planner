@@ -36,6 +36,12 @@
                            SemanticProperties.HeadingLevel="Level1" AutomationId="TripTitle" />
                     <Label Text="your day-by-day plan" FontFamily="BarlowCondensedRegular" FontSize="24"
                            TextColor="{StaticResource TourvexTeal}" />
+                    <!-- Where they stay and when they arrive and leave, when given -->
+                    <HorizontalStackLayout Spacing="14" IsVisible="{Binding HasTravelDetails}" AutomationId="TripTravelDetails">
+                        <Label IsVisible="{Binding HasStay}" Text="{Binding StayAddress, StringFormat='Staying at {0}'}" TextColor="White"
+                               FontSize="14" FontFamily="BarlowSemiRegular" LineBreakMode="TailTruncation" MaximumWidthRequest="420" />
+                        <Label Text="{Binding TravelTimesText}" TextColor="#CCFFFFFF" FontSize="14" FontFamily="BarlowSemiRegular" />
+                    </HorizontalStackLayout>
                     <HorizontalStackLayout Spacing="8" Margin="0,6,0,0" IsVisible="{Binding HasItinerary}">
                         <Border Style="{StaticResource TvPill}" BackgroundColor="#26FFFFFF" Padding="14,6">
                             <Label Text="{Binding Header.DurationText}" TextColor="White" FontSize="14" FontFamily="BarlowSemiRegular" />
@@ -466,6 +472,23 @@
                                                     </Label.Triggers>
                                                 </Label>
                                             </Grid>
+                                            <!-- Planned outside the opening hours: say so, and offer to move it -->
+                                            <Border IsVisible="{Binding HasHoursWarning}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                                    BackgroundColor="{StaticResource TourvexSunsetSoft}" Padding="12,8" AutomationId="StopHoursWarning">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                    <Path Data="M8,1.5 L15,14.5 L1,14.5 Z M8,6 L8,10 M8,12.2 L8,12.4" Style="{StaticResource TvIconPath}"
+                                                          Stroke="{StaticResource TourvexSunset}" WidthRequest="14" HeightRequest="14" VerticalOptions="Center" />
+                                                    <Label Grid.Column="1" Text="{Binding HoursWarning}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                           TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                                    <Button Grid.Column="2" Text="{Binding HoursFixText}" IsVisible="{Binding HasHoursFix}"
+                                                            BackgroundColor="White" TextColor="{StaticResource TourvexTeal}" BorderColor="{StaticResource TourvexTeal}"
+                                                            BorderWidth="1.5" CornerRadius="16" HeightRequest="32" Padding="14,0"
+                                                            FontFamily="BarlowSemiSemibold" FontSize="13" AutomationId="StopHoursFix"
+                                                            behaviors:HandCursor.IsEnabled="True"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=FixStopHoursCommand, x:DataType=vm:TripViewModel}"
+                                                            CommandParameter="{Binding .}" />
+                                                </Grid>
+                                            </Border>
                                             <!-- Description -->
                                             <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
                                                    Style="{StaticResource TvBody}" FontSize="15" />

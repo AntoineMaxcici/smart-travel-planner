@@ -502,6 +502,9 @@ public sealed class FakeTripsApi : ITripsApi
         Status = status,
         Interests = AllInterests.Where(i => request.InterestIds.Contains(i.Id)).ToList(),
         Notes = request.Notes,
+        StayAddress = request.StayAddress,
+        ArrivalTimeLocal = request.ArrivalTimeLocal,
+        DepartureTimeLocal = request.DepartureTimeLocal,
         CreatedAtUtc = createdAtUtc,
         UpdatedAtUtc = updatedAtUtc
     };

@@ -79,6 +79,9 @@ public sealed record TripDetailDto
     public required TripStatusDto Status { get; init; }
     public required IReadOnlyList<InterestDto> Interests { get; init; }
     public required string? Notes { get; init; }
+    public string? StayAddress { get; init; }
+    public TimeOnly? ArrivalTimeLocal { get; init; }
+    public TimeOnly? DepartureTimeLocal { get; init; }
     public required DateTime CreatedAtUtc { get; init; }
     public required DateTime UpdatedAtUtc { get; init; }
 
@@ -91,7 +94,10 @@ public sealed record TripDetailDto
         EndDate = EndDate,
         BudgetLevel = BudgetLevel,
         Interests = Interests.Select(interest => interest.Name).ToArray(),
-        Notes = Notes
+        Notes = Notes,
+        StayAddress = StayAddress,
+        ArrivalTimeLocal = ArrivalTimeLocal,
+        DepartureTimeLocal = DepartureTimeLocal
     };
 }
 

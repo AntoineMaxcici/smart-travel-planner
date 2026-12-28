@@ -68,6 +68,15 @@ public abstract partial class TripFormViewModel : ObservableObject
     private DateTime endDate;
     [ObservableProperty]
     private BudgetOption? selectedBudget;
+    /// <summary>"Where are you staying?": a hotel's name or an address. Optional.</summary>
+    [ObservableProperty]
+    private string stayAddress = "";
+    /// <summary>Arrival on the first day, as "14:30", or <see cref="NoTime"/>.</summary>
+    [ObservableProperty]
+    private string arrivalChoice = NoTime;
+    /// <summary>Departure on the last day, as "18:00", or <see cref="NoTime"/>.</summary>
+    [ObservableProperty]
+    private string departureChoice = NoTime;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(CanEdit)),
      NotifyCanExecuteChangedFor(nameof(LoadInterestsCommand))]
     private bool isBusy;
@@ -84,6 +93,18 @@ public abstract partial class TripFormViewModel : ObservableObject
     private string newInterestName = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAddInterestError))]
     private string? addInterestError;
+
+    public const string NoTime = "Not set";
+    /// <summary>The arrival and departure dropdowns: "Not set", then every half hour.</summary>
+    public static IReadOnlyList<string> TravelTimeChoices { get; } =
+        [NoTime, .. Enumerable.Range(0, 48).Select(i => TimeOnly.MinValue.AddMinutes(i * 30).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))];
+    public IReadOnlyList<string> TimeChoices => TravelTimeChoices;
+
+    protected static TimeOnly? ReadChoice(string? choice) =>
+        TimeOnly.TryParseExact(choice, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time) ? time : null;
+    protected static string ToChoice(TimeOnly? time) => time is { } t
+        ? TimeOnly.MinValue.AddMinutes(Math.Round(t.ToTimeSpan().TotalMinutes / 30) * 30 % 1440).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+        : NoTime;
 
     public bool IsNotBusy => !IsBusy;
     /// <summary>True while the inputs can change. Pages bind the inputs' IsEnabled to it.</summary>
@@ -236,7 +257,10 @@ public abstract partial class TripFormViewModel : ObservableObject
         StartDate = DateOnly.FromDateTime(StartDate),
         EndDate = DateOnly.FromDateTime(EndDate),
         BudgetLevel = SelectedBudget?.Level ?? TripBudgetLevel.Medium,
-        InterestIds = Interests.Where(chip => chip.IsSelected).Select(chip => chip.Id).ToArray()
+        InterestIds = Interests.Where(chip => chip.IsSelected).Select(chip => chip.Id).ToArray(),
+        StayAddress = string.IsNullOrWhiteSpace(StayAddress) ? null : string.Join(' ', StayAddress.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+        ArrivalTimeLocal = ReadChoice(ArrivalChoice),
+        DepartureTimeLocal = ReadChoice(DepartureChoice)
     };
 
     /// <summary>
