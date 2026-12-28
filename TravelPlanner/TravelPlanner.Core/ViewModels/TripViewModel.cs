@@ -122,6 +122,21 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
     /// <summary>"Free", "$15", "€12.50", "1,500 LBP", or "Cost not available".</summary>
     public string CostText => FormatCost(Stop.EstimatedCost, Stop.CurrencyCode);
 
+    /// <summary>"≈ $13" under the cost, in the traveller's own currency, while the trip's switch is on.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConvertedCost))]
+    private string? convertedCostText;
+    public bool HasConvertedCost => !string.IsNullOrEmpty(ConvertedCostText);
+
+    /// <summary>"≈ $13", "≈ $4.60" or "≈ 1,120,000 LBP": whole numbers from 10 up, like the plan's own prices.</summary>
+    public static string? FormatConverted(decimal? amount, string? fromCurrency, CurrencyConversion? conversion)
+    {
+        if (amount is not > 0 || conversion is null
+            || !string.Equals(fromCurrency, conversion.From, StringComparison.OrdinalIgnoreCase)) return null;
+        var converted = amount.Value * conversion.Rate;
+        converted = decimal.Round(converted, converted >= 10 ? 0 : 2, MidpointRounding.AwayFromZero);
+        return converted <= 0 ? null : "≈ " + FormatCost(converted, conversion.To);
+    }
+
     public static string FormatCost(decimal? amount, string? currency)
     {
         if (amount is null) return "Cost not available";
@@ -255,6 +270,11 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
 
     /// <summary>The day's line in the budget view: "€45", "$40 + 1,500 LBP", "Free" or "No prices yet".</summary>
     public string BudgetText => Budget.AmountText;
+
+    /// <summary>"≈ $49" under the day's total, in the traveller's own currency, while the trip's switch is on.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConvertedBudget))]
+    private string? convertedBudgetText;
+    public bool HasConvertedBudget => !string.IsNullOrEmpty(ConvertedBudgetText);
     public string BudgetDetailText => Budget.UnpricedStops == 0 ? StopCountText : $"{StopCountText} · {Budget.UnpricedText}";
 
     /// <summary>This day's share of the most expensive day (0 to 1), for the bar. 0 when the trip mixes currencies.</summary>
@@ -292,7 +312,8 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
 public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
-    IWeatherService? weather = null, IShareService? share = null) : ObservableObject
+    IWeatherService? weather = null, IShareService? share = null, ICurrencyRates? rates = null, IAppPreferences? preferences = null)
+    : ObservableObject
 {
     /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
     public Task WeatherLoad { get; private set; } = Task.CompletedTask;
@@ -1035,6 +1056,79 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
         WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
+        ConversionLoad = ConvertPricesAsync();
+    }
+
+    // Prices in the traveller's own currency too ("€12 ≈ $13"), with a switch on each trip that starts on.
+    private readonly IAppPreferences settings = preferences ?? new MemoryPreferences();
+    /// <summary>The rate being looked up for the plan on screen, so tests can wait for it.</summary>
+    public Task ConversionLoad { get; private set; } = Task.CompletedTask;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanConvertPrices), nameof(ConvertToggleText), nameof(ShowsConvertedPrices),
+         nameof(TripBudgetConvertedText), nameof(HasTripBudgetConverted))]
+    private CurrencyConversion? conversion;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsConvertedPrices), nameof(TripBudgetConvertedText), nameof(HasTripBudgetConverted))]
+    private bool convertPrices = true;
+    private bool loadingSwitch;
+
+    public string PreferredCurrency => settings.PreferredCurrency();
+    /// <summary>The switch shows only when the plan's prices are in another currency and its rate is known.</summary>
+    public bool CanConvertPrices => Conversion is not null;
+    public bool ShowsConvertedPrices => CanConvertPrices && ConvertPrices;
+    public string ConvertToggleText => $"Also show prices in {Conversion?.To ?? PreferredCurrency}";
+    public string RatesAttributionText => OpenExchangeRates.AttributionText;
+    /// <summary>"≈ $250 per person" under the trip's total.</summary>
+    public string TripBudgetConvertedText => ShowsConvertedPrices && TripBudget.SingleCurrency is { } total
+        && StopCardViewModel.FormatConverted(total.Amount, total.CurrencyCode, Conversion) is { } text ? $"{text} per person" : "";
+    public bool HasTripBudgetConverted => TripBudgetConvertedText.Length > 0;
+
+    partial void OnConvertPricesChanged(bool value)
+    {
+        if (!loadingSwitch) settings.SetShowsConvertedPrices(TripId, value);
+        ShowConvertedPrices();
+    }
+
+    partial void OnConversionChanged(CurrencyConversion? value) => ShowConvertedPrices();
+
+    // The plan's currency is the one most of its prices use; stops in another one show no conversion.
+    private async Task ConvertPricesAsync()
+    {
+        loadingSwitch = true;
+        try { ConvertPrices = settings.ShowsConvertedPrices(TripId); }
+        finally { loadingSwitch = false; }
+        var plan = Itinerary;
+        var from = plan?.Days.SelectMany(d => d.Stops).Where(s => s.EstimatedCost > 0 && s.CurrencyCode is { Length: 3 })
+            .GroupBy(s => s.CurrencyCode!.ToUpperInvariant()).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        var to = PreferredCurrency;
+        if (rates is null || from is null || from == to) { Conversion = null; return; }
+        decimal? rate = null;
+        try { rate = await rates.RateAsync(from, to); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException) { }
+        // A newer plan may have replaced this one while the rate was on its way.
+        if (!ReferenceEquals(plan, Itinerary)) return;
+        Conversion = rate is > 0 ? new CurrencyConversion(from, to, rate.Value) : null;
+        ShowConvertedPrices();
+    }
+
+    private void ShowConvertedPrices()
+    {
+        var shown = ShowsConvertedPrices ? Conversion : null;
+        foreach (var day in Days)
+        {
+            day.ConvertedBudgetText = day.Budget.SingleCurrency is { } total
+                ? StopCardViewModel.FormatConverted(total.Amount, total.CurrencyCode, shown) : null;
+            foreach (var stop in day.Stops)
+                stop.ConvertedCostText = StopCardViewModel.FormatConverted(stop.Stop.EstimatedCost, stop.Stop.CurrencyCode, shown);
+        }
+        OnPropertyChanged(nameof(TripBudgetConvertedText));
+        OnPropertyChanged(nameof(HasTripBudgetConverted));
+    }
+
+    [RelayCommand]
+    private async Task OpenRatesSourceAsync()
+    {
+        try { if (await launcher.OpenAsync(new Uri(OpenExchangeRates.AttributionUrl))) return; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        MapError = "Couldn't open the exchange rates page.";
     }
 
     // The forecast is a bonus: without a connection, or for a trip more than 16 days away, the days simply show none.
@@ -1110,6 +1204,9 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         _ => $"{action} took too long. Please try again."
     };
 }
+
+/// <summary>One unit of <see cref="From"/> buys <see cref="Rate"/> of <see cref="To"/>.</summary>
+public sealed record CurrencyConversion(string From, string To, decimal Rate);
 
 /// <summary>One line of the budget's breakdown: a kind of stop and what it adds up to, e.g. "Museum", "$36".</summary>
 public sealed record BudgetLineViewModel(string Label, string AmountText, double Share)
