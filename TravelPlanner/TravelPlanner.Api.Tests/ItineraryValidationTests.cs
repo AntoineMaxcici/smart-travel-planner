@@ -33,4 +33,20 @@ public sealed class ItineraryValidationTests
         var error = Assert.Throws<ItineraryGenerationException>(() => ItineraryValidation.ValidateDays(ItineraryTestData.Trip(), draft.Days));
         Assert.Equal(GenerationFailure.InvalidResponse, error.Failure);
     }
+
+    [Fact]
+    public void ArrivalAndDepartureDaysMayHaveASingleStop()
+    {
+        var trip = ItineraryTestData.Trip();
+        var days = ItineraryTestData.Days(trip);
+        IReadOnlyList<ItineraryDayDto> shortDays = [days[0] with { Stops = [days[0].Stops[0]] }, days[1] with { Stops = [days[1].Stops[0]] }];
+
+        // Without flight times, a one-stop day is still rejected.
+        Assert.Throws<ItineraryGenerationException>(() => ItineraryValidation.ValidateDays(trip, shortDays));
+        // Arriving on day 1 and leaving on the last day: both may be light.
+        ItineraryValidation.ValidateDays(trip with { ArrivalTimeLocal = new TimeOnly(15, 0), DepartureTimeLocal = new TimeOnly(12, 0) }, shortDays);
+        // Only the day that is actually shortened.
+        Assert.Throws<ItineraryGenerationException>(() =>
+            ItineraryValidation.ValidateDays(trip with { ArrivalTimeLocal = new TimeOnly(15, 0) }, shortDays));
+    }
 }

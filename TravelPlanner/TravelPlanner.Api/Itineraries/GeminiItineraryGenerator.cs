@@ -17,10 +17,40 @@ public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiO
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.ApiKey) || settings.ApiKey.Any(char.IsControl))
             throw new ItineraryGenerationException(GenerationFailure.NotConfigured);
+
+        var models = new[] { settings.Model }.Concat(settings.FallbackModels ?? [])
+            .Where(model => !string.IsNullOrWhiteSpace(model)).Select(model => model.Trim()).Distinct().ToArray();
+        ItineraryGenerationException? busy = null;
+        foreach (var model in models)
+        {
+            try
+            {
+                return await GenerateWithAsync(model, trip, settings, cancellationToken);
+            }
+            catch (ItineraryGenerationException error) when (IsBusy(error))
+            {
+                // Overloaded or rate-limited: Google's limits are per model, so try the next one.
+                busy ??= error;
+            }
+            catch (ItineraryGenerationException) when (busy is not null)
+            {
+                // A fallback that fails another way (e.g. a retired model name) changes nothing: report the busy model.
+                break;
+            }
+        }
+        throw busy!;
+    }
+
+    public static bool IsBusy(ItineraryGenerationException error) =>
+        error.Failure == GenerationFailure.RateLimited || (error.Failure == GenerationFailure.Unavailable && error.Transient);
+
+    private async Task<IReadOnlyList<ItineraryDayDto>> GenerateWithAsync(string model, TripInput trip, GeminiOptions settings,
+        CancellationToken cancellationToken)
+    {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
         using var request = new HttpRequestMessage(HttpMethod.Post,
-            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(settings.Model)}:generateContent");
+            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
         request.Headers.Add("x-goog-api-key", settings.ApiKey);
         request.Content = JsonContent.Create(ItineraryPrompt.CreateRequest(trip, settings));
         try

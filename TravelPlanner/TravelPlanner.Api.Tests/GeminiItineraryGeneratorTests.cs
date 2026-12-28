@@ -114,7 +114,7 @@ public sealed class GeminiItineraryGeneratorTests
     [InlineData(429, GenerationFailure.RateLimited, false)]
     [InlineData(500, GenerationFailure.Unavailable, true)]
     [InlineData(503, GenerationFailure.Unavailable, true)]
-    public async Task ProviderErrorsAreSafeAndDoNotRetry(int status, GenerationFailure failure, bool transient)
+    public async Task ProviderErrorsAreSafe(int status, GenerationFailure failure, bool transient)
     {
         var count = 0;
         var generator = Generator((_, _) =>
@@ -127,7 +127,34 @@ public sealed class GeminiItineraryGeneratorTests
         Assert.Equal(transient, error.Transient);
         Assert.DoesNotContain(TestKey, error.ToString());
         Assert.DoesNotContain("private provider details", error.ToString());
-        Assert.Equal(1, count);
+        // A busy model (429, 5xx) is tried once on the fallback model; other errors are not retried.
+        Assert.Equal(status is 429 or >= 500 ? 2 : 1, count);
+    }
+
+    [Fact]
+    public async Task ABusyModelFallsBackToTheNextOne()
+    {
+        var trip = ItineraryTestData.Trip();
+        var models = new List<string>();
+        var generator = Generator((request, _) =>
+        {
+            models.Add(request.RequestUri!.AbsolutePath.Split('/')[^1]);
+            return Task.FromResult(models.Count == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Reply(ValidJson(trip)));
+        });
+        var days = await generator.GenerateAsync(trip);
+        Assert.Equal(2, days.Count);
+        Assert.Equal(["gemini-3.5-flash-lite:generateContent", "gemini-3.5-flash:generateContent"], models);
+    }
+
+    [Fact]
+    public async Task AFallbackThatFailsAnotherWayStillReportsTheBusyModel()
+    {
+        var calls = 0;
+        var generator = Generator((_, _) => Task.FromResult(new HttpResponseMessage(++calls == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NotFound)));
+        var error = await Assert.ThrowsAsync<ItineraryGenerationException>(() => generator.GenerateAsync(ItineraryTestData.Trip()));
+        Assert.Equal(GenerationFailure.Unavailable, error.Failure);
+        Assert.True(error.Transient);
+        Assert.Equal(2, calls);
     }
 
     [Fact]
