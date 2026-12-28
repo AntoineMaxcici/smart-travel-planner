@@ -674,6 +674,29 @@ public sealed class StopCardViewModelTests
     }
 
     [Fact]
+    public async Task AddToCalendarOpensTheTripAsAnIcsFile()
+    {
+        var api = new StubTripsApi();
+        var trip = api.Seed("Lisbon", 10, 2, 1);
+        await api.Inner.GenerateItineraryAsync(trip.Id);
+        var share = new StubShare();
+        var vm = new TripViewModel(api, new StubNavigation(), new StubLauncher(), TripTestData.Clock(), share: share) { TripId = trip.Id };
+        await vm.LoadCommand.ExecuteAsync(null);
+        await vm.AddToCalendarCommand.ExecuteAsync(null);
+        var (title, fileName, type, content) = Assert.Single(share.Files);
+        Assert.Equal("Lisbon trip", title);
+        Assert.Equal("Lisbon trip.ics", fileName);
+        Assert.Equal("text/calendar", type);
+        var stops = vm.Days.Sum(d => d.Stops.Count);
+        Assert.Equal(stops, content.Split("\r\n").Count(l => l == "BEGIN:VEVENT"));
+        Assert.Null(vm.MapError);
+
+        share.Result = false;
+        await vm.AddToCalendarCommand.ExecuteAsync(null);
+        Assert.Equal("Adding to a calendar isn't available on this device.", vm.MapError);
+    }
+
+    [Fact]
     public async Task FailedRegenerationBlocksSharingEvenIfDatesAreUnchanged()
     {
         var api = new StubTripsApi();

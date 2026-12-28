@@ -851,8 +851,25 @@
                                     </VerticalStackLayout>
                                 </Grid>
                             </Border>
-                            <!-- Earlier versions of the plan, which can be restored -->
+                            <!-- The plan as a .ics file: one calendar event per stop -->
+                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="AddToCalendarButton"
+                                    SemanticProperties.Description="Add this trip to your calendar"
+                                    SemanticProperties.Hint="Opens the plan in your calendar app, one event per stop">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding AddToCalendarCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M2.5,3.5 L13.5,3.5 L13.5,14.5 L2.5,14.5 Z M2.5,7 L13.5,7 M5.5,1.5 L5.5,5 M10.5,1.5 L10.5,5 M6,10.5 L8,12.5 L11,9"
+                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Calendar" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="Add every stop" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                            <!-- Earlier versions of the plan, which can be restored (full width: the fifth tile) -->
                             <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="OpenTripVersionsButton"
+                                    FlexLayout.Basis="100%"
                                     SemanticProperties.Description="Plan history" SemanticProperties.Hint="Shows earlier versions of this plan">
                                 <Border.GestureRecognizers>
                                     <TapGestureRecognizer Command="{Binding OpenVersionsCommand}" />
