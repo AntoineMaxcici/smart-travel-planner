@@ -9,7 +9,7 @@ public sealed class StopPhotoOptions
     public bool Enabled { get; set; } = true;
 
     // Wikimedia asks every client to name itself in its User-Agent.
-    public string UserAgent { get; set; } = "TravelPlanner/1.0 (travel planner app)";
+    public string UserAgent { get; set; } = TravelPlanner.Core.Services.WikimediaPhotos.UserAgent;
 
     // Time limit for all photo lookups of one plan. Generation shares a 45-second deadline,
     // so stops still waiting when this runs out simply have no photo.

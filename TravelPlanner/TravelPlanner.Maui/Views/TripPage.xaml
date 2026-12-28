@@ -8,6 +8,10 @@
              x:DataType="vm:TripViewModel"
              Style="{StaticResource TvPage}"
              Title="{Binding Title}">
+    <ContentPage.Resources>
+        <!-- Downloads stop photos naming the app, as Wikimedia asks -->
+        <controls:WikimediaImageConverter x:Key="WikimediaImage" />
+    </ContentPage.Resources>
     <!-- Icon paths are written out (same as Controls/TvIcons.cs): Path.Data needs a literal string for its converter. -->
     <ScrollView>
         <VerticalStackLayout Spacing="0" Padding="0,0,0,40">
@@ -195,6 +199,9 @@
 
                     <!-- Selected day -->
                     <VerticalStackLayout Spacing="4" controls:AdaptiveColumns.Column="0">
+                        <!-- Day title and totals, with the day's weather beside them -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <VerticalStackLayout Spacing="4" VerticalOptions="Center">
                         <Label Text="{Binding SelectedDay.Theme}" IsVisible="{Binding SelectedDay.HasTheme}"
                                Style="{StaticResource TvCardTitle}" LineBreakMode="WordWrap" />
                         <HorizontalStackLayout Spacing="10">
@@ -202,9 +209,11 @@
                             <Label Text="{Binding SelectedDay.CostSummaryText}" Style="{StaticResource TvBody}" FontSize="14"
                                    TextColor="{StaticResource TourvexTeal}" />
                         </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center" Margin="0,0,48,0">
                         <!-- Forecast at the destination (Open-Meteo), up to 16 days ahead: a chip, blue when rain is likely -->
                         <Border IsVisible="{Binding SelectedDay.HasWeather}" StrokeThickness="1" StrokeShape="RoundRectangle 16"
-                                Padding="14,8" HorizontalOptions="Start" Margin="0,6,0,0" AutomationId="TripDayWeather"
+                                Padding="14,8" HorizontalOptions="End" AutomationId="TripDayWeather"
                                 SemanticProperties.Description="{Binding SelectedDay.WeatherText}">
                             <Border.Style>
                                 <Style TargetType="Border">
@@ -233,12 +242,14 @@
                         </Border>
                         <!-- The licence asks for credit; it stays, but quieter than the weather itself -->
                         <Label Text="Weather by Open-Meteo · CC BY 4.0" IsVisible="{Binding SelectedDay.HasWeather}"
-                               Style="{StaticResource TvBody}" FontSize="11" TextColor="#8A90A8" HorizontalOptions="Start"
+                               Style="{StaticResource TvBody}" FontSize="11" TextColor="#8A90A8" HorizontalOptions="End"
                                behaviors:HandCursor.IsEnabled="True" SemanticProperties.Hint="Opens Open-Meteo's licence page">
                             <Label.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding OpenWeatherSourceCommand}" />
                             </Label.GestureRecognizers>
                         </Label>
+                        </VerticalStackLayout>
+                        </Grid>
                         <Label Text="{Binding SelectedDay.Notes}" IsVisible="{Binding SelectedDay.HasNotes}"
                                Style="{StaticResource TvBody}" FontSize="14" FontAttributes="Italic" />
                         <Label Text="{Binding MapError}" IsVisible="{Binding HasMapError}" Style="{StaticResource TvError}"
@@ -426,7 +437,7 @@
                                                                      WidthRequest="{OnIdiom Default=180, Phone=112}" AutomationId="StopPhoto">
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="#EEF1F7"
                                                             HeightRequest="{OnIdiom Default=124, Phone=84}">
-                                                        <Image Source="{Binding PhotoUrl}" Aspect="AspectFill"
+                                                        <Image Source="{Binding PhotoUrl, Converter={StaticResource WikimediaImage}}" Aspect="AspectFill"
                                                                SemanticProperties.Description="{Binding Name, StringFormat='Photo of {0}'}" />
                                                     </Border>
                                                     <Label Text="{Binding PhotoCredit}" FontFamily="BarlowSemiRegular" FontSize="10"

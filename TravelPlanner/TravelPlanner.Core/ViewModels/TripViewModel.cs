@@ -21,7 +21,7 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
 
     /// <summary>The place's free Wikipedia photo; only Wikimedia's own https image server is shown.</summary>
     public string? PhotoUrl => Uri.TryCreate(Stop.PhotoUrl, UriKind.Absolute, out var photo) && photo.Scheme == Uri.UriSchemeHttps
-                               && photo.Host == "upload.wikimedia.org" ? photo.AbsoluteUri : null;
+                               && WikimediaPhotos.IsAllowed(photo) ? photo.AbsoluteUri : null;
     public bool HasPhoto => PhotoUrl is not null && !string.IsNullOrWhiteSpace(Stop.PhotoCredit);
     public string PhotoCredit => Stop.PhotoCredit ?? "";
     public Uri? PhotoSourceUri => Uri.TryCreate(Stop.PhotoSourceUrl, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps

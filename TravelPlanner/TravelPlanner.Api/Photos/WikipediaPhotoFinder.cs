@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using TravelPlanner.Api.Data.Entities;
+using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Api.Photos;
 
@@ -161,8 +162,8 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
             || !page.TryGetProperty("pageimage", out var image) || !page.TryGetProperty("title", out var title))
             return null;
         // Only Wikimedia's own image server, over https.
-        if (!Uri.TryCreate(source.GetString(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
-            || uri.Host != "upload.wikimedia.org" || uri.AbsoluteUri.Length > 500)
+        if (!Uri.TryCreate(source.GetString(), UriKind.Absolute, out var uri) || !WikimediaPhotos.IsAllowed(uri)
+            || uri.AbsoluteUri.Length > 500)
             return null;
         double? lat = null, lng = null;
         if (page.TryGetProperty("coordinates", out var coordinates) && coordinates.GetArrayLength() > 0)
