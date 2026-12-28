@@ -102,6 +102,9 @@ public sealed class TripViewModelTests
             });
 
         Assert.True(Card("https://upload.wikimedia.org/louvre.jpg").HasPhoto);
+        // Wikipedia's API has given thumbnails on thumb.wikimedia.org since 2026.
+        Assert.True(Card("https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Louvre.jpg/960px-Louvre.jpg?utm_source=en.wikipedia.org").HasPhoto);
+        Assert.False(Card("https://thumb.wikimedia.org.example.com/louvre.jpg").HasPhoto);
         Assert.False(Card("https://example.com/louvre.jpg").HasPhoto);
         Assert.False(Card("http://upload.wikimedia.org/louvre.jpg").HasPhoto);
         Assert.False(Card("https://upload.wikimedia.org/louvre.jpg", credit: null).HasPhoto);

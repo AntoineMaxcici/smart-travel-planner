@@ -33,7 +33,7 @@ public class WikipediaPhotoFinderTests
     private const string LouvreSearch = """
         {"query":{"pages":[
           {"title":"Louvre Abu Dhabi","index":2,"pageimage":"LouvreAD.jpg","thumbnail":{"source":"https://upload.wikimedia.org/ad.jpg"},"coordinates":[{"lat":24.53,"lon":54.40}]},
-          {"title":"Louvre","index":1,"pageimage":"Louvre_Museum.jpg","thumbnail":{"source":"https://upload.wikimedia.org/louvre.jpg"},"coordinates":[{"lat":48.8611,"lon":2.3358}]}
+          {"title":"Louvre","index":1,"pageimage":"Louvre_Museum.jpg","thumbnail":{"source":"https://thumb.wikimedia.org/louvre.jpg"},"coordinates":[{"lat":48.8611,"lon":2.3358}]}
         ]}}
         """;
 
@@ -59,7 +59,7 @@ public class WikipediaPhotoFinderTests
         var stop = Stop("Louvre Museum", 48.8606, 2.3376);
         await Finder(wikipedia).FillAsync([stop], "Paris");
 
-        Assert.Equal("https://upload.wikimedia.org/louvre.jpg", stop.PhotoUrl);
+        Assert.Equal("https://thumb.wikimedia.org/louvre.jpg", stop.PhotoUrl);
         Assert.Equal("Photo: Jane & Co, CC BY-SA 4.0", stop.PhotoCredit);
         Assert.Equal("https://en.wikipedia.org/wiki/File:Louvre_Museum.jpg", stop.PhotoSourceUrl);
         Assert.NotNull(stop.PhotoCheckedAtUtc);
