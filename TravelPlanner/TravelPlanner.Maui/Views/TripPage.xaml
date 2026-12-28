@@ -24,7 +24,7 @@
                                 TextColor="White" FontFamily="BarlowSemiRegular" Margin="-4,0,0,0" AutomationId="TripBackButton"
                                 behaviors:HandCursor.IsEnabled="True" />
                         <!-- Edit Trip: Selim's PUT /api/trips/{id} -->
-                        <Button Grid.Column="1" Text="Edit trip" Command="{Binding EditCommand}"
+                        <Button Grid.Column="1" Text="Edit trip" Command="{Binding EditCommand}" IsVisible="{Binding IsOwner}"
                                 BackgroundColor="#1FFFFFFF" TextColor="White" BorderColor="#66FFFFFF" BorderWidth="1"
                                 FontFamily="BarlowSemiRegular" CornerRadius="20" HeightRequest="40" Padding="18,0" FontSize="15"
                                 AutomationId="EditTripButton" behaviors:HandCursor.IsEnabled="True"
@@ -36,6 +36,9 @@
                            SemanticProperties.HeadingLevel="Level1" AutomationId="TripTitle" />
                     <Label Text="your day-by-day plan" FontFamily="BarlowCondensedRegular" FontSize="24"
                            TextColor="{StaticResource TourvexTeal}" />
+                    <!-- A friend's trip: whose it is and what you may do -->
+                    <Label Text="{Binding SharedText}" IsVisible="{Binding HasSharedText}" TextColor="White" FontSize="14"
+                           FontFamily="BarlowSemiSemibold" AutomationId="TripSharedText" />
                     <!-- Where they stay and when they arrive and leave, when given -->
                     <HorizontalStackLayout Spacing="14" IsVisible="{Binding HasTravelDetails}" AutomationId="TripTravelDetails">
                         <Label IsVisible="{Binding HasStay}" Text="{Binding StayAddress, StringFormat='Staying at {0}'}" TextColor="White"
@@ -62,6 +65,9 @@
                                 SemanticProperties.Description="Save trip" SemanticProperties.Hint="Keeps this plan in My Trips"
                                 behaviors:HandCursor.IsEnabled="True">
                             <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding CanEditPlan}" Value="False">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
                                 <DataTrigger TargetType="Button" Binding="{Binding IsSaved}" Value="True">
                                     <Setter Property="IsVisible" Value="False" />
                                 </DataTrigger>
@@ -377,6 +383,8 @@
                                                 <HorizontalStackLayout Grid.Column="2" Spacing="4" VerticalOptions="Center">
                                                     <Label Text="{Binding Order, StringFormat='#{0}'}" Style="{StaticResource TvBody}"
                                                            FontSize="13" VerticalOptions="Center" />
+                                                    <HorizontalStackLayout Spacing="4"
+                                                                           IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=CanEditPlan, x:DataType=vm:TripViewModel}">
                                                     <!-- Move one place earlier or later in the day -->
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="6,4" BackgroundColor="Transparent"
                                                             behaviors:HandCursor.IsEnabled="True" AutomationId="MoveStopUpButton" IsVisible="{Binding CanMoveUp}"
@@ -425,6 +433,7 @@
                                                         <Path Data="M3,3 L13,13 M13,3 L3,13" Style="{StaticResource TvIconPath}" Stroke="#8A90A8"
                                                               WidthRequest="11" HeightRequest="11" />
                                                     </Border>
+                                                    </HorizontalStackLayout>
                                                 </HorizontalStackLayout>
                                             </Grid>
                                             <!-- Weather in this part of the day, only for today and the next two days -->
@@ -502,6 +511,7 @@
                                                     <Label Grid.Column="1" Text="{Binding HoursWarning}" FontFamily="BarlowSemiSemibold" FontSize="14"
                                                            TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
                                                     <Button Grid.Column="2" Text="{Binding HoursFixText}" IsVisible="{Binding HasHoursFix}"
+                                                            IsEnabled="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=CanEditPlan, x:DataType=vm:TripViewModel}"
                                                             BackgroundColor="White" TextColor="{StaticResource TourvexTeal}" BorderColor="{StaticResource TourvexTeal}"
                                                             BorderWidth="1.5" CornerRadius="16" HeightRequest="32" Padding="14,0"
                                                             FontFamily="BarlowSemiSemibold" FontSize="13" AutomationId="StopHoursFix"
@@ -627,6 +637,9 @@
                                     <Setter Property="IsVisible" Value="False" />
                                 </DataTrigger>
                                 <DataTrigger TargetType="Border" Binding="{Binding SelectedDay.CanAddStops}" Value="False">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Border" Binding="{Binding CanEditPlan}" Value="False">
                                     <Setter Property="IsVisible" Value="False" />
                                 </DataTrigger>
                             </Border.Triggers>
@@ -844,6 +857,9 @@
                                         <DataTrigger TargetType="Border" Binding="{Binding IsAdding}" Value="True">
                                             <Setter Property="IsVisible" Value="False" />
                                         </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding CanEdit}" Value="False">
+                                            <Setter Property="IsVisible" Value="False" />
+                                        </DataTrigger>
                                     </Border.Triggers>
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer Command="{Binding StartAddCommand}" />
@@ -946,6 +962,7 @@
                                                 <Border Grid.Column="2" StrokeThickness="0" BackgroundColor="Transparent" Padding="8,4"
                                                         VerticalOptions="Center" behaviors:HandCursor.IsEnabled="True"
                                                         ToolTipProperties.Text="Delete this expense"
+                                                        IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:TripExpensesViewModel}}, Path=CanEdit, x:DataType=vm:TripExpensesViewModel}"
                                                         SemanticProperties.Description="{Binding Description, StringFormat='Delete {0}'}">
                                                     <Border.GestureRecognizers>
                                                         <TapGestureRecognizer
@@ -1075,6 +1092,83 @@
                                     </Grid>
                                 </Border>
                                 <Label Text="{Binding ReminderStatusText}" IsVisible="{Binding HasReminderStatus}" Style="{StaticResource TvBody}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <!-- Planning with friends: who is on the trip, invites (owner), and leaving (friends) -->
+                        <Border Style="{StaticResource TvActionTile}" BindingContext="{Binding Friends}" x:DataType="vm:TripFriendsViewModel"
+                                IsVisible="{Binding IsAvailable}" AutomationId="FriendsTile">
+                            <VerticalStackLayout Spacing="10">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M6,7.5 A2.75,2.75 0 1 1 6,2 A2.75,2.75 0 1 1 6,7.5 Z M1,14 C1,10.5 3,9 6,9 C9,9 11,10.5 11,14 M11,2.3 A2.6,2.6 0 0 1 11,7.3 M13,9.4 C14.4,10 15,11.5 15,14"
+                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Friends" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="{Binding SummaryText}" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                                <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Members}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TripMemberViewModel">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                                                <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="{StaticResource TourvexTealSoft}"
+                                                        WidthRequest="28" HeightRequest="28" VerticalOptions="Center">
+                                                    <Label Text="{Binding Initial}" FontFamily="BarlowSemiSemibold" FontSize="13" TextColor="{StaticResource TourvexTeal}"
+                                                           HorizontalOptions="Center" VerticalOptions="Center" />
+                                                </Border>
+                                                <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                                    <Label Text="{Binding Name}" FontFamily="BarlowSemiSemibold" FontSize="14" TextColor="{StaticResource TourvexNavy}"
+                                                           LineBreakMode="TailTruncation" />
+                                                    <Label Text="{Binding RoleText}" Style="{StaticResource TvBody}" FontSize="12" />
+                                                </VerticalStackLayout>
+                                                <Button Grid.Column="2" Text="{Binding ToggleRoleText}" IsVisible="{Binding CanManage}" Style="{StaticResource TvGhostButton}"
+                                                        FontSize="13" behaviors:HandCursor.IsEnabled="True" AutomationId="ToggleMemberRoleButton"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFriendsViewModel}}, Path=ToggleRoleCommand, x:DataType=vm:TripFriendsViewModel}"
+                                                        CommandParameter="{Binding .}" />
+                                                <Button Grid.Column="3" Text="Remove" IsVisible="{Binding CanManage}" Style="{StaticResource TvLinkButton}"
+                                                        TextColor="{StaticResource TourvexDanger}" FontSize="13" behaviors:HandCursor.IsEnabled="True"
+                                                        AutomationId="RemoveMemberButton" SemanticProperties.Description="{Binding Name, StringFormat='Take {0} off the trip'}"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFriendsViewModel}}, Path=RemoveMemberCommand, x:DataType=vm:TripFriendsViewModel}"
+                                                        CommandParameter="{Binding .}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                                <!-- The owner: invite as view only or as editors -->
+                                <FlexLayout Wrap="Wrap" IsVisible="{Binding IsOwner}">
+                                    <Button Text="Invite to view" Command="{Binding InviteViewersCommand}" Style="{StaticResource TvGhostButton}"
+                                            Margin="0,0,8,6" behaviors:HandCursor.IsEnabled="True" AutomationId="InviteViewersButton"
+                                            SemanticProperties.Hint="Makes a code for friends who only look at the plan" />
+                                    <Button Text="Invite to edit" Command="{Binding InviteEditorsCommand}" BackgroundColor="{StaticResource TourvexTeal}"
+                                            TextColor="White" CornerRadius="18" HeightRequest="36" Padding="18,0" FontFamily="BarlowSemiSemibold"
+                                            FontSize="14" Margin="0,0,8,6" behaviors:HandCursor.IsEnabled="True" AutomationId="InviteEditorsButton"
+                                            SemanticProperties.Hint="Makes a code for friends who can change the plan and log expenses" />
+                                </FlexLayout>
+                                <VerticalStackLayout Spacing="6" IsVisible="{Binding HasInvite}" AutomationId="InvitePanel">
+                                    <Label Text="{Binding InviteText}" Style="{StaticResource TvBody}" FontSize="13" />
+                                    <!-- Read-only, so the code and link can be selected and copied -->
+                                    <Border Style="{StaticResource TvStopEditBox}">
+                                        <Entry Text="{Binding InviteCode}" IsReadOnly="True" Style="{StaticResource TvInput}" FontSize="16"
+                                               FontFamily="BarlowSemiSemibold" HeightRequest="38" AutomationId="InviteCodeEntry"
+                                               SemanticProperties.Description="Invite code" />
+                                    </Border>
+                                    <Border Style="{StaticResource TvStopEditBox}" IsVisible="{Binding HasInviteLink}">
+                                        <Entry Text="{Binding InviteLink}" IsReadOnly="True" Style="{StaticResource TvInput}" FontSize="13"
+                                               HeightRequest="36" AutomationId="InviteLinkEntry" SemanticProperties.Description="Invite link" />
+                                    </Border>
+                                    <HorizontalStackLayout Spacing="8">
+                                        <Button Text="Share again" Command="{Binding ShareInviteCommand}" Style="{StaticResource TvGhostButton}"
+                                                behaviors:HandCursor.IsEnabled="True" />
+                                        <Button Text="Stop invites" Command="{Binding StopInvitesCommand}" Style="{StaticResource TvLinkButton}"
+                                                TextColor="{StaticResource TourvexDanger}" FontSize="14" behaviors:HandCursor.IsEnabled="True"
+                                                SemanticProperties.Hint="Every invite of this trip stops working; friends already on it stay" />
+                                    </HorizontalStackLayout>
+                                </VerticalStackLayout>
+                                <Label Text="{Binding Message}" IsVisible="{Binding HasMessage}" Style="{StaticResource TvBody}" FontSize="13" />
+                                <Label Text="{Binding Error}" IsVisible="{Binding HasError}" Style="{StaticResource TvError}" />
+                                <!-- A friend: leave the trip -->
+                                <Button Text="Leave this trip" Command="{Binding LeaveCommand}" IsVisible="{Binding IsFriend}"
+                                        Style="{StaticResource TvLinkButton}" TextColor="{StaticResource TourvexDanger}" FontSize="14"
+                                        HorizontalOptions="Start" behaviors:HandCursor.IsEnabled="True" AutomationId="LeaveTripButton" />
                             </VerticalStackLayout>
                         </Border>
                         <!-- A long day is split into several Google Maps routes: the other parts -->

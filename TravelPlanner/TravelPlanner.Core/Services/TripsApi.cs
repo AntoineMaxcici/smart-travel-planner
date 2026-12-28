@@ -189,6 +189,55 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadPlanChangeAsync(response, "adding stops", "This stop couldn't be added. Please try again.", cancellationToken);
     }
 
+    public async Task<IReadOnlyList<TripMemberDto>?> GetMembersAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.GetAsync($"api/trips/{id}/members", cancellationToken);
+        // A server from before sharing answers 404 or 405; callers load the trip first, so 404 means that.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return null;
+        await EnsureSuccessAsync(response, "The people on this trip couldn't be loaded.", cancellationToken);
+        return await ReadAsync<List<TripMemberDto>>(response, cancellationToken);
+    }
+
+    public async Task<TripInviteDto> CreateInviteAsync(int id, TripRole role, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync($"api/trips/{id}/invites", new CreateInviteRequest { Role = role }, cancellationToken);
+        await EnsureSuccessAsync(response, "The invite couldn't be made. Please try again.", cancellationToken);
+        return await ReadAsync<TripInviteDto>(response, cancellationToken);
+    }
+
+    public async Task StopInvitesAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.DeleteAsync($"api/trips/{id}/invites", cancellationToken);
+        await EnsureSuccessAsync(response, "The invites couldn't be stopped. Please try again.", cancellationToken);
+    }
+
+    public async Task<TripMemberDto> ChangeMemberRoleAsync(int id, string userId, TripRole role, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PutAsJsonAsync($"api/trips/{id}/members/{Uri.EscapeDataString(userId)}",
+            new ChangeMemberRequest { Role = role }, cancellationToken);
+        await EnsureSuccessAsync(response, "This friend's rights couldn't be changed. Please try again.", cancellationToken);
+        return await ReadAsync<TripMemberDto>(response, cancellationToken);
+    }
+
+    public async Task RemoveMemberAsync(int id, string userId, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.DeleteAsync($"api/trips/{id}/members/{Uri.EscapeDataString(userId)}", cancellationToken);
+        // Already off the trip counts as done.
+        if (response.StatusCode == HttpStatusCode.NotFound) return;
+        await EnsureSuccessAsync(response, "This couldn't be done. Please try again.", cancellationToken);
+    }
+
+    public async Task<JoinedTripDto> AcceptInviteAsync(string code, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync("api/trip-invites/accept", new AcceptInviteRequest { Code = code }, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.MethodNotAllowed)
+            throw new TripsApiException("The server doesn't support joining trips yet. It needs the latest update.");
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+            throw new TripsApiException(await ReadErrorAsync(response, "This invite isn't valid any more. Ask your friend for a new one.", cancellationToken));
+        await EnsureSuccessAsync(response, "You couldn't join this trip. Please try again.", cancellationToken);
+        return await ReadAsync<JoinedTripDto>(response, cancellationToken);
+    }
+
     // The answer to a change of the plan: the new version, or the server's own reason as a message.
     private async Task<TripItineraryDto> ReadPlanChangeAsync(HttpResponseMessage response, string feature, string fallback,
         CancellationToken cancellationToken)
@@ -256,6 +305,8 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
             HttpStatusCode.BadRequest => new TripsApiException(await ReadErrorAsync(response, "Check the trip details and try again.", cancellationToken)),
             HttpStatusCode.Conflict => new TripsApiException(await ReadErrorAsync(response, "This trip is busy. Please try again in a moment.", cancellationToken)),
             HttpStatusCode.TooManyRequests => new TripsApiException("Too many requests. Please wait a moment and try again."),
+            // A friend on the trip without the rights for this; the server says which.
+            HttpStatusCode.Forbidden => new TripsApiException(await ReadErrorAsync(response, "You can view this trip but not change it.", cancellationToken)),
             HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
                 => new TripsApiException(await ReadErrorAsync(response, fallback, cancellationToken)),
             _ => new TripsApiException(fallback)

@@ -8,6 +8,11 @@ public sealed class TripCardViewModel(TripSummaryDto trip, DateOnly today)
 {
     public TripSummaryDto Trip { get; } = trip;
     public int Id => Trip.Id;
+    /// <summary>A trip a friend shared: "Shared by Ana · view only", and Leave instead of Delete.</summary>
+    public bool IsShared => Trip.Role != TripRole.Owner;
+    public string SharedText => !IsShared ? ""
+        : $"Shared by {(string.IsNullOrWhiteSpace(Trip.OwnerName) ? "a friend" : Trip.OwnerName.Trim())} · {(Trip.Role == TripRole.Editor ? "you can edit" : "view only")}";
+    public string RemoveText => IsShared ? "Leave trip" : "Delete trip";
     public string Destination => Trip.DestinationName;
     public string Initial => string.IsNullOrWhiteSpace(Trip.DestinationName) ? "?" : Trip.DestinationName.Trim()[..1].ToUpperInvariant();
     public string? CountryCode => Trip.DestinationCountryCode;

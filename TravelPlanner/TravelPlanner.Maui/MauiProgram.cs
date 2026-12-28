@@ -102,6 +102,7 @@ public static class MauiProgram
         // "Where to?" suggestions as you type, from Open-Meteo's place search (no key).
         builder.Services.AddSingleton<IDestinationSearch>(new OpenMeteoDestinationSearch(new HttpClient { Timeout = TimeSpan.FromSeconds(6) }));
         builder.Services.AddSingleton(new TripMapAddress(new Uri(ApiSettings.BaseAddress, "trip-map")));
+        builder.Services.AddSingleton(new TripInviteAddress(new Uri(ApiSettings.BaseAddress, "join/")));
         builder.Services.AddTransient<TripMapViewModel>();
         builder.Services.AddTransient<TripVersionsViewModel>();
         builder.Services.AddTransient<LoginPage>();

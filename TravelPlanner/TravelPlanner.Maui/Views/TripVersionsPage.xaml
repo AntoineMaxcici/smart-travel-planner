@@ -40,6 +40,8 @@
 
                 <Label Text="This trip hasn't been planned yet." IsVisible="{Binding ShowEmpty}" Style="{StaticResource TvBody}"
                        AutomationId="TripVersionsEmpty" />
+                <Label Text="You can look at the earlier versions. Only the owner and friends who can edit restore one." IsVisible="{Binding IsViewOnly}"
+                       Style="{StaticResource TvBody}" FontSize="14" AutomationId="TripVersionsViewOnly" />
                 <Label Text="{Binding RestoreError}" IsVisible="{Binding HasRestoreError}" Style="{StaticResource TvError}"
                        AutomationId="TripVersionsRestoreError" />
 

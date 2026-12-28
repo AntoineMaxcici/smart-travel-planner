@@ -5,25 +5,27 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TravelPlanner.Api.Data;
 using TravelPlanner.Api.Data.Entities;
+using TravelPlanner.Api.Trips;
 using TravelPlanner.Core.Dtos;
 
 namespace TravelPlanner.Api.Controllers;
 
-// What the traveller really spent on a trip. Like trips, another user's trip answers 404.
+// What the travellers really spent on a trip. Friends on the trip see the expenses, editors add and remove them;
+// like trips, a trip that isn't yours or shared with you answers 404.
 [ApiController, Authorize, Route("api/trips/{tripId:int}/expenses")]
 public sealed class ExpensesController(AppDbContext database, TimeProvider clock) : ControllerBase
 {
     private string UserId => User.FindFirstValue(JwtRegisteredClaimNames.Sub)
         ?? throw new InvalidOperationException("The access token has no subject claim.");
 
-    private IQueryable<TripExpense> Expenses(int tripId) =>
-        database.TripExpenses.Where(x => x.TripId == tripId && x.Trip.UserId == UserId);
+    private async Task<ActionResult?> DenyAsync(int tripId, TripRole needed, CancellationToken cancellationToken) =>
+        TripAccess.Deny(await TripAccess.FindAsync(database, tripId, UserId, cancellationToken), needed);
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<TripExpenseDto>>> List(int tripId, CancellationToken cancellationToken)
     {
-        if (!await database.Trips.AnyAsync(t => t.Id == tripId && t.UserId == UserId, cancellationToken)) return TripNotFound();
-        return await Expenses(tripId).AsNoTracking()
+        if (await DenyAsync(tripId, TripRole.Viewer, cancellationToken) is { } denied) return denied;
+        return await database.TripExpenses.AsNoTracking().Where(x => x.TripId == tripId)
             .OrderBy(x => x.SpentOn).ThenBy(x => x.Id)
             .Select(x => new TripExpenseDto(x.Id, x.Description, x.Amount, x.CurrencyCode, x.Category, x.SpentOn))
             .ToListAsync(cancellationToken);
@@ -32,7 +34,8 @@ public sealed class ExpensesController(AppDbContext database, TimeProvider clock
     [HttpPost]
     public async Task<ActionResult<TripExpenseDto>> Add(int tripId, AddExpenseRequest request, CancellationToken cancellationToken)
     {
-        var trip = await database.Trips.AsNoTracking().Where(t => t.Id == tripId && t.UserId == UserId)
+        if (await DenyAsync(tripId, TripRole.Editor, cancellationToken) is { } denied) return denied;
+        var trip = await database.Trips.AsNoTracking().Where(t => t.Id == tripId)
             .Select(t => new { t.StartDate, t.EndDate }).SingleOrDefaultAsync(cancellationToken);
         if (trip is null) return TripNotFound();
         if (!AddExpenseRequest.IsAroundTrip(request.SpentOn, trip.StartDate, trip.EndDate))
@@ -55,7 +58,8 @@ public sealed class ExpensesController(AppDbContext database, TimeProvider clock
     [HttpDelete("{expenseId:int}")]
     public async Task<IActionResult> Delete(int tripId, int expenseId, CancellationToken cancellationToken)
     {
-        var deleted = await Expenses(tripId).Where(x => x.Id == expenseId).ExecuteDeleteAsync(cancellationToken);
+        if (await DenyAsync(tripId, TripRole.Editor, cancellationToken) is { } denied) return denied;
+        var deleted = await database.TripExpenses.Where(x => x.TripId == tripId && x.Id == expenseId).ExecuteDeleteAsync(cancellationToken);
         return deleted == 0 ? NotFound(new ApiError("This expense isn't on the trip any more.")) : NoContent();
     }
 

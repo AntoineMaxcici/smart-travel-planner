@@ -97,6 +97,10 @@ public sealed record TripSummaryDto
     public required TripStatusDto Status { get; init; }
     public required IReadOnlyList<string> Interests { get; init; }
     public required DateTime UpdatedAtUtc { get; init; }
+    /// <summary>The signed-in traveller's part in this trip; Owner for their own trips (and from older servers).</summary>
+    public TripRole Role { get; init; } = TripRole.Owner;
+    /// <summary>Who shared it, for a trip someone else owns.</summary>
+    public string? OwnerName { get; init; }
 }
 
 // GET /api/trips/{id}, and the response of create and save.
@@ -117,6 +121,10 @@ public sealed record TripDetailDto
     public TimeOnly? ArrivalTimeLocal { get; init; }
     public TimeOnly? DepartureTimeLocal { get; init; }
     public IReadOnlyList<string> MustSeePlaces { get; init; } = [];
+    /// <summary>The signed-in traveller's part in this trip; Owner for their own trips (and from older servers).</summary>
+    public TripRole Role { get; init; } = TripRole.Owner;
+    /// <summary>Who shared it, for a trip someone else owns.</summary>
+    public string? OwnerName { get; init; }
     public required DateTime CreatedAtUtc { get; init; }
     public required DateTime UpdatedAtUtc { get; init; }
 
