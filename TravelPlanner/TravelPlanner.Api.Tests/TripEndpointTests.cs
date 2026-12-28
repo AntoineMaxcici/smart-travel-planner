@@ -162,6 +162,20 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task PlacesYouWantToGoAreKeptCleanAndLimited()
+    {
+        using var client = await SignIn();
+        var created = await CreateTrip(client, Paris() with { MustSeePlaces = ["  Shakespeare  and Company ", "shakespeare and company", "", "Sainte-Chapelle"] });
+        var opened = (await client.GetFromJsonAsync<TripDetailDto>($"/api/trips/{created.Id}"))!;
+        Assert.Equal(["Shakespeare and Company", "Sainte-Chapelle"], opened.MustSeePlaces);
+
+        using var tooMany = await client.PostAsJsonAsync("/api/trips", Paris() with { MustSeePlaces = Enumerable.Range(1, 11).Select(i => $"Place {i}").ToArray() });
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        using var tooLong = await client.PostAsJsonAsync("/api/trips", Paris() with { MustSeePlaces = [new string('x', 101)] });
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
+
+    [Fact]
     public async Task AOneDayTripMustLeaveAfterItArrives()
     {
         using var client = await SignIn();

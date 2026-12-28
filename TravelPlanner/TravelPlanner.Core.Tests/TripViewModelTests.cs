@@ -26,6 +26,58 @@ public sealed class TripViewModelTests
     }
 
     [Fact]
+    public async Task StopsMoveUpAndDownAndUndoPutsThemBack()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        var names = vm.Stops.Select(s => s.Name).ToArray();
+        Assert.False(vm.Stops[0].CanMoveUp);
+        Assert.True(vm.Stops[0].CanMoveDown);
+        Assert.False(vm.Stops[^1].CanMoveDown);
+
+        await vm.MoveStopDownCommand.ExecuteAsync(vm.Stops[0]);
+        Assert.Equal([names[1], names[0], .. names[2..]], vm.Stops.Select(s => s.Name));
+        Assert.Equal($"Moved {names[0]} later.", vm.PlanChangeMessage);
+        await vm.MoveStopUpCommand.ExecuteAsync(vm.Stops[^1]);
+        Assert.Equal(names[^1], vm.Stops[^2].Name);
+
+        // Undo brings back the order from before the last move.
+        await vm.UndoPlanChangeCommand.ExecuteAsync(null);
+        Assert.Equal([names[1], names[0], .. names[2..]], vm.Stops.Select(s => s.Name));
+    }
+
+    [Fact]
+    public async Task AddingAPlaceYouWantToGoPutsItInTheSelectedDay()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        var count = vm.Stops.Count;
+        vm.StartAddStopCommand.Execute(null);
+        Assert.True(vm.IsAddingStop);
+        await vm.AddStopCommand.ExecuteAsync(null);
+        Assert.Equal("Type the name of the place.", vm.AddStopError);
+
+        vm.NewStopName = "  Time Out   Market ";
+        vm.NewStopTimeChoice = "13:00";
+        vm.NewStopNote = "Lunch";
+        await vm.AddStopCommand.ExecuteAsync(null);
+        var (day, request) = Assert.Single(api.AddedStops);
+        Assert.Equal(1, day);
+        Assert.Equal("Time Out Market", request.Name);
+        Assert.Equal(new TimeOnly(13, 0), request.StartTimeLocal);
+        Assert.Equal("Lunch", request.Note);
+        Assert.False(vm.IsAddingStop);
+        Assert.Equal(count + 1, vm.Stops.Count);
+        Assert.Contains(vm.Stops, s => s.Name == "Time Out Market" && s.UserNote == "Lunch");
+        Assert.Equal("Added Time Out Market to Day 1.", vm.PlanChangeMessage);
+
+        // Without a time it goes at the end of the day.
+        vm.StartAddStopCommand.Execute(null);
+        vm.NewStopName = "LX Factory";
+        await vm.AddStopCommand.ExecuteAsync(null);
+        Assert.Equal("LX Factory", vm.Stops[^1].Name);
+        Assert.Null(api.AddedStops[^1].Request.StartTimeLocal);
+    }
+
+    [Fact]
     public async Task RemovingAStopKeepsTheDayAndUndoBringsItBack()
     {
         var (vm, _) = await PlannedTripAsync(days: 3);

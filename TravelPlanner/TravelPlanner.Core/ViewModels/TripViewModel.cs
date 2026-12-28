@@ -34,6 +34,9 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
     public ItineraryStopDto Stop { get; } = stop;
     public DateOnly? Date { get; } = date;
     public int Order => Stop.SortOrder;
+    /// <summary>The up and down arrows: not on the first and last stop of the day.</summary>
+    public bool CanMoveUp { get; internal set; }
+    public bool CanMoveDown { get; internal set; }
     public string Name => Stop.DisplayName;
     public ItineraryTimeSlot TimeSlot => Stop.TimeSlot;
     public string TimeSlotText => Stop.TimeSlot.ToString();
@@ -188,8 +191,20 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
     public bool HasTheme => Theme is not null;
     public string? Notes => string.IsNullOrWhiteSpace(Day.Notes) ? null : Day.Notes.Trim();
     public bool HasNotes => Notes is not null;
-    public IReadOnlyList<StopCardViewModel> Stops { get; } =
-        day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop, day.ItineraryDate)).ToArray();
+    public IReadOnlyList<StopCardViewModel> Stops { get; } = Cards(day);
+
+    private static StopCardViewModel[] Cards(ItineraryDayDto day)
+    {
+        var cards = day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop, day.ItineraryDate)).ToArray();
+        for (var i = 0; i < cards.Length; i++)
+        {
+            cards[i].CanMoveUp = i > 0;
+            cards[i].CanMoveDown = i < cards.Length - 1;
+        }
+        return cards;
+    }
+    /// <summary>Room for one more of the traveller's own stops.</summary>
+    public bool CanAddStops => Stops.Count < AddStopRequest.MaximumStopsPerDay;
     public string StopCountText => Stops.Count == 1 ? "1 stop" : $"{Stops.Count} stops";
     /// <summary>A day keeps at least one stop, so its last one has no remove button.</summary>
     public bool CanRemoveStops => Stops.Count > 1;
@@ -297,17 +312,17 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
     private string? loadError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private TripItineraryDto? itinerary;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;
@@ -315,7 +330,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private string? mapError;
     // The user's own changes to the plan: removing a stop, replanning the selected day, and undoing the last one.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowReplanButton), nameof(ReplanBusyText), nameof(IsNotChangingPlan)),
-     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private bool isChangingPlan;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPlanChangeMessage))]
     private string? planChangeMessage;
@@ -409,6 +424,81 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         }
         await ChangePlanAsync(before, $"Removed {stop.Name} from {day.Label}.",
             () => api.RemoveStopAsync(TripId, day.DayNumber, stop.Order, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>The arrows on a stop card: one place earlier or later in its day, as a new version with Undo.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private Task MoveStopUpAsync(StopCardViewModel? stop, CancellationToken cancellationToken) => MoveStopAsync(stop, -1, cancellationToken);
+
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private Task MoveStopDownAsync(StopCardViewModel? stop, CancellationToken cancellationToken) => MoveStopAsync(stop, 1, cancellationToken);
+
+    private async Task MoveStopAsync(StopCardViewModel? stop, int offset, CancellationToken cancellationToken)
+    {
+        var day = stop is null ? null : Days.FirstOrDefault(d => d.Stops.Contains(stop));
+        if (stop is null || day is null || Itinerary is not { } before || !CanChangePlan()) return;
+        if (offset < 0 ? !stop.CanMoveUp : !stop.CanMoveDown) return;
+        await ChangePlanAsync(before, $"Moved {stop.Name} {(offset < 0 ? "earlier" : "later")}.",
+            () => api.MoveStopAsync(TripId, day.DayNumber, stop.Order, offset, cancellationToken), cancellationToken);
+    }
+
+    public const string NoStopTime = "No set time";
+    /// <summary>"+ Add a stop" under the selected day's stops: a place of the traveller's own, by name.</summary>
+    [ObservableProperty]
+    private bool isAddingStop;
+    [ObservableProperty]
+    private string newStopName = "";
+    [ObservableProperty]
+    private string newStopTimeChoice = NoStopTime;
+    [ObservableProperty]
+    private string newStopNote = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAddStopError))]
+    private string? addStopError;
+    public bool HasAddStopError => !string.IsNullOrWhiteSpace(AddStopError);
+    public IReadOnlyList<string> NewStopTimeChoices { get; } =
+        [NoStopTime, .. Enumerable.Range(24, 72).Select(i => FormatTime(new TimeOnly(i / 4, i % 4 * 15)))];
+
+    [RelayCommand]
+    private void StartAddStop()
+    {
+        if (SelectedDay is null || !CanChangePlan()) return;
+        NewStopName = "";
+        NewStopTimeChoice = NoStopTime;
+        NewStopNote = "";
+        AddStopError = null;
+        PlanChangeError = null;
+        IsAddingStop = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddStop()
+    {
+        IsAddingStop = false;
+        AddStopError = null;
+    }
+
+    /// <summary>Adds the typed place to the selected day; the server finds its address, map pin, hours and photo.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task AddStopAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedDay is not { } day || Itinerary is not { } before || !CanChangePlan()) return;
+        var name = string.Join(' ', NewStopName.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length < 2) { AddStopError = "Type the name of the place."; return; }
+        if (name.Length > AddStopRequest.MaximumNameLength) { AddStopError = "Keep the name to 200 characters."; return; }
+        if (!day.CanAddStops) { AddStopError = $"A day can have at most {AddStopRequest.MaximumStopsPerDay} stops."; return; }
+        var note = string.IsNullOrWhiteSpace(NewStopNote) ? null : NewStopNote.Trim();
+        if (note?.Length > EditStopRequest.MaximumNoteLength) { AddStopError = "Keep the note to 300 characters."; return; }
+        TimeOnly? start = TimeOnly.TryParseExact(NewStopTimeChoice, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
+        AddStopError = null;
+        await ChangePlanAsync(before, $"Added {name} to {day.Label}.",
+            () => api.AddStopAsync(TripId, day.DayNumber, new AddStopRequest { Name = name, StartTimeLocal = start, Note = note }, cancellationToken),
+            cancellationToken);
+        if (HasPlanChangeError)
+        {
+            AddStopError = PlanChangeError;
+            PlanChangeError = null;
+        }
+        else IsAddingStop = false;
     }
 
     [RelayCommand]

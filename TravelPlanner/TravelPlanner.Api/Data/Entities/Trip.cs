@@ -20,6 +20,8 @@ public class Trip
     public TimeOnly? ArrivalTimeLocal { get; set; }
     /// <summary>Local departure time on the last day; stops end well before it.</summary>
     public TimeOnly? DepartureTimeLocal { get; set; }
+    /// <summary>Places the traveller wants to go ("Pastéis de Belém"); the planner puts each one on a day.</summary>
+    public List<string> MustSeePlaces { get; set; } = new();
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 

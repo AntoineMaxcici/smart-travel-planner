@@ -106,6 +106,48 @@ public abstract partial class TripFormViewModel : ObservableObject
         ? TimeOnly.MinValue.AddMinutes(Math.Round(t.ToTimeSpan().TotalMinutes / 30) * 30 % 1440).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
         : NoTime;
 
+    /// <summary>"Places you want to go": the planner fits each one into a day.</summary>
+    public ObservableCollection<string> MustSeePlaces { get; } = [];
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddMustSeeCommand))]
+    private string newMustSee = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMustSeeError))]
+    private string? mustSeeError;
+    public bool HasMustSeeError => !string.IsNullOrWhiteSpace(MustSeeError);
+    public bool HasMustSeePlaces => MustSeePlaces.Count > 0;
+
+    private bool CanAddMustSee() => NewMustSee.Trim().Length >= 2;
+
+    [RelayCommand(CanExecute = nameof(CanAddMustSee))]
+    private void AddMustSee()
+    {
+        if (!CanEdit) return;
+        var place = string.Join(' ', NewMustSee.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (place.Length < 2) return;
+        if (place.Length > StayRules.MaximumMustSeeLength) { MustSeeError = $"Keep each place to {StayRules.MaximumMustSeeLength} characters."; return; }
+        if (MustSeePlaces.Count >= StayRules.MaximumMustSeePlaces) { MustSeeError = $"Add at most {StayRules.MaximumMustSeePlaces} places you want to go."; return; }
+        MustSeeError = null;
+        if (!MustSeePlaces.Contains(place, StringComparer.OrdinalIgnoreCase)) MustSeePlaces.Add(place);
+        NewMustSee = "";
+        OnPropertyChanged(nameof(HasMustSeePlaces));
+    }
+
+    [RelayCommand]
+    private void RemoveMustSee(string? place)
+    {
+        if (place is null || !CanEdit) return;
+        MustSeePlaces.Remove(place);
+        MustSeeError = null;
+        OnPropertyChanged(nameof(HasMustSeePlaces));
+    }
+
+    /// <summary>Fills the list from a saved trip (Edit Trip).</summary>
+    protected void ShowMustSeePlaces(IEnumerable<string> places)
+    {
+        MustSeePlaces.Clear();
+        foreach (var place in StayRules.CleanPlaces(places)) MustSeePlaces.Add(place);
+        OnPropertyChanged(nameof(HasMustSeePlaces));
+    }
+
     public bool IsNotBusy => !IsBusy;
     /// <summary>True while the inputs can change. Pages bind the inputs' IsEnabled to it.</summary>
     public virtual bool CanEdit => !IsBusy;
@@ -260,7 +302,9 @@ public abstract partial class TripFormViewModel : ObservableObject
         InterestIds = Interests.Where(chip => chip.IsSelected).Select(chip => chip.Id).ToArray(),
         StayAddress = string.IsNullOrWhiteSpace(StayAddress) ? null : string.Join(' ', StayAddress.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
         ArrivalTimeLocal = ReadChoice(ArrivalChoice),
-        DepartureTimeLocal = ReadChoice(DepartureChoice)
+        DepartureTimeLocal = ReadChoice(DepartureChoice),
+        // A name typed but not added with + still counts: nobody expects it to be dropped.
+        MustSeePlaces = StayRules.CleanPlaces(MustSeePlaces.Append(NewMustSee))
     };
 
     /// <summary>

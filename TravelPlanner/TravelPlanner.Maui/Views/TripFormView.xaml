@@ -197,6 +197,56 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- Places you want to go: each one is planned into a day -->
+            <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1">
+                <Border.Shadow>
+                    <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                </Border.Shadow>
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Places you want to go" Style="{StaticResource TvEyebrow}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="Optional" Style="{StaticResource TvBody}" FontSize="12" VerticalOptions="Center" />
+                    </Grid>
+                    <FlexLayout BindableLayout.ItemsSource="{Binding MustSeePlaces}" Wrap="Wrap" JustifyContent="Start" AlignItems="Start"
+                                IsVisible="{Binding HasMustSeePlaces}" AutomationId="MustSeeChips">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border StrokeShape="RoundRectangle 20" StrokeThickness="0" BackgroundColor="{StaticResource TourvexTeal}"
+                                        Padding="14,8,10,8" Margin="0,0,8,8">
+                                    <HorizontalStackLayout Spacing="8">
+                                        <Label Text="{Binding .}" TextColor="White" FontSize="14" FontFamily="BarlowSemiSemibold" VerticalOptions="Center" />
+                                        <Border StrokeThickness="0" BackgroundColor="Transparent" Padding="2" behaviors:HandCursor.IsEnabled="True"
+                                                SemanticProperties.Description="{Binding ., StringFormat='Remove {0}'}">
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFormViewModel}}, Path=RemoveMustSeeCommand, x:DataType=vm:TripFormViewModel}"
+                                                    CommandParameter="{Binding .}" />
+                                            </Border.GestureRecognizers>
+                                            <Path Data="M3,3 L11,11 M11,3 L3,11" Stroke="White" StrokeThickness="2" WidthRequest="10" HeightRequest="10" />
+                                        </Border>
+                                    </HorizontalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </FlexLayout>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
+                                BackgroundColor="White" Padding="14,0">
+                            <Entry Text="{Binding NewMustSee}" Placeholder="e.g. Pastéis de Belém" Style="{StaticResource TvInput}"
+                                   FontSize="14" MaxLength="100" HeightRequest="38" IsEnabled="{Binding CanEdit}"
+                                   ReturnCommand="{Binding AddMustSeeCommand}" AutomationId="NewMustSeeEntry"
+                                   SemanticProperties.Description="A place you want to go" />
+                        </Border>
+                        <Button Grid.Column="1" Text="Add" Command="{Binding AddMustSeeCommand}"
+                                BackgroundColor="{StaticResource TourvexTeal}" TextColor="White" CornerRadius="19"
+                                HeightRequest="38" Padding="18,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                AutomationId="AddMustSeeButton" behaviors:HandCursor.IsEnabled="True" />
+                    </Grid>
+                    <Label Text="{Binding MustSeeError}" IsVisible="{Binding HasMustSeeError}" Style="{StaticResource TvError}" />
+                    <Label Text="Restaurants, sights, shops… each one gets a spot on the day it fits best." Style="{StaticResource TvBody}" FontSize="12" />
+                </VerticalStackLayout>
+            </Border>
+
             <!-- Budget -->
             <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1">
                 <Border.Shadow>

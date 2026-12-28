@@ -246,7 +246,18 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
         var notes = $"Replanning only day {day.DayNumber} of a {plan.Days.Count}-day trip, on {day.ItineraryDate:yyyy-MM-dd}."
             + wishes + $" Do not repeat stops already planned on other days: {string.Join("; ", elsewhere)}."
             + (string.IsNullOrWhiteSpace(trip.Notes) ? "" : $" Trip notes: {trip.Notes}");
-        return trip with { StartDate = day.ItineraryDate, EndDate = day.ItineraryDate, Notes = notes.Length > 2000 ? notes[..2000] : notes };
+        // Places they want to go that another day already visits stay there; only the rest may land on this day.
+        var visitedElsewhere = plan.Days.Where(d => d.DayNumber != day.DayNumber).SelectMany(d => d.Stops).Select(s => s.DisplayName).ToArray();
+        var mustSee = (trip.MustSeePlaces ?? []).Where(place => !visitedElsewhere.Any(name =>
+            name.Contains(place, StringComparison.OrdinalIgnoreCase) || place.Contains(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        return trip with
+        {
+            StartDate = day.ItineraryDate, EndDate = day.ItineraryDate, Notes = notes.Length > 2000 ? notes[..2000] : notes,
+            // A replanned day isn't the arrival or departure day of the one-day "trip" it is planned as, unless it really is.
+            ArrivalTimeLocal = day.ItineraryDate == trip.StartDate ? trip.ArrivalTimeLocal : null,
+            DepartureTimeLocal = day.ItineraryDate == trip.EndDate ? trip.DepartureTimeLocal : null,
+            MustSeePlaces = mustSee.Length > 0 ? mustSee : null
+        };
     }
 
     // The current plan as a new version, with one day's stops replaced by the generated ones.

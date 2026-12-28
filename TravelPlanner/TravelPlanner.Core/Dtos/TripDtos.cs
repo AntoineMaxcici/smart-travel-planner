@@ -41,6 +41,40 @@ public sealed record EditStopRequest : IValidatableObject
     }
 }
 
+// POST /api/trips/{id}/itinerary/days/{dayNumber}/stops: a stop of the traveller's own, looked up on Google Places.
+public sealed record AddStopRequest : IValidatableObject
+{
+    public const int MaximumNameLength = 200;
+    /// <summary>A day can hold more of the traveller's own stops than the AI plans (6).</summary>
+    public const int MaximumStopsPerDay = 10;
+
+    [Required(ErrorMessage = "Enter the place's name."), StringLength(MaximumNameLength, ErrorMessage = "Keep the name to 200 characters.")]
+    public string Name { get; init; } = "";
+    public TimeOnly? StartTimeLocal { get; init; }
+    public TimeOnly? EndTimeLocal { get; init; }
+    [Range(typeof(decimal), "0", "99999999.99", ErrorMessage = "Enter a cost of 0 or more.")]
+    public decimal? EstimatedCost { get; init; }
+    [StringLength(EditStopRequest.MaximumNoteLength, ErrorMessage = "Keep the note to 300 characters.")]
+    public string? Note { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (string.IsNullOrWhiteSpace(Name))
+            yield return new("Enter the place's name.", [nameof(Name)]);
+        if (EndTimeLocal is not null && StartTimeLocal is null)
+            yield return new("Add a start time before the end time.", [nameof(StartTimeLocal)]);
+        if (StartTimeLocal is { } start && EndTimeLocal is { } end && end <= start)
+            yield return new("The end time must be after the start time.", [nameof(EndTimeLocal)]);
+    }
+}
+
+// POST /api/trips/{id}/itinerary/days/{dayNumber}/stops/{sortOrder}/move: one place earlier (-1) or later (+1).
+public sealed record MoveStopRequest
+{
+    [Range(-1, 1, ErrorMessage = "A stop moves one place at a time.")]
+    public int Offset { get; init; }
+}
+
 // POST /api/interests: an interest of the user's own, added with the + button on the trip form.
 public sealed record InterestRequest
 {
@@ -82,6 +116,7 @@ public sealed record TripDetailDto
     public string? StayAddress { get; init; }
     public TimeOnly? ArrivalTimeLocal { get; init; }
     public TimeOnly? DepartureTimeLocal { get; init; }
+    public IReadOnlyList<string> MustSeePlaces { get; init; } = [];
     public required DateTime CreatedAtUtc { get; init; }
     public required DateTime UpdatedAtUtc { get; init; }
 
@@ -97,7 +132,8 @@ public sealed record TripDetailDto
         Notes = Notes,
         StayAddress = StayAddress,
         ArrivalTimeLocal = ArrivalTimeLocal,
-        DepartureTimeLocal = DepartureTimeLocal
+        DepartureTimeLocal = DepartureTimeLocal,
+        MustSeePlaces = MustSeePlaces.Count > 0 ? MustSeePlaces : null
     };
 }
 

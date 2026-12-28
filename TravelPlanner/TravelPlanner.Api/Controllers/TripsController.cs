@@ -132,6 +132,122 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         return result.ToDto();
     }
 
+    // Moves one stop a place earlier or later in its day, as a new version. When the day has times, the stops keep
+    // their lengths and the day keeps its shape: each position starts no earlier than before, after the stop before it.
+    [HttpPost("{id:int}/itinerary/days/{dayNumber:int}/stops/{sortOrder:int}/move")]
+    public async Task<ActionResult<TripItineraryDto>> MoveStop(int id, int dayNumber, int sortOrder, MoveStopRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Offset is not (-1 or 1)) return BadRequest(new ApiError("A stop moves one place at a time."));
+        await RecoverInterruptedAsync(cancellationToken);
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
+        var trip = await LoadAsync(id, tracked: true, cancellationToken);
+        if (trip is null) return TripNotFound();
+        if (trip.Status == TripStatus.Generating)
+            return Conflict(new ApiError("Wait for planning to finish before changing the plan."));
+        var current = await CurrentItinerary(id).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (current is null) return NotFound(new ApiError(NoItineraryMessage));
+        var day = current.Days.SingleOrDefault(d => d.DayNumber == dayNumber);
+        if (day?.Stops.SingleOrDefault(s => s.SortOrder == sortOrder) is null)
+            return NotFound(new ApiError("This stop isn't in the plan any more."));
+
+        var revision = await database.Itineraries.Where(i => i.TripId == id).MaxAsync(i => i.RevisionNumber, cancellationToken) + 1;
+        var changed = ItineraryCopy.NewRevision(current, revision, UtcNow());
+        var ordered = changed.Days.Single(d => d.DayNumber == dayNumber).Stops.OrderBy(s => s.SortOrder).ToList();
+        var from = ordered.FindIndex(s => s.SortOrder == sortOrder);
+        var to = from + request.Offset;
+        if (to < 0 || to >= ordered.Count)
+            return BadRequest(new ApiError(request.Offset < 0 ? "This is already the first stop of the day." : "This is already the last stop of the day."));
+
+        var slots = ordered.Select(s => s.TimeSlot).ToArray();
+        var starts = ordered.Select(s => s.StartTimeLocal).ToArray();
+        (ordered[from], ordered[to]) = (ordered[to], ordered[from]);
+        if (starts.All(s => s is not null) && ordered.All(s => s.EndTimeLocal is not null))
+        {
+            if (!StopTimes.Retime(ordered, starts.Select(s => s!.Value).ToArray()))
+                return BadRequest(new ApiError("The day doesn't fit before midnight in this order."));
+        }
+        else
+        {
+            // Without times, each position keeps its part of the day, so the day still reads morning to evening.
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                ordered[i].TimeSlot = slots[i];
+                ordered[i].TravelMinutesFromPrevious = StopTimes.Travel(i == 0 ? null : ordered[i - 1], ordered[i]);
+            }
+        }
+        for (var i = 0; i < ordered.Count; i++) ordered[i].SortOrder = i + 1;
+
+        await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), cancellationToken);
+        database.Itineraries.Add(changed);
+        trip.UpdatedAtUtc = UtcNow();
+        await database.SaveChangesAsync(cancellationToken);
+        var result = await CurrentItinerary(id).AsNoTracking().SingleAsync(cancellationToken);
+        await edit.CommitAsync(cancellationToken);
+        return result.ToDto();
+    }
+
+    // Adds a stop of the traveller's own to one day, as a new version: looked up on Google Places near the day's other
+    // stops (address, map pin, opening hours, photo), and placed by its start time, or at the end of the day.
+    [HttpPost("{id:int}/itinerary/days/{dayNumber:int}/stops")]
+    public async Task<ActionResult<TripItineraryDto>> AddStop(int id, int dayNumber, AddStopRequest request,
+        [FromServices] Places.StopLookup lookup, CancellationToken cancellationToken)
+    {
+        await RecoverInterruptedAsync(cancellationToken);
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
+        var trip = await LoadAsync(id, tracked: true, cancellationToken);
+        if (trip is null) return TripNotFound();
+        if (trip.Status == TripStatus.Generating)
+            return Conflict(new ApiError("Wait for planning to finish before changing the plan."));
+        var current = await CurrentItinerary(id).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (current is null) return NotFound(new ApiError(NoItineraryMessage));
+        if (current.Days.SingleOrDefault(d => d.DayNumber == dayNumber) is not { } day)
+            return NotFound(new ApiError("This day isn't in the plan any more."));
+        if (day.Stops.Count >= AddStopRequest.MaximumStopsPerDay)
+            return BadRequest(new ApiError($"A day can have at most {AddStopRequest.MaximumStopsPerDay} stops."));
+        var planCurrency = current.Days.SelectMany(d => d.Stops).Select(s => s.CurrencyCode).FirstOrDefault(c => c is not null);
+
+        var revision = await database.Itineraries.Where(i => i.TripId == id).MaxAsync(i => i.RevisionNumber, cancellationToken) + 1;
+        var changed = ItineraryCopy.NewRevision(current, revision, UtcNow());
+        var stops = changed.Days.Single(d => d.DayNumber == dayNumber).Stops;
+        var ordered = stops.OrderBy(s => s.SortOrder).ToList();
+
+        var start = request.StartTimeLocal;
+        var end = request.EndTimeLocal ?? (start is { } s && s < new TimeOnly(23, 0) ? s.AddHours(1) : null);
+        var added = new ItineraryStop
+        {
+            DisplayName = string.Join(' ', request.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+            StartTimeLocal = start,
+            EndTimeLocal = start is null ? null : end,
+            TimeSlot = start is { } at ? StopTimes.SlotFor(at) : ordered.LastOrDefault()?.TimeSlot ?? TimeSlot.Afternoon,
+            EstimatedVisitMinutes = start is { } a && end is { } b ? (int)(b - a).TotalMinutes : 60,
+            EstimatedCost = request.EstimatedCost,
+            CurrencyCode = request.EstimatedCost is > 0 ? planCurrency : null,
+            UserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim()
+        };
+        await lookup.FillAsync(added, trip, ordered, cancellationToken);
+
+        // By time when it has one, otherwise after the stops of its part of the day (the end of the day).
+        var index = start is { } time
+            ? ordered.FindLastIndex(o => o.StartTimeLocal is { } other ? other <= time : o.TimeSlot <= added.TimeSlot) + 1
+            : ordered.Count;
+        ordered.Insert(index, added);
+        stops.Add(added);
+        for (var i = 0; i < ordered.Count; i++) ordered[i].SortOrder = i + 1;
+        added.TravelMinutesFromPrevious = StopTimes.Travel(index == 0 ? null : ordered[index - 1], added);
+        if (index + 1 < ordered.Count) ordered[index + 1].TravelMinutesFromPrevious = StopTimes.Travel(added, ordered[index + 1]);
+
+        await database.Itineraries.Where(i => i.TripId == id && i.IsCurrent)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsCurrent, false), cancellationToken);
+        database.Itineraries.Add(changed);
+        trip.UpdatedAtUtc = UtcNow();
+        await database.SaveChangesAsync(cancellationToken);
+        var result = await CurrentItinerary(id).AsNoTracking().SingleAsync(cancellationToken);
+        await edit.CommitAsync(cancellationToken);
+        return result.ToDto();
+    }
+
     public const string NoItineraryMessage = "This trip has no itinerary yet. Generate one first.";
 
     // The trip's current itinerary (the newest successful generation), days and stops in order.

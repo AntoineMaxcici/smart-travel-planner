@@ -377,6 +377,27 @@
                                                 <HorizontalStackLayout Grid.Column="2" Spacing="4" VerticalOptions="Center">
                                                     <Label Text="{Binding Order, StringFormat='#{0}'}" Style="{StaticResource TvBody}"
                                                            FontSize="13" VerticalOptions="Center" />
+                                                    <!-- Move one place earlier or later in the day -->
+                                                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="6,4" BackgroundColor="Transparent"
+                                                            behaviors:HandCursor.IsEnabled="True" AutomationId="MoveStopUpButton" IsVisible="{Binding CanMoveUp}"
+                                                            ToolTipProperties.Text="Move earlier" SemanticProperties.Description="{Binding Name, StringFormat='Move {0} earlier'}">
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=MoveStopUpCommand, x:DataType=vm:TripViewModel}"
+                                                                CommandParameter="{Binding .}" />
+                                                        </Border.GestureRecognizers>
+                                                        <Path Data="M3,10 L8,5 L13,10" Style="{StaticResource TvIconPath}" Stroke="#8A90A8" WidthRequest="13" HeightRequest="13" />
+                                                    </Border>
+                                                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="6,4" BackgroundColor="Transparent"
+                                                            behaviors:HandCursor.IsEnabled="True" AutomationId="MoveStopDownButton" IsVisible="{Binding CanMoveDown}"
+                                                            ToolTipProperties.Text="Move later" SemanticProperties.Description="{Binding Name, StringFormat='Move {0} later'}">
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=MoveStopDownCommand, x:DataType=vm:TripViewModel}"
+                                                                CommandParameter="{Binding .}" />
+                                                        </Border.GestureRecognizers>
+                                                        <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" Stroke="#8A90A8" WidthRequest="13" HeightRequest="13" />
+                                                    </Border>
                                                     <!-- Edit this stop's times, cost and note -->
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="8,4" BackgroundColor="Transparent"
                                                             behaviors:HandCursor.IsEnabled="True" AutomationId="EditStopButton"
@@ -590,6 +611,65 @@
                                 </Border>
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                    <!-- + Add a stop of your own to the selected day: found on Google by name -->
+                    <VerticalStackLayout controls:AdaptiveColumns.Column="1" Spacing="10" AutomationId="AddStopSection">
+                        <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" StrokeDashArray="4,3"
+                                Stroke="{StaticResource TourvexTeal}" BackgroundColor="White" Padding="16,10"
+                                HorizontalOptions="Start" behaviors:HandCursor.IsEnabled="True" AutomationId="AddStopButton"
+                                SemanticProperties.Description="Add a stop to this day">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsAddingStop}" Value="True">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Border" Binding="{Binding SelectedDay.CanAddStops}" Value="False">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding StartAddStopCommand}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="+  Add a place you want to go" FontSize="15" FontFamily="BarlowSemiSemibold"
+                                   TextColor="{StaticResource TourvexTeal}" />
+                        </Border>
+                        <Border Style="{StaticResource TvSection}" IsVisible="{Binding IsAddingStop}" AutomationId="AddStopPanel">
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="{Binding SelectedDay.Label, StringFormat='Add a stop to {0}'}" Style="{StaticResource TvEyebrow}" />
+                                <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
+                                        BackgroundColor="White" Padding="14,0">
+                                    <Entry Text="{Binding NewStopName}" Placeholder="Place name, e.g. Pastéis de Belém" Style="{StaticResource TvInput}"
+                                           FontSize="15" MaxLength="200" HeightRequest="40" ReturnCommand="{Binding AddStopCommand}"
+                                           AutomationId="NewStopNameEntry" SemanticProperties.Description="Name of the place" />
+                                </Border>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Label Text="Time" Style="{StaticResource TvMetaLabel}" VerticalOptions="Center" />
+                                    <Border Grid.Column="1" Style="{StaticResource TvStopEditBox}" HorizontalOptions="Start" WidthRequest="170">
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding NewStopTimeChoices}" SelectedItem="{Binding NewStopTimeChoice}"
+                                                    Style="{StaticResource TvTimeDropdown}" AutomationId="NewStopTimePicker"
+                                                    SemanticProperties.Description="Time of the visit" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <Border StrokeShape="RoundRectangle 14" StrokeThickness="1.5" Stroke="#D5DAE6" BackgroundColor="White" Padding="12,4">
+                                    <Editor Text="{Binding NewStopNote}" Placeholder="Note (optional), e.g. book a table" MaxLength="300"
+                                            AutoSize="TextChanges" FontSize="14" AutomationId="NewStopNoteEditor" />
+                                </Border>
+                                <Label Text="We look it up on Google for its address, map pin and opening hours. Without a time, it goes at the end of the day."
+                                       Style="{StaticResource TvBody}" FontSize="12" />
+                                <Label Text="{Binding AddStopError}" IsVisible="{Binding HasAddStopError}" Style="{StaticResource TvError}" />
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="Add stop" Command="{Binding AddStopCommand}" BackgroundColor="{StaticResource TourvexTeal}"
+                                            TextColor="White" CornerRadius="18" HeightRequest="36" Padding="20,0" FontFamily="BarlowSemiSemibold"
+                                            FontSize="15" AutomationId="AddStopConfirmButton" behaviors:HandCursor.IsEnabled="True" />
+                                    <Button Text="Cancel" Command="{Binding CancelAddStopCommand}" Style="{StaticResource TvGhostButton}"
+                                            behaviors:HandCursor.IsEnabled="True" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
                     </VerticalStackLayout>
 
                     <!-- Where to stay: three hotels near the plan's stops, for a trip with no place to stay yet -->

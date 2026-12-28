@@ -76,6 +76,29 @@ public sealed class EditTripViewModelTests
     }
 
     [Fact]
+    public async Task PlacesYouWantToGoAreSavedAndShownAgain()
+    {
+        var vm = await LoadedAsync(10, 3, 1, 3);
+        vm.NewMustSee = "  Pastéis  de Belém ";
+        vm.AddMustSeeCommand.Execute(null);
+        vm.NewMustSee = "pastéis de belém";
+        vm.AddMustSeeCommand.Execute(null);
+        Assert.Equal(["Pastéis de Belém"], vm.MustSeePlaces);
+        // Typed but not added: still sent.
+        vm.NewMustSee = "LX Factory";
+        await vm.SaveCommand.ExecuteAsync(null);
+        var (request, regenerate) = Assert.Single(api.SavedTrips);
+        Assert.True(regenerate);
+        Assert.Equal(["Pastéis de Belém", "LX Factory"], request.MustSeePlaces);
+
+        var again = new EditTripViewModel(api, navigation, TripTestData.Clock()) { TripId = vm.TripId };
+        await again.LoadCommand.ExecuteAsync(null);
+        Assert.Equal(["Pastéis de Belém", "LX Factory"], again.MustSeePlaces);
+        again.RemoveMustSeeCommand.Execute("LX Factory");
+        Assert.Equal(["Pastéis de Belém"], again.MustSeePlaces);
+    }
+
+    [Fact]
     public async Task LoadingTellsTheFieldsTheyCanBeEdited()
     {
         // The page binds IsEnabled to CanEdit: without this notification the fields stayed greyed out after loading.
