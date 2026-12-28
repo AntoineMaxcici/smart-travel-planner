@@ -108,6 +108,15 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.MoveStopAsync(id, dayNumber, sortOrder, offset, cancellationToken);
     }
 
+    /// <summary>Acts like a server from before expense tracking.</summary>
+    public bool ExpensesUnsupported { get; set; }
+    public Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default) =>
+        ExpensesUnsupported ? Task.FromResult<IReadOnlyList<TripExpenseDto>?>(null) : Inner.GetExpensesAsync(id, cancellationToken);
+    public Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default) =>
+        Inner.AddExpenseAsync(id, request, cancellationToken);
+    public Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default) =>
+        Inner.DeleteExpenseAsync(id, expenseId, cancellationToken);
+
     public List<(int Day, AddStopRequest Request)> AddedStops { get; } = [];
 
     public async Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request, CancellationToken cancellationToken = default)

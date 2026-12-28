@@ -49,6 +49,70 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task ExpensesAreAddedListedAndDeletedForTheOwnerOnly()
+    {
+        using var client = await SignIn();
+        var trip = await CreateTrip(client);
+        var url = $"/api/trips/{trip.Id}/expenses";
+        Assert.Empty((await client.GetFromJsonAsync<List<TripExpenseDto>>(url))!);
+
+        using (var lunch = await client.PostAsJsonAsync(url, new AddExpenseRequest
+               { Description = "  Lunch   at the market ", Amount = 18.5m, CurrencyCode = "EUR", Category = ExpenseCategory.Food, SpentOn = Start.AddDays(1) }))
+        {
+            Assert.Equal(HttpStatusCode.Created, lunch.StatusCode);
+            var added = (await lunch.Content.ReadFromJsonAsync<TripExpenseDto>())!;
+            Assert.Equal("Lunch at the market", added.Description);
+            Assert.Equal(ExpenseCategory.Food, added.Category);
+            Assert.Contains("\"Food\"", await lunch.Content.ReadAsStringAsync());
+        }
+        // A booking made months before the trip counts too, and comes first.
+        using (var train = await client.PostAsJsonAsync(url, new AddExpenseRequest
+               { Description = "Train tickets", Amount = 120m, CurrencyCode = "EUR", Category = ExpenseCategory.Transport, SpentOn = Start.AddMonths(-3) }))
+            Assert.Equal(HttpStatusCode.Created, train.StatusCode);
+        var listed = (await client.GetFromJsonAsync<List<TripExpenseDto>>(url))!;
+        Assert.Equal(["Train tickets", "Lunch at the market"], listed.Select(x => x.Description));
+
+        // Someone else sees neither the trip nor its expenses, and can't add or delete any.
+        using (var other = await SignIn(OtherEmail))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(url)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(url, new AddExpenseRequest
+                { Description = "Sneaky", Amount = 1, CurrencyCode = "EUR", SpentOn = Start })).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"{url}/{listed[0].Id}")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{listed[0].Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{url}/{listed[0].Id}")).StatusCode);
+        Assert.Equal(["Lunch at the market"], (await client.GetFromJsonAsync<List<TripExpenseDto>>(url))!.Select(x => x.Description));
+
+        // Deleting the trip deletes its expenses.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/trips/{trip.Id}")).StatusCode);
+        using var scope = factory.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().TripExpenses.AnyAsync(x => x.TripId == trip.Id));
+    }
+
+    [Theory]
+    [InlineData("", 10, "EUR", 0, "Description")]
+    [InlineData("Taxi", 0, "EUR", 0, "Amount")]
+    [InlineData("Taxi", 10.555, "EUR", 0, "Amount")]
+    [InlineData("Taxi", 10, "eur", 0, "CurrencyCode")]
+    [InlineData("Taxi", 10, "EUR", 400, "SpentOn")]
+    public async Task ExpensesNeedADescriptionAnAmountACurrencyAndADateAroundTheTrip(string description, double amount, string currency,
+        int daysAfterStart, string field)
+    {
+        using var client = await SignIn();
+        var trip = await CreateTrip(client);
+        using var response = await client.PostAsJsonAsync($"/api/trips/{trip.Id}/expenses", new AddExpenseRequest
+        {
+            Description = description, Amount = (decimal)amount, CurrencyCode = currency, Category = ExpenseCategory.Transport,
+            SpentOn = Start.AddDays(daysAfterStart)
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = (await response.Content.ReadFromJsonAsync<ValidationProblemDetails>())!;
+        Assert.Contains(problem.Errors.Keys, key => key.Equals(field, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task InterestsAreSeeded()
     {
         using var client = await SignIn();

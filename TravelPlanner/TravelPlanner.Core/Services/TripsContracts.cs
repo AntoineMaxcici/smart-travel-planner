@@ -47,6 +47,14 @@ public interface ITripsApi
     /// <summary>PUT /api/trips/{id}/itinerary/days/{day}/stops/{order}: the stop's new times, cost and note, as a new version.</summary>
     Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>GET /api/trips/{id}/expenses: what was really spent, oldest first. Null when the server can't track expenses yet.</summary>
+    Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>POST /api/trips/{id}/expenses.</summary>
+    Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>DELETE /api/trips/{id}/expenses/{expenseId}. An expense already gone counts as deleted.</summary>
+    Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     /// <summary>POST …/stops/{order}/move: one place earlier (-1) or later (+1) in its day, as a new version.</summary>
     Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();

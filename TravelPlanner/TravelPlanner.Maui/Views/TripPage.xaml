@@ -802,6 +802,149 @@
                         </VerticalStackLayout>
                     </Border>
 
+                    <!-- What you spent: expenses logged on the trip, next to the plan's estimate -->
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripExpenses"
+                            BindingContext="{Binding Expenses}" x:DataType="vm:TripExpensesViewModel" IsVisible="{Binding IsAvailable}">
+                        <Border.Shadow>
+                            <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                        </Border.Shadow>
+                        <VerticalStackLayout Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="What you spent" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2"
+                                       VerticalOptions="Center" />
+                                <Border Grid.Column="1" StrokeShape="RoundRectangle 16" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
+                                        BackgroundColor="White" Padding="12,5" behaviors:HandCursor.IsEnabled="True" AutomationId="AddExpenseButton"
+                                        SemanticProperties.Description="Add an expense">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsAdding}" Value="True">
+                                            <Setter Property="IsVisible" Value="False" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding StartAddCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <Label Text="+ Add" FontFamily="BarlowSemiSemibold" FontSize="14" TextColor="{StaticResource TourvexTeal}" />
+                                </Border>
+                            </Grid>
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="{Binding SpentText}" Style="{StaticResource TvCardTitle}" AutomationId="ExpensesTotal" />
+                                <Label Text="{Binding CompareText}" IsVisible="{Binding HasCompare}" FontSize="14" FontFamily="BarlowSemiSemibold">
+                                    <Label.Style>
+                                        <Style TargetType="Label">
+                                            <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+                                            <Style.Triggers>
+                                                <DataTrigger TargetType="Label" Binding="{Binding IsOverBudget}" Value="True">
+                                                    <Setter Property="TextColor" Value="#C2410C" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Label.Style>
+                                </Label>
+                                <ProgressBar Progress="{Binding SpentShare}" HeightRequest="6" IsVisible="{Binding HasCompare}">
+                                    <ProgressBar.Style>
+                                        <Style TargetType="ProgressBar">
+                                            <Setter Property="ProgressColor" Value="{StaticResource TourvexTeal}" />
+                                            <Style.Triggers>
+                                                <DataTrigger TargetType="ProgressBar" Binding="{Binding IsOverBudget}" Value="True">
+                                                    <Setter Property="ProgressColor" Value="#C2410C" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ProgressBar.Style>
+                                </ProgressBar>
+                                <Label Text="{Binding ByCategoryText}" IsVisible="{Binding HasByCategory}" Style="{StaticResource TvBody}" FontSize="13" />
+                            </VerticalStackLayout>
+                            <!-- The add panel -->
+                            <VerticalStackLayout Spacing="8" IsVisible="{Binding IsAdding}" AutomationId="AddExpensePanel">
+                                <Border Style="{StaticResource TvStopEditBox}">
+                                    <Entry Text="{Binding NewDescription}" Placeholder="What for? e.g. Dinner in Alfama" MaxLength="100"
+                                           Style="{StaticResource TvInput}" FontSize="14" AutomationId="ExpenseDescriptionEntry" />
+                                </Border>
+                                <Grid ColumnDefinitions="*,110" ColumnSpacing="8">
+                                    <Border Style="{StaticResource TvStopEditBox}">
+                                        <Entry Text="{Binding NewAmountText}" Placeholder="Amount" Keyboard="Numeric" MaxLength="12"
+                                               Style="{StaticResource TvInput}" FontSize="14" AutomationId="ExpenseAmountEntry"
+                                               ReturnCommand="{Binding AddCommand}" />
+                                    </Border>
+                                    <Border Grid.Column="1" Style="{StaticResource TvStopEditBox}">
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding CurrencyChoices}" SelectedItem="{Binding NewCurrency}"
+                                                    Style="{StaticResource TvTimeDropdown}" AutomationId="ExpenseCurrencyPicker"
+                                                    SemanticProperties.Description="Currency" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <Border Style="{StaticResource TvStopEditBox}">
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding CategoryChoices}" SelectedItem="{Binding NewCategory}"
+                                                    Style="{StaticResource TvTimeDropdown}" AutomationId="ExpenseCategoryPicker"
+                                                    SemanticProperties.Description="What the money was for" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Grid.Column="1" Style="{StaticResource TvStopEditBox}">
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding DayChoices}" SelectedItem="{Binding NewDayChoice}"
+                                                    Style="{StaticResource TvTimeDropdown}" AutomationId="ExpenseDayPicker"
+                                                    SemanticProperties.Description="Day" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="Add expense" Command="{Binding AddCommand}" BackgroundColor="{StaticResource TourvexTeal}"
+                                            TextColor="White" CornerRadius="18" HeightRequest="36" Padding="20,0" FontFamily="BarlowSemiSemibold"
+                                            FontSize="15" AutomationId="AddExpenseConfirmButton" behaviors:HandCursor.IsEnabled="True" />
+                                    <Button Text="Cancel" Command="{Binding CancelAddCommand}" Style="{StaticResource TvGhostButton}"
+                                            behaviors:HandCursor.IsEnabled="True" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                            <Label Text="{Binding Error}" IsVisible="{Binding HasError}" Style="{StaticResource TvError}" />
+                            <!-- The list; a long one scrolls inside the card -->
+                            <ScrollView MaximumHeightRequest="260" IsVisible="{Binding HasItems}">
+                                <VerticalStackLayout Spacing="2" Padding="0,0,12,0" BindableLayout.ItemsSource="{Binding Items}">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ExpenseRowViewModel">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="0,6">
+                                                <VerticalStackLayout Spacing="0">
+                                                    <Label Text="{Binding Description}" FontSize="15" TextColor="{StaticResource TourvexNavy}"
+                                                           LineBreakMode="TailTruncation" />
+                                                    <Label Text="{Binding DetailText}" Style="{StaticResource TvBody}" FontSize="12" />
+                                                </VerticalStackLayout>
+                                                <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="BarlowSemiSemibold" FontSize="15"
+                                                       TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                                <Border Grid.Column="2" StrokeThickness="0" BackgroundColor="Transparent" Padding="8,4"
+                                                        VerticalOptions="Center" behaviors:HandCursor.IsEnabled="True"
+                                                        ToolTipProperties.Text="Delete this expense"
+                                                        SemanticProperties.Description="{Binding Description, StringFormat='Delete {0}'}">
+                                                    <Border.GestureRecognizers>
+                                                        <TapGestureRecognizer
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripExpensesViewModel}}, Path=DeleteCommand, x:DataType=vm:TripExpensesViewModel}"
+                                                            CommandParameter="{Binding .}" />
+                                                    </Border.GestureRecognizers>
+                                                    <Path Data="M3,3 L11,11 M11,3 L3,11" Style="{StaticResource TvIconPath}" Stroke="#8A90A8"
+                                                          WidthRequest="10" HeightRequest="10" />
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </ScrollView>
+                            <Label Text="{Binding EmptyText}" Style="{StaticResource TvBody}" FontSize="13">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding HasItems}" Value="True">
+                                        <Setter Property="IsVisible" Value="False" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- Trip actions: four compact tiles, two per row, under the budget so they don't push it down -->
                     <VerticalStackLayout Spacing="10" controls:AdaptiveColumns.Column="0" AutomationId="TripActions">
                         <FlexLayout Wrap="Wrap" JustifyContent="SpaceBetween" AlignContent="Start">

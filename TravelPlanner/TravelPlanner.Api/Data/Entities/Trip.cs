@@ -29,4 +29,5 @@ public class Trip
 
     public List<GenerationRun> GenerationRuns { get; set; } = new();
     public List<Itinerary> Itineraries { get; set; } = new();
+    public List<TripExpense> Expenses { get; set; } = new();
 }

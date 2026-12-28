@@ -147,6 +147,33 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripItineraryDto>(response, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.GetAsync($"api/trips/{id}/expenses", cancellationToken);
+        // A server from before expense tracking answers 404 or 405; callers load the trip first, so 404 means that.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return null;
+        await EnsureSuccessAsync(response, "Your expenses couldn't be loaded.", cancellationToken);
+        return await ReadAsync<List<TripExpenseDto>>(response, cancellationToken);
+    }
+
+    public async Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync($"api/trips/{id}/expenses", request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+            throw new TripsApiException(await ReadErrorAsync(response, "Check the amount and date, then try again.", cancellationToken));
+        if (response.StatusCode == HttpStatusCode.MethodNotAllowed)
+            throw new TripsApiException("The server doesn't support expenses yet. It needs the latest update.");
+        await EnsureSuccessAsync(response, "This expense couldn't be added. Please try again.", cancellationToken);
+        return await ReadAsync<TripExpenseDto>(response, cancellationToken);
+    }
+
+    public async Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.DeleteAsync($"api/trips/{id}/expenses/{expenseId}", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound) return;
+        await EnsureSuccessAsync(response, "This expense couldn't be deleted. Please try again.", cancellationToken);
+    }
+
     public async Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset,
         CancellationToken cancellationToken = default)
     {
