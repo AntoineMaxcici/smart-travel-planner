@@ -199,6 +199,30 @@ public sealed class FakeTripsApi : ITripsApi
         }
     }
 
+    /// <summary>Three made-up hotels for a planned trip with no place to stay (the offline demo has no Google).</summary>
+    public async Task<StaySuggestionsDto> GetStaySuggestionsAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            var stops = itineraries.GetValueOrDefault(id)?.Days.SelectMany(d => d.Stops).Count() ?? 0;
+            if (stops == 0 || !string.IsNullOrWhiteSpace(trip.StayAddress)) return new() { Hotels = [], StopCount = stops };
+            HotelSuggestionDto Hotel(string name, double rating, int reviews, string price, int nearby) => new()
+            {
+                Name = $"{name} {trip.DestinationName}", Address = $"Old town, {trip.DestinationName}", Rating = rating,
+                RatingCount = reviews, PriceText = price, GoogleMapsUri = null, StopsNearby = Math.Min(nearby, stops),
+                Latitude = 0, Longitude = 0
+            };
+            return new()
+            {
+                StopCount = stops,
+                Hotels = [Hotel("Hotel Central", 4.6, 1840, "$$", stops), Hotel("Casa do Largo", 4.7, 612, "$$", stops - 1),
+                    Hotel("Riverside Suites", 4.4, 2310, "$$$", stops - 2)]
+            };
+        }
+    }
+
     public async Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
         await PauseAsync(cancellationToken);

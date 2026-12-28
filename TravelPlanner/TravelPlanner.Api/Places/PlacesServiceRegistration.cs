@@ -20,6 +20,12 @@ public static class PlacesServiceRegistration
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders(["X-Goog-Api-Key"]);
         services.AddSingleton<PlacesAccess>();
+        services.AddHttpClient<IHotelSearch, GoogleHotelSearch>((provider, client) =>
+                client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<GooglePlacesOptions>>().Value.RequestTimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders(["X-Goog-Api-Key"]);
+        services.AddMemoryCache();
+        services.AddScoped<StaySuggestions>();
         services.AddScoped<IPlacesEnricher, PlacesEnricher>();
 
         // Free stop photos from Wikipedia; nothing secret, and a failure only means no photo.

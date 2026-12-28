@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using TravelPlanner.Core.Dtos;
 using TravelPlanner.Core.ViewModels;
 
@@ -153,6 +153,8 @@ public sealed class TripBudgetViewTests : IDisposable
 
     private sealed class FixedItineraryApi(TripItineraryDto itinerary) : Services.ITripsApi
     {
+        public Task<StaySuggestionsDto> GetStaySuggestionsAsync(int id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new StaySuggestionsDto { Hotels = [], StopCount = 0 });
         public Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default) => Task.FromResult(new TripDetailDto
         {
             Id = id, DestinationName = "Lisbon", DestinationCountryCode = "PT", StartDate = itinerary.Days[0].ItineraryDate,

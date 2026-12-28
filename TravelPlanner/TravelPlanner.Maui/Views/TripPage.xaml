@@ -592,6 +592,60 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
 
+                    <!-- Where to stay: three hotels near the plan's stops, for a trip with no place to stay yet -->
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="StayChoices"
+                            IsVisible="{Binding HasStayChoices}">
+                        <Border.Shadow>
+                            <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                        </Border.Shadow>
+                        <VerticalStackLayout Spacing="12">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="Where to stay" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                                <Label Text="Hotels close to your plan. Choose one and your days are planned around it."
+                                       Style="{StaticResource TvBody}" FontSize="14" />
+                            </VerticalStackLayout>
+                            <Label Text="{Binding StayChoiceError}" IsVisible="{Binding HasStayChoiceError}" Style="{StaticResource TvError}" />
+                            <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding StayChoices}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:HotelCardViewModel">
+                                        <Border StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="#E3E8F2"
+                                                BackgroundColor="White" Padding="14,12" AutomationId="StayChoice">
+                                            <VerticalStackLayout Spacing="6">
+                                                <Label Text="{Binding Name}" Style="{StaticResource TvCardTitle}" FontSize="17" LineBreakMode="WordWrap" />
+                                                <HorizontalStackLayout Spacing="10">
+                                                    <Label Text="{Binding RatingText}" IsVisible="{Binding HasRating}" TextColor="#B45309"
+                                                           FontFamily="BarlowSemiSemibold" FontSize="14" />
+                                                    <Label Text="{Binding PriceText}" IsVisible="{Binding HasPrice}" TextColor="{StaticResource TourvexNavy}"
+                                                           FontFamily="BarlowSemiSemibold" FontSize="14" />
+                                                </HorizontalStackLayout>
+                                                <Label Text="{Binding NearbyText}" TextColor="{StaticResource TourvexTeal}"
+                                                       FontFamily="BarlowSemiSemibold" FontSize="14" />
+                                                <Label Text="{Binding Address}" IsVisible="{Binding HasAddress}" Style="{StaticResource TvBody}"
+                                                       FontSize="13" LineBreakMode="WordWrap" />
+                                                <HorizontalStackLayout Spacing="8" Margin="0,4,0,0">
+                                                    <Button Text="Choose" BackgroundColor="{StaticResource TourvexTeal}" TextColor="White"
+                                                            CornerRadius="16" HeightRequest="34" Padding="18,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                            AutomationId="ChooseStayButton" behaviors:HandCursor.IsEnabled="True"
+                                                            SemanticProperties.Hint="Saves this hotel and plans your days around it"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=ChooseStayCommand, x:DataType=vm:TripViewModel}"
+                                                            CommandParameter="{Binding .}" />
+                                                    <Button Text="Google Maps" BackgroundColor="White" TextColor="{StaticResource TourvexTeal}"
+                                                            BorderColor="{StaticResource TourvexTeal}" BorderWidth="1.5"
+                                                            CornerRadius="16" HeightRequest="34" Padding="16,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                            behaviors:HandCursor.IsEnabled="True"
+                                                            SemanticProperties.Hint="See photos and prices on Google Maps"
+                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenHotelMapCommand, x:DataType=vm:TripViewModel}"
+                                                            CommandParameter="{Binding .}" />
+                                                </HorizontalStackLayout>
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Text="From Google. Check prices and book wherever you like." Style="{StaticResource TvBody}" FontSize="12" />
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- Budget per day: the costs already stored on each stop, added up. Tap a day to open it. -->
                     <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripBudget">
                         <Border.Shadow>

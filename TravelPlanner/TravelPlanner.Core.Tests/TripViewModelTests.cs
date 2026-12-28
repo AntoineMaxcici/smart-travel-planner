@@ -409,6 +409,33 @@ public sealed class TripViewModelTests
     }
 
     [Fact]
+    public async Task ChoosingASuggestedHotelSavesItAndPlansAroundIt()
+    {
+        var (vm, _) = await PlannedTripAsync();
+        await vm.StayLoad;
+        Assert.True(vm.HasStayChoices);
+        Assert.Equal(3, vm.StayChoices.Count);
+        var hotel = vm.StayChoices[0];
+        Assert.Equal("★ 4.6 (1,840)", hotel.RatingText);
+        Assert.StartsWith("Walking distance to all", hotel.NearbyText);
+
+        await vm.OpenHotelMapCommand.ExecuteAsync(hotel);
+        Assert.Contains("google.com/maps/search", Assert.Single(launcher.Opened).AbsoluteUri);
+
+        await vm.ChooseStayCommand.ExecuteAsync(hotel);
+        var (request, regenerate) = Assert.Single(api.SavedTrips);
+        Assert.True(regenerate);
+        Assert.Equal(hotel.StayText, request.StayAddress);
+        Assert.StartsWith(hotel.Name, request.StayAddress);
+        Assert.True(vm.HasStay);
+        Assert.False(vm.HasStayChoices);
+        Assert.Equal($"Planned around {hotel.Name}.", vm.PlanChangeMessage);
+        Assert.False(vm.IsGenerating);
+        // Each day's directions now start at the hotel.
+        Assert.StartsWith("Directions from where you stay", vm.SelectedDay!.FirstDirections!.Label);
+    }
+
+    [Fact]
     public async Task OpenMapOpensTheStopsGoogleMapsLink()
     {
         var (vm, _) = await PlannedTripAsync();

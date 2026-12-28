@@ -140,6 +140,41 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
 
 public sealed record DirectionLeg(string Label, Uri Url);
 
+/// <summary>One suggested place to stay under "Where to stay".</summary>
+public sealed class HotelCardViewModel(HotelSuggestionDto hotel, int stopCount)
+{
+    public HotelSuggestionDto Hotel { get; } = hotel;
+    public string Name => Hotel.Name;
+    public string Address => Hotel.Address?.Trim() ?? "";
+    public bool HasAddress => Address.Length > 0;
+    /// <summary>"★ 4.6 (1,840)", or empty.</summary>
+    public string RatingText => Hotel.Rating is { } rating
+        ? $"★ {rating.ToString("0.0", CultureInfo.CurrentCulture)}" + (Hotel.RatingCount is { } count ? $" ({count.ToString("#,0", CultureInfo.CurrentCulture)})" : "")
+        : "";
+    public bool HasRating => RatingText.Length > 0;
+    public string PriceText => Hotel.PriceText ?? "";
+    public bool HasPrice => PriceText.Length > 0;
+    /// <summary>"Close to 8 of your 12 stops".</summary>
+    public string NearbyText => Hotel.StopsNearby switch
+    {
+        0 => "A short ride to your stops",
+        var n when n >= stopCount => $"Walking distance to all {stopCount} of your stops",
+        var n => $"Close to {n} of your {stopCount} stops"
+    };
+    public Uri? MapUri => Uri.TryCreate(Hotel.GoogleMapsUri, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+        ? uri
+        : new Uri("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(string.Join(", ", new[] { Name, Hotel.Address }.Where(p => !string.IsNullOrWhiteSpace(p)))));
+    /// <summary>What is saved as the trip's place to stay: "Hotel Avenida Palace, Rua 1º de Dezembro 123, Lisbon".</summary>
+    public string StayText
+    {
+        get
+        {
+            var text = HasAddress && !Address.StartsWith(Name, StringComparison.OrdinalIgnoreCase) ? $"{Name}, {Address}" : HasAddress ? Address : Name;
+            return text.Length <= StayRules.MaximumAddressLength ? text : text[..StayRules.MaximumAddressLength].TrimEnd(' ', ',');
+        }
+    }
+}
+
 /// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
 public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) : ObservableObject
 {
@@ -262,17 +297,17 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
     private string? loadError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private TripItineraryDto? itinerary;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;
@@ -280,7 +315,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private string? mapError;
     // The user's own changes to the plan: removing a stop, replanning the selected day, and undoing the last one.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowReplanButton), nameof(ReplanBusyText), nameof(IsNotChangingPlan)),
-     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand))]
+     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private bool isChangingPlan;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPlanChangeMessage))]
     private string? planChangeMessage;
@@ -600,12 +635,16 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             Header = new TripCardViewModel(ToSummary(trip), Today);
             ShowTravelDetails(trip);
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+            StayLoad = LoadStayChoicesAsync(cancellationToken);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
         catch (Exception ex) when (IsExpected(ex)) { LoadError = Describe(ex, "Loading this trip"); }
         finally { IsLoading = false; }
     }
+
+    /// <summary>The hotel suggestions loading in the background (tests wait for it).</summary>
+    public Task StayLoad { get; private set; } = Task.CompletedTask;
 
     /// <summary>Where the traveller stays, shown under the trip's title; empty when not given.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTravelDetails))]
@@ -616,8 +655,74 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public bool HasTravelDetails => !string.IsNullOrWhiteSpace(StayAddress) || TravelTimesText.Length > 0;
     public bool HasStay => !string.IsNullOrWhiteSpace(StayAddress);
 
+    /// <summary>Suggested hotels near the plan, when the trip has no place to stay. Empty otherwise.</summary>
+    public ObservableCollection<HotelCardViewModel> StayChoices { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStayChoiceError))]
+    private string? stayChoiceError;
+    public bool HasStayChoiceError => !string.IsNullOrWhiteSpace(StayChoiceError);
+    public bool HasStayChoices => StayChoices.Count > 0;
+    private TripDetailDto? loadedTrip;
+
+    // A bonus, like the weather: without Places or a connection there are just no suggestions.
+    private async Task LoadStayChoicesAsync(CancellationToken cancellationToken)
+    {
+        StayChoices.Clear();
+        OnPropertyChanged(nameof(HasStayChoices));
+        if (HasStay || !HasItinerary) return;
+        try
+        {
+            var suggestions = await api.GetStaySuggestionsAsync(TripId, cancellationToken);
+            if (HasStay) return;
+            foreach (var hotel in suggestions.Hotels) StayChoices.Add(new HotelCardViewModel(hotel, suggestions.StopCount));
+        }
+        catch (UnauthorizedSessionException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { }
+        finally { OnPropertyChanged(nameof(HasStayChoices)); }
+    }
+
+    /// <summary>"Choose": saves the hotel as the trip's place to stay and plans the trip again around it.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task ChooseStayAsync(HotelCardViewModel? hotel, CancellationToken cancellationToken)
+    {
+        if (hotel is null || loadedTrip is not { } trip || !CanChangePlan()) return;
+        IsGenerating = true;
+        StayChoiceError = null;
+        GenerationError = null;
+        try
+        {
+            var request = new TripRequest
+            {
+                DestinationName = trip.DestinationName, DestinationCountryCode = trip.DestinationCountryCode,
+                StartDate = trip.StartDate, EndDate = trip.EndDate, BudgetLevel = trip.BudgetLevel,
+                InterestIds = trip.Interests.Select(i => i.Id).ToArray(), Notes = trip.Notes,
+                StayAddress = hotel.StayText, ArrivalTimeLocal = trip.ArrivalTimeLocal, DepartureTimeLocal = trip.DepartureTimeLocal
+            };
+            await api.SaveTripAsync(TripId, request, regenerate: true, cancellationToken);
+            var saved = await api.GetTripAsync(TripId, cancellationToken);
+            Header = new TripCardViewModel(ToSummary(saved), Today);
+            ShowTravelDetails(saved);
+            ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+            StayChoices.Clear();
+            OnPropertyChanged(nameof(HasStayChoices));
+            PlanChangeMessage = $"Planned around {hotel.Name}.";
+        }
+        catch (UnauthorizedSessionException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { StayChoiceError = Describe(ex, "Planning around this hotel"); }
+        finally { IsGenerating = false; }
+    }
+
+    /// <summary>Opens a suggested hotel in Google Maps, to see photos and book it wherever the traveller likes.</summary>
+    [RelayCommand]
+    private async Task OpenHotelMapAsync(HotelCardViewModel? hotel)
+    {
+        if (hotel?.MapUri is { } uri) await launcher.OpenAsync(uri);
+    }
+
     private void ShowTravelDetails(TripDetailDto trip)
     {
+        loadedTrip = trip;
         StayAddress = string.IsNullOrWhiteSpace(trip.StayAddress) ? null : trip.StayAddress.Trim();
         OnPropertyChanged(nameof(HasStay));
         var parts = new List<string>();
