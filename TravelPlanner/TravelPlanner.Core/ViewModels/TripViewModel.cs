@@ -70,6 +70,21 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
     /// <summary>True when Google says the place is closed all day on the day of the visit.</summary>
     public bool IsClosedOnTheDay => HoursOnTheDay() is { } hours && hours.Equals("Closed", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The planned time against the opening hours that day: "Opens at 11:00, planned at 09:00" or
+    /// "Closes at 18:00, planned until 19:00". Empty when it fits, or when there are no hours or times to compare.
+    /// </summary>
+    public string HoursWarning => IsClosedOnTheDay ? "" : CheckHours().Warning ?? "";
+    public bool HasHoursWarning => HoursWarning.Length > 0;
+    /// <summary>A start time that fits the hours, keeping the visit's length; offered as a one-tap fix.</summary>
+    public TimeOnly? SuggestedStart => HasHoursWarning ? CheckHours().SuggestedStart : null;
+    public bool HasHoursFix => SuggestedStart is not null;
+    public string HoursFixText => SuggestedStart is { } time ? $"Move to {time:HH\\:mm}" : "";
+
+    private HoursCheck? hoursCheck;
+    private HoursCheck CheckHours() => hoursCheck ??= OpeningHours.Check(OpeningHours.Parse(HoursOnTheDay()),
+        Stop.StartTimeLocal, Stop.EndTimeLocal, Stop.EstimatedVisitMinutes);
+
     // Google writes one line per weekday in English: "Tuesday: 9:00 AM – 6:00 PM", "Tuesday: Closed".
     private string? HoursOnTheDay()
     {
@@ -125,9 +140,46 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
 
 public sealed record DirectionLeg(string Label, Uri Url);
 
-/// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
-public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
+/// <summary>One suggested place to stay under "Where to stay".</summary>
+public sealed class HotelCardViewModel(HotelSuggestionDto hotel, int stopCount)
 {
+    public HotelSuggestionDto Hotel { get; } = hotel;
+    public string Name => Hotel.Name;
+    public string Address => Hotel.Address?.Trim() ?? "";
+    public bool HasAddress => Address.Length > 0;
+    /// <summary>"★ 4.6 (1,840)", or empty.</summary>
+    public string RatingText => Hotel.Rating is { } rating
+        ? $"★ {rating.ToString("0.0", CultureInfo.CurrentCulture)}" + (Hotel.RatingCount is { } count ? $" ({count.ToString("#,0", CultureInfo.CurrentCulture)})" : "")
+        : "";
+    public bool HasRating => RatingText.Length > 0;
+    public string PriceText => Hotel.PriceText ?? "";
+    public bool HasPrice => PriceText.Length > 0;
+    /// <summary>"Close to 8 of your 12 stops".</summary>
+    public string NearbyText => Hotel.StopsNearby switch
+    {
+        0 => "A short ride to your stops",
+        var n when n >= stopCount => $"Walking distance to all {stopCount} of your stops",
+        var n => $"Close to {n} of your {stopCount} stops"
+    };
+    public Uri? MapUri => Uri.TryCreate(Hotel.GoogleMapsUri, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+        ? uri
+        : new Uri("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(string.Join(", ", new[] { Name, Hotel.Address }.Where(p => !string.IsNullOrWhiteSpace(p)))));
+    /// <summary>What is saved as the trip's place to stay: "Hotel Avenida Palace, Rua 1º de Dezembro 123, Lisbon".</summary>
+    public string StayText
+    {
+        get
+        {
+            var text = HasAddress && !Address.StartsWith(Name, StringComparison.OrdinalIgnoreCase) ? $"{Name}, {Address}" : HasAddress ? Address : Name;
+            return text.Length <= StayRules.MaximumAddressLength ? text : text[..StayRules.MaximumAddressLength].TrimEnd(' ', ',');
+        }
+    }
+}
+
+/// <summary>One day button at the top of the Trip page, with that day's stops.</summary>
+public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) : ObservableObject
+{
+    /// <summary>Where the traveller stays; the day's directions start there.</summary>
+    public string? Stay { get; } = string.IsNullOrWhiteSpace(stay) ? null : stay.Trim();
     public ItineraryDayDto Day { get; } = day;
     public int DayNumber => Day.DayNumber;
     public string Label => $"Day {Day.DayNumber}";
@@ -146,7 +198,7 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     public CostTotals Budget { get; } = CostTotals.Of(day.Stops);
 
     // Mobile browsers support three intermediate waypoints. Adjacent legs share one stop.
-    public IReadOnlyList<DirectionLeg> Directions => BuildDirections(Stops);
+    public IReadOnlyList<DirectionLeg> Directions => BuildDirections(Stops, Stay);
     public Uri? DirectionsUri => Directions.FirstOrDefault()?.Url;
     /// <summary>The route the Directions tile opens: the whole day, or its first part when it is split.</summary>
     public DirectionLeg? FirstDirections => Directions.FirstOrDefault();
@@ -156,9 +208,12 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
     public bool HasDirections => Directions.Count > 0;
     public bool RouteTooLong => Stops.Count >= 2 && !HasDirections;
 
-    private static IReadOnlyList<DirectionLeg> BuildDirections(IReadOnlyList<StopCardViewModel> stops)
+    private static IReadOnlyList<DirectionLeg> BuildDirections(IReadOnlyList<StopCardViewModel> stops, string? stay)
     {
-        var places = stops.Select(StopCardViewModel.Locate).Select(Uri.EscapeDataString).ToArray();
+        // With a stay, the route starts there: "Hotel → stop 1 → stop 2 …".
+        var places = (stay is null ? [] : new[] { stay }).Concat(stops.Select(StopCardViewModel.Locate))
+            .Select(Uri.EscapeDataString).ToArray();
+        var first = stay is null ? 1 : 0;
         var legs = new List<DirectionLeg>();
         for (int start = 0, end; start < places.Length - 1; start = end)
         {
@@ -170,7 +225,7 @@ public partial class TripDayViewModel(ItineraryDayDto day) : ObservableObject
                 if (url.Length <= 2048)
                 {
                     var label = start == 0 && end == places.Length - 1
-                        ? "Directions for this day" : $"Directions · stops {start + 1}–{end + 1}";
+                        ? (stay is null ? "Directions for this day" : "Directions from where you stay") : $"Directions · stops {Math.Max(start + first, 1)}–{end + first}";
                     legs.Add(new DirectionLeg(label, new Uri(url)));
                     break;
                 }
@@ -242,17 +297,17 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
     private string? loadError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private TripItineraryDto? itinerary;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;
@@ -260,7 +315,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private string? mapError;
     // The user's own changes to the plan: removing a stop, replanning the selected day, and undoing the last one.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowReplanButton), nameof(ReplanBusyText), nameof(IsNotChangingPlan)),
-     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand))]
+     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
     private bool isChangingPlan;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPlanChangeMessage))]
     private string? planChangeMessage;
@@ -499,6 +554,24 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         else editingStop = null;
     }
 
+    /// <summary>"Move to 11:00" on a stop planned outside its opening hours: same length, new start, as a new version.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task FixStopHoursAsync(StopCardViewModel? stop, CancellationToken cancellationToken)
+    {
+        var day = stop is null ? null : Days.FirstOrDefault(d => d.Stops.Contains(stop));
+        if (stop?.SuggestedStart is not { } start || day is null || Itinerary is not { } before || !CanChangePlan()) return;
+        var length = stop.Stop.StartTimeLocal is { } from && stop.Stop.EndTimeLocal is { } to && to > from
+            ? to - from : TimeSpan.FromMinutes(stop.Stop.EstimatedVisitMinutes is > 0 ? stop.Stop.EstimatedVisitMinutes.Value : 60);
+        var end = start.Add(length);
+        var request = new EditStopRequest
+        {
+            StartTimeLocal = start, EndTimeLocal = end > start ? end : null,
+            EstimatedCost = stop.Stop.EstimatedCost, Note = stop.UserNote
+        };
+        await ChangePlanAsync(before, $"Moved {stop.Name} to {start:HH\\:mm}.",
+            () => api.EditStopAsync(TripId, day.DayNumber, stop.Order, request, cancellationToken), cancellationToken);
+    }
+
     private static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     private static bool TryReadCost(string text, out decimal? cost)
@@ -560,7 +633,9 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         {
             var trip = await api.GetTripAsync(TripId, cancellationToken);
             Header = new TripCardViewModel(ToSummary(trip), Today);
+            ShowTravelDetails(trip);
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+            StayLoad = LoadStayChoicesAsync(cancellationToken);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
@@ -568,6 +643,93 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         finally { IsLoading = false; }
     }
 
+    /// <summary>The hotel suggestions loading in the background (tests wait for it).</summary>
+    public Task StayLoad { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Where the traveller stays, shown under the trip's title; empty when not given.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTravelDetails))]
+    private string? stayAddress;
+    /// <summary>"Arrive 14:30 · Leave 18:00", or empty.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTravelDetails))]
+    private string travelTimesText = "";
+    public bool HasTravelDetails => !string.IsNullOrWhiteSpace(StayAddress) || TravelTimesText.Length > 0;
+    public bool HasStay => !string.IsNullOrWhiteSpace(StayAddress);
+
+    /// <summary>Suggested hotels near the plan, when the trip has no place to stay. Empty otherwise.</summary>
+    public ObservableCollection<HotelCardViewModel> StayChoices { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStayChoiceError))]
+    private string? stayChoiceError;
+    public bool HasStayChoiceError => !string.IsNullOrWhiteSpace(StayChoiceError);
+    public bool HasStayChoices => StayChoices.Count > 0;
+    private TripDetailDto? loadedTrip;
+
+    // A bonus, like the weather: without Places or a connection there are just no suggestions.
+    private async Task LoadStayChoicesAsync(CancellationToken cancellationToken)
+    {
+        StayChoices.Clear();
+        OnPropertyChanged(nameof(HasStayChoices));
+        if (HasStay || !HasItinerary) return;
+        try
+        {
+            var suggestions = await api.GetStaySuggestionsAsync(TripId, cancellationToken);
+            if (HasStay) return;
+            foreach (var hotel in suggestions.Hotels) StayChoices.Add(new HotelCardViewModel(hotel, suggestions.StopCount));
+        }
+        catch (UnauthorizedSessionException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { }
+        finally { OnPropertyChanged(nameof(HasStayChoices)); }
+    }
+
+    /// <summary>"Choose": saves the hotel as the trip's place to stay and plans the trip again around it.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task ChooseStayAsync(HotelCardViewModel? hotel, CancellationToken cancellationToken)
+    {
+        if (hotel is null || loadedTrip is not { } trip || !CanChangePlan()) return;
+        IsGenerating = true;
+        StayChoiceError = null;
+        GenerationError = null;
+        try
+        {
+            var request = new TripRequest
+            {
+                DestinationName = trip.DestinationName, DestinationCountryCode = trip.DestinationCountryCode,
+                StartDate = trip.StartDate, EndDate = trip.EndDate, BudgetLevel = trip.BudgetLevel,
+                InterestIds = trip.Interests.Select(i => i.Id).ToArray(), Notes = trip.Notes,
+                StayAddress = hotel.StayText, ArrivalTimeLocal = trip.ArrivalTimeLocal, DepartureTimeLocal = trip.DepartureTimeLocal
+            };
+            await api.SaveTripAsync(TripId, request, regenerate: true, cancellationToken);
+            var saved = await api.GetTripAsync(TripId, cancellationToken);
+            Header = new TripCardViewModel(ToSummary(saved), Today);
+            ShowTravelDetails(saved);
+            ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+            StayChoices.Clear();
+            OnPropertyChanged(nameof(HasStayChoices));
+            PlanChangeMessage = $"Planned around {hotel.Name}.";
+        }
+        catch (UnauthorizedSessionException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex)) { StayChoiceError = Describe(ex, "Planning around this hotel"); }
+        finally { IsGenerating = false; }
+    }
+
+    /// <summary>Opens a suggested hotel in Google Maps, to see photos and book it wherever the traveller likes.</summary>
+    [RelayCommand]
+    private async Task OpenHotelMapAsync(HotelCardViewModel? hotel)
+    {
+        if (hotel?.MapUri is { } uri) await launcher.OpenAsync(uri);
+    }
+
+    private void ShowTravelDetails(TripDetailDto trip)
+    {
+        loadedTrip = trip;
+        StayAddress = string.IsNullOrWhiteSpace(trip.StayAddress) ? null : trip.StayAddress.Trim();
+        OnPropertyChanged(nameof(HasStay));
+        var parts = new List<string>();
+        if (trip.ArrivalTimeLocal is { } arrive) parts.Add($"Arrive {arrive:HH\\:mm}");
+        if (trip.DepartureTimeLocal is { } leave) parts.Add($"Leave {leave:HH\\:mm}");
+        TravelTimesText = string.Join(" · ", parts);
+    }
     [RelayCommand]
     private void SelectDay(TripDayViewModel? day)
     {
@@ -619,6 +781,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             // Reload so the header status and the draft come from the server.
             var trip = await api.GetTripAsync(TripId, cancellationToken);
             Header = new TripCardViewModel(ToSummary(trip), Today);
+            ShowTravelDetails(trip);
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
@@ -752,7 +915,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         OnPropertyChanged(nameof(IsSaved));
         SaveCommand.NotifyCanExecuteChanged();
         if (value is null) { TripBudget = CostTotals.Empty; BudgetCategories = []; return; }
-        foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day));
+        foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day, StayAddress));
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
         WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);

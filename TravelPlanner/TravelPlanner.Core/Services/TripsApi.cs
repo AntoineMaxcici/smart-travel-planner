@@ -105,6 +105,15 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripGenerationDto>(response, cancellationToken);
     }
 
+    public async Task<StaySuggestionsDto> GetStaySuggestionsAsync(int id, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.GetAsync($"api/trips/{id}/stay-suggestions", cancellationToken);
+        // An older server without suggestions answers 404 or 405: there's simply nothing to suggest.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return new() { Hotels = [], StopCount = 0 };
+        await EnsureSuccessAsync(response, "Places to stay couldn't be loaded.", cancellationToken);
+        return await ReadAsync<StaySuggestionsDto>(response, cancellationToken);
+    }
+
     public async Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
         using var response = await client.GetAsync($"api/trips/{id}/itinerary", cancellationToken);

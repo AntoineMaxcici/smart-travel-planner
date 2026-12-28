@@ -63,6 +63,45 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- Stay and travel times: optional, so days start near the hotel and fit around flights -->
+            <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0">
+                <Border.Shadow>
+                    <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                </Border.Shadow>
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Where are you staying?" Style="{StaticResource TvEyebrow}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="Optional" Style="{StaticResource TvBody}" FontSize="12" VerticalOptions="Center" />
+                    </Grid>
+                    <controls:PillField Icon="{x:Static controls:TvIcons.Pin}">
+                        <Entry Text="{Binding StayAddress}" Placeholder="Hotel name or address"
+                               Style="{StaticResource TvFieldInput}" MaxLength="200"
+                               IsEnabled="{Binding CanEdit}" AutomationId="StayEntry"
+                               SemanticProperties.Description="Where you are staying" />
+                    </controls:PillField>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="Arrive on day 1" Style="{StaticResource TvMetaLabel}" />
+                            <controls:PillField Icon="{x:Static controls:TvIcons.Clock}">
+                                <Picker ItemsSource="{Binding TimeChoices}" SelectedItem="{Binding ArrivalChoice}"
+                                        Style="{StaticResource TvPicker}" IsEnabled="{Binding CanEdit}"
+                                        AutomationId="ArrivalPicker" SemanticProperties.Description="Arrival time on the first day" />
+                            </controls:PillField>
+                        </VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="1" Spacing="4">
+                            <Label Text="Leave on the last day" Style="{StaticResource TvMetaLabel}" />
+                            <controls:PillField Icon="{x:Static controls:TvIcons.Clock}">
+                                <Picker ItemsSource="{Binding TimeChoices}" SelectedItem="{Binding DepartureChoice}"
+                                        Style="{StaticResource TvPicker}" IsEnabled="{Binding CanEdit}"
+                                        AutomationId="DeparturePicker" SemanticProperties.Description="Departure time on the last day" />
+                            </controls:PillField>
+                        </VerticalStackLayout>
+                    </Grid>
+                    <Label Text="Days start and end near where you stay, and nothing is planned around your flights."
+                           Style="{StaticResource TvBody}" FontSize="12" />
+                </VerticalStackLayout>
+            </Border>
+
             <!-- Interests -->
             <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1">
                 <Border.Shadow>

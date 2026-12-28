@@ -46,6 +46,12 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         return StatusCode(result.StatusCode, result.Body);
     }
 
+    // Up to three hotels near the planned stops, matching the budget, for a trip with no place to stay yet.
+    [HttpGet("{id:int}/stay-suggestions")]
+    public async Task<ActionResult<StaySuggestionsDto>> StaySuggestions(int id, [FromServices] Places.StaySuggestions suggestions,
+        CancellationToken cancellationToken) =>
+        await suggestions.SuggestAsync(id, UserId, cancellationToken) is { } result ? result : TripNotFound();
+
     // Removes one stop from the current plan, as a new version (Plan history can bring it back).
     [HttpDelete("{id:int}/itinerary/days/{dayNumber:int}/stops/{sortOrder:int}")]
     public async Task<ActionResult<TripItineraryDto>> RemoveStop(int id, int dayNumber, int sortOrder,

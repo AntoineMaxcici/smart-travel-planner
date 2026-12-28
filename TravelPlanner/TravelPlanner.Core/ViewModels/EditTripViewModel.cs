@@ -81,6 +81,9 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
             StartDate = trip.StartDate.ToDateTime(TimeOnly.MinValue);
             EndDate = trip.EndDate.ToDateTime(TimeOnly.MinValue);
             SelectedBudget = BudgetOptions.FirstOrDefault(option => option.Level == trip.BudgetLevel) ?? BudgetOptions[1];
+            StayAddress = trip.StayAddress ?? "";
+            ArrivalChoice = ToChoice(trip.ArrivalTimeLocal);
+            DepartureChoice = ToChoice(trip.DepartureTimeLocal);
             await LoadInterestsCommand.ExecuteAsync(null);
             if (Interests.Count == 0)
             {
@@ -166,7 +169,9 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
         && string.Equals(edited.DestinationName, loaded.DestinationName, StringComparison.OrdinalIgnoreCase)
         && edited.StartDate == loaded.StartDate && edited.EndDate == loaded.EndDate
         && edited.BudgetLevel == loaded.BudgetLevel
-        && edited.InterestIds.Order().SequenceEqual(loaded.InterestIds.Order());
+        && edited.InterestIds.Order().SequenceEqual(loaded.InterestIds.Order())
+        && string.Equals(edited.StayAddress, loaded.StayAddress, StringComparison.OrdinalIgnoreCase)
+        && edited.ArrivalTimeLocal == loaded.ArrivalTimeLocal && edited.DepartureTimeLocal == loaded.DepartureTimeLocal;
 
     private bool CanRetryPlanning() => !IsBusy && HasPlanningError;
 

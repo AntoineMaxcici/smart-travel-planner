@@ -30,6 +30,8 @@ public interface ITripsApi
     Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default);
     /// <summary>GET /api/trips/{id}/itinerary: the current itinerary, or null when the trip hasn't been planned yet.</summary>
     Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>Up to three hotels near the plan's stops, for a trip with no place to stay. Empty when there are none.</summary>
+    Task<StaySuggestionsDto> GetStaySuggestionsAsync(int id, CancellationToken cancellationToken = default);
     /// <summary>POST /api/trips/{id}/itinerary/save: keeps the current (draft) itinerary.</summary>
     Task<TripItineraryDto> SaveItineraryAsync(int id, CancellationToken cancellationToken = default);
     /// <summary>GET /api/trips/{id}/itineraries: every version of the trip's plan, newest first.</summary>

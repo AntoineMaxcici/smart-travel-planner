@@ -122,6 +122,12 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.GenerateItineraryAsync(id, cancellationToken);
     }
 
+    public async Task<StaySuggestionsDto> GetStaySuggestionsAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.GetStaySuggestionsAsync(id, cancellationToken);
+    }
+
     public async Task<TripItineraryDto?> GetItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
         await BeforeAsync();

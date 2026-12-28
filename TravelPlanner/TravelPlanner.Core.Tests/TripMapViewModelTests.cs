@@ -196,6 +196,7 @@ public sealed class TripMapViewModelTests
             return plan with { Days = [plan.Days[0] with { Stops = edit(plan.Days[0].Stops.ToArray()) }] };
         }
         public Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default) => inner.GetTripAsync(id, cancellationToken);
+        public Task<StaySuggestionsDto> GetStaySuggestionsAsync(int id, CancellationToken cancellationToken = default) => inner.GetStaySuggestionsAsync(id, cancellationToken);
         public Task<PagedResult<TripSummaryDto>> GetTripsAsync(int page = 1, int pageSize = TripsApi.DefaultPageSize, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<TripDetailDto> CreateTripAsync(TripRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true, CancellationToken cancellationToken = default) => throw new NotSupportedException();

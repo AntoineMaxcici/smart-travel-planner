@@ -28,6 +28,16 @@ public sealed record TripInput : IValidatableObject
     [StringLength(2000)]
     public string? Notes { get; init; }
 
+    /// <summary>Where the traveller stays; each day starts and ends near it.</summary>
+    [StringLength(StayRules.MaximumAddressLength)]
+    public string? StayAddress { get; init; }
+
+    /// <summary>Local arrival time on the first day; nothing is planned before it.</summary>
+    public TimeOnly? ArrivalTimeLocal { get; init; }
+
+    /// <summary>Local departure time on the last day; stops end well before it.</summary>
+    public TimeOnly? DepartureTimeLocal { get; init; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         foreach (var error in TripRules.ValidateDates(StartDate, EndDate, TripRules.Clock(validationContext)))

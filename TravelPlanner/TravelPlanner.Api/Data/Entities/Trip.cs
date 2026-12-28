@@ -1,4 +1,4 @@
-﻿namespace TravelPlanner.Api.Data.Entities;
+namespace TravelPlanner.Api.Data.Entities;
 
 public class Trip
 {
@@ -14,6 +14,12 @@ public class Trip
     public BudgetLevel BudgetLevel { get; set; }
     public TripStatus Status { get; set; } = TripStatus.Draft;
     public string? Notes { get; set; }
+    /// <summary>Where the traveller stays ("Hotel Avenida Palace" or an address); days start and end near it.</summary>
+    public string? StayAddress { get; set; }
+    /// <summary>Local arrival time on the first day (a flight or train); no stops are planned before it.</summary>
+    public TimeOnly? ArrivalTimeLocal { get; set; }
+    /// <summary>Local departure time on the last day; stops end well before it.</summary>
+    public TimeOnly? DepartureTimeLocal { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 

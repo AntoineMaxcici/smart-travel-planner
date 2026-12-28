@@ -687,6 +687,9 @@ namespace TravelPlanner.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<TimeOnly?>("ArrivalTimeLocal")
+                        .HasColumnType("time without time zone");
+
                     b.Property<string>("BudgetLevel")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -694,6 +697,9 @@ namespace TravelPlanner.Api.Data.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<TimeOnly?>("DepartureTimeLocal")
+                        .HasColumnType("time without time zone");
 
                     b.Property<string>("DestinationCountryCode")
                         .HasMaxLength(2)
@@ -718,6 +724,10 @@ namespace TravelPlanner.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StayAddress")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
