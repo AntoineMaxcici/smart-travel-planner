@@ -107,7 +107,8 @@ public static class ItineraryPrompt
         // Keep counts as prompt guidance, then enforce them in ItineraryValidation after parsing.
         days["description"] = $"Exactly {count} consecutive days from {trip.StartDate:yyyy-MM-dd} through {trip.EndDate:yyyy-MM-dd}, numbered from 1.";
         var stops = days["items"]!["properties"]!["stops"]!;
-        stops["description"] = "Between 3 and 6 stops in chronological order, numbered from 1.";
+        stops["description"] = "Between 3 and 6 stops in chronological order, numbered from 1"
+            + " (1 to 6 on a day shortened by arrivalTimeLocal or departureTimeLocal).";
         // Links come from Google Places after generation; never ask Gemini for them.
         var stop = stops["items"]!.AsObject();
         foreach (var name in ApiOnlyStopProperties)

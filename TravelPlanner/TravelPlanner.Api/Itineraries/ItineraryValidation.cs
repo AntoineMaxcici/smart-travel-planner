@@ -32,6 +32,13 @@ public static class ItineraryValidation
         Validator.ValidateObject(trip, new ValidationContext(trip), validateAllProperties: true);
     }
 
+    /// <summary>
+    /// Three stops a day, except a day shortened by arriving or leaving, which may have just one:
+    /// the planner is told to keep those days light.
+    /// </summary>
+    public static int MinimumStops(TripInput trip, int dayIndex, int dayCount) =>
+        (dayIndex == 0 && trip.ArrivalTimeLocal is not null) || (dayIndex == dayCount - 1 && trip.DepartureTimeLocal is not null) ? 1 : 3;
+
     public static void ValidateDays(TripInput trip, IReadOnlyList<ItineraryDayDto>? days)
     {
         var count = trip.EndDate.DayNumber - trip.StartDate.DayNumber + 1;
@@ -40,7 +47,8 @@ public static class ItineraryValidation
         {
             var day = days[index];
             if (day is null || !ValidObject(day) || day.DayNumber != index + 1 ||
-                day.ItineraryDate != trip.StartDate.AddDays(index) || day.Stops is null || day.Stops.Count is < 3 or > 6)
+                day.ItineraryDate != trip.StartDate.AddDays(index) || day.Stops is null ||
+                day.Stops.Count < MinimumStops(trip, index, count) || day.Stops.Count > 6)
                 Invalid();
             TimeOnly? previousEnd = null;
             ItineraryTimeSlot previousSlot = ItineraryTimeSlot.Morning;
