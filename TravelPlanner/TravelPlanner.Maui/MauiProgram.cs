@@ -93,6 +93,8 @@ public static class MauiProgram
         // Forecasts for the Trip page's days, from Open-Meteo (no key). Short timeout: the page doesn't wait for them.
         builder.Services.AddSingleton<IWeatherService>(services => new OpenMeteoWeatherService(
             new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, services.GetRequiredService<TimeProvider>()));
+        // "Where to?" suggestions as you type, from Open-Meteo's place search (no key).
+        builder.Services.AddSingleton<IDestinationSearch>(new OpenMeteoDestinationSearch(new HttpClient { Timeout = TimeSpan.FromSeconds(6) }));
         builder.Services.AddSingleton(new TripMapAddress(new Uri(ApiSettings.BaseAddress, "trip-map")));
         builder.Services.AddTransient<TripMapViewModel>();
         builder.Services.AddTransient<TripVersionsViewModel>();
