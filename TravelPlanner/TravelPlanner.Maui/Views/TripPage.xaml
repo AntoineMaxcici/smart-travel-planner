@@ -1051,6 +1051,32 @@
                                 </Grid>
                             </Border>
                         </FlexLayout>
+                        <!-- Reminders before each stop: off until turned on for this trip -->
+                        <Border Style="{StaticResource TvActionTile}" FlexLayout.Basis="100%" IsVisible="{Binding CanRemind}" AutomationId="ReminderTile">
+                            <VerticalStackLayout Spacing="6">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                    <Path Data="M8,1.5 A4.5,4.5 0 0 1 12.5,6 L12.5,10 L14,12 L2,12 L3.5,10 L3.5,6 A4.5,4.5 0 0 1 8,1.5 Z M6.5,13.5 A1.5,1.5 0 0 0 9.5,13.5"
+                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Reminders" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="A notification before each stop" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                    <Switch Grid.Column="2" IsToggled="{Binding RemindersOn}" OnColor="{StaticResource TourvexTealSoft}"
+                                            ThumbColor="{StaticResource TourvexTeal}" VerticalOptions="Center" AutomationId="RemindersSwitch"
+                                            SemanticProperties.Description="Remind me before each stop" />
+                                </Grid>
+                                <Border Style="{StaticResource TvStopEditBox}" IsVisible="{Binding RemindersOn}" HorizontalOptions="Start" WidthRequest="200">
+                                    <Grid>
+                                        <Picker ItemsSource="{Binding ReminderLeadChoices}" SelectedItem="{Binding ReminderLeadChoice}"
+                                                Style="{StaticResource TvTimeDropdown}" AutomationId="ReminderLeadPicker"
+                                                SemanticProperties.Description="How long before each stop" />
+                                        <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                              HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
+                                    </Grid>
+                                </Border>
+                                <Label Text="{Binding ReminderStatusText}" IsVisible="{Binding HasReminderStatus}" Style="{StaticResource TvBody}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
                         <!-- A long day is split into several Google Maps routes: the other parts -->
                         <VerticalStackLayout IsVisible="{Binding SelectedDay.HasMoreDirections}" Spacing="2">
                             <Label Text="This day is split into parts for Google Maps. The other parts:" Style="{StaticResource TvBody}" FontSize="13" />

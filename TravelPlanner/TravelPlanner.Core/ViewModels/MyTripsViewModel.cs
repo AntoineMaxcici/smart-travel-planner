@@ -8,7 +8,7 @@ namespace TravelPlanner.Core.ViewModels;
 
 /// <summary>The page users see after signing in: their trips, newest start date first.</summary>
 public partial class MyTripsViewModel(ITripsApi api, ISessionService session, INavigationService navigation,
-    IDialogService dialogs, TimeProvider clock) : ObservableObject
+    IDialogService dialogs, TimeProvider clock, IReminderScheduler? reminders = null) : ObservableObject
 {
     public const int PageSize = 20;
     private int loadedPages;
@@ -119,6 +119,12 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         try
         {
             await api.DeleteTripAsync(trip.Id);
+            // A deleted trip reminds about nothing.
+            if (reminders is not null)
+            {
+                try { await reminders.CancelAsync(trip.Id); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            }
             Trips.Remove(trip);
             totalCount = Math.Max(0, totalCount - 1);
         }

@@ -312,7 +312,8 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
 public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
-    IWeatherService? weather = null, IShareService? share = null, ICurrencyRates? rates = null, IAppPreferences? preferences = null)
+    IWeatherService? weather = null, IShareService? share = null, ICurrencyRates? rates = null, IAppPreferences? preferences = null,
+    IReminderScheduler? reminders = null)
     : ObservableObject
 {
     /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
@@ -1057,6 +1058,79 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
         WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
         ConversionLoad = ConvertPricesAsync();
+        ReminderUpdate = UpdateRemindersAsync(askPermission: false);
+    }
+
+    // "Remind me before each stop": off until the traveller turns it on for this trip.
+    public bool CanRemind => reminders is not null;
+    [ObservableProperty]
+    private bool remindersOn;
+    [ObservableProperty]
+    private string reminderLeadChoice = StopReminders.ChoiceText(StopReminders.DefaultLeadMinutes);
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReminderStatus))]
+    private string reminderStatusText = "";
+    public bool HasReminderStatus => ReminderStatusText.Length > 0;
+    public IReadOnlyList<string> ReminderLeadChoices { get; } = StopReminders.LeadChoices.Select(StopReminders.ChoiceText).ToArray();
+    /// <summary>The reminders being scheduled for the plan on screen, so tests can wait for them.</summary>
+    public Task ReminderUpdate { get; private set; } = Task.CompletedTask;
+    private bool loadingReminders;
+    private int ReminderLead => StopReminders.LeadChoices.FirstOrDefault(m => StopReminders.ChoiceText(m) == ReminderLeadChoice,
+        StopReminders.DefaultLeadMinutes);
+
+    partial void OnRemindersOnChanged(bool value)
+    {
+        if (loadingReminders) return;
+        settings.SetRemindsAbout(TripId, value);
+        ReminderUpdate = UpdateRemindersAsync(askPermission: value);
+    }
+
+    partial void OnReminderLeadChoiceChanged(string value)
+    {
+        if (loadingReminders) return;
+        settings.SetReminderLead(TripId, ReminderLead);
+        ReminderUpdate = UpdateRemindersAsync(askPermission: false);
+    }
+
+    // Called when the plan changes and when the switch or lead time does: the trip's reminders always match the plan.
+    private async Task UpdateRemindersAsync(bool askPermission)
+    {
+        if (reminders is null) return;
+        if (!askPermission)
+        {
+            loadingReminders = true;
+            try
+            {
+                RemindersOn = settings.RemindsAbout(TripId);
+                ReminderLeadChoice = StopReminders.ChoiceText(settings.ReminderLead(TripId));
+            }
+            finally { loadingReminders = false; }
+        }
+        try
+        {
+            if (!RemindersOn || Itinerary is not { } plan || !MatchesCurrentTrip)
+            {
+                await reminders.CancelAsync(TripId);
+                ReminderStatusText = RemindersOn && Itinerary is not null ? "Reminders are paused until the plan matches the trip again." : "";
+                return;
+            }
+            if (askPermission && !await reminders.EnableAsync())
+            {
+                loadingReminders = true;
+                try { RemindersOn = false; }
+                finally { loadingReminders = false; }
+                settings.SetRemindsAbout(TripId, false);
+                ReminderStatusText = "Notifications are off for Triply. Turn them on in your device's settings, then try again.";
+                return;
+            }
+            var planned = StopReminders.For(TripId, plan, ReminderLead, clock.GetLocalNow().DateTime);
+            await reminders.ScheduleAsync(TripId, planned);
+            ReminderStatusText = planned.Count == 0 ? "No stops left to remind you about."
+                : $"Next reminder: {planned[0].At.ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture)}, {planned[0].Title[6..]}";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ReminderStatusText = "Reminders couldn't be set on this device.";
+        }
     }
 
     // Prices in the traveller's own currency too ("€12 ≈ $13"), with a switch on each trip that starts on.
