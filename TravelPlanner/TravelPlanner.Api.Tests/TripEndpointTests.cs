@@ -370,6 +370,62 @@ public sealed class TripEndpointTests(AuthApiFactory factory) : IClassFixture<Au
         Assert.Equal(20, defaults.PageSize);
     }
 
+    [Fact]
+    public async Task ListSearchesDestinationsAndFiltersUpcomingOrPast()
+    {
+        const string email = "searcher@example.com";
+        using var client = await SignIn(email);
+        await CreateTrip(client, Paris() with { DestinationName = "Rome", StartDate = Start, EndDate = Start.AddDays(2) });
+        await CreateTrip(client, Paris() with { DestinationName = "Roskilde", StartDate = Start.AddDays(10), EndDate = Start.AddDays(12) });
+        await CreateTrip(client, Paris() with { DestinationName = "Lisbon", StartDate = Start.AddDays(20), EndDate = Start.AddDays(21) });
+        await CreateTrip(client, Paris() with { DestinationName = "100% Rome_tour", StartDate = Start.AddDays(30), EndDate = Start.AddDays(30) });
+        using var other = await SignIn(OtherEmail);
+        await CreateTrip(other, Paris() with { DestinationName = "Rome" });
+
+        async Task<string[]> Names(string query)
+        {
+            var page = await client.GetFromJsonAsync<PagedResult<TripSummaryDto>>("/api/trips" + query);
+            Assert.Equal(page!.Items.Count, page.TotalCount);
+            return page.Items.Select(t => t.DestinationName).ToArray();
+        }
+
+        // Search: part of the destination, any case; only my trips.
+        Assert.Equal(["100% Rome_tour", "Roskilde", "Rome"], await Names("?search=RO"));
+        Assert.Equal(["Lisbon"], await Names("?search=%20lis%20"));
+        Assert.Empty(await Names("?search=Paris"));
+        // % and _ are matched as themselves, not as wildcards.
+        Assert.Equal(["100% Rome_tour"], await Names("?search=" + Uri.EscapeDataString("0% R")));
+        Assert.Equal(["100% Rome_tour"], await Names("?search=e_t"));
+
+        // Past means the end date is before "today" (the user's local date when given).
+        var today = Start.AddDays(12).ToString("yyyy-MM-dd");
+        Assert.Equal(["Rome"], await Names($"?when=past&today={today}"));
+        Assert.Equal(["100% Rome_tour", "Lisbon", "Roskilde"], await Names($"?when=upcoming&today={today}"));
+        Assert.Equal(["100% Rome_tour", "Lisbon", "Roskilde", "Rome"], await Names($"?when=ALL&today={today}"));
+        Assert.Equal(["100% Rome_tour", "Roskilde"], await Names($"?search=ro&when=upcoming&today={today}"));
+        // Without today, the server's date: every trip here is still ahead.
+        Assert.Empty(await Names("?when=past"));
+    }
+
+    [Theory]
+    [InlineData("?when=soon")]
+    [InlineData("?when=3")]
+    [InlineData("?today=not-a-date")]
+    public async Task InvalidListFiltersReturn400(string query)
+    {
+        using var client = await SignIn();
+        using var response = await client.GetAsync("/api/trips" + query);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ASearchLongerThan200CharactersReturns400()
+    {
+        using var client = await SignIn();
+        using var response = await client.GetAsync("/api/trips?search=" + new string('a', 201));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("?page=0")]
     [InlineData("?page=-1")]

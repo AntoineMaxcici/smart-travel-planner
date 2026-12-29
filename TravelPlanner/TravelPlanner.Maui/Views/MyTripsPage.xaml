@@ -3,11 +3,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:dtos="clr-namespace:TravelPlanner.Core.Dtos;assembly=TravelPlanner.Core"
              x:Class="TravelPlanner.Maui.Views.MyTripsPage"
              x:DataType="vm:MyTripsViewModel"
              Style="{StaticResource TvPage}"
              Title="My trips">
-    <Grid RowDefinitions="Auto,*">
+    <ContentPage.Resources>
+        <!-- Upcoming · Past · All: outlined teal, filled when selected -->
+        <Style x:Key="TripFilterChip" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="White" />
+            <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+            <Setter Property="BorderColor" Value="{StaticResource TourvexTeal}" />
+            <Setter Property="BorderWidth" Value="1.5" />
+            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="HeightRequest" Value="36" />
+            <Setter Property="MinimumHeightRequest" Value="36" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowDefinitions="Auto,Auto,*">
 
         <!-- Hero header: the template hero in compact form -->
         <controls:PageHero x:Name="Hero" Grid.Row="0">
@@ -43,8 +59,48 @@
             </Grid>
         </controls:PageHero>
 
+        <!-- Search by destination as you type, and Upcoming · Past · All -->
+        <VerticalStackLayout x:Name="FilterBar" Grid.Row="1" Padding="20,18,20,0" Spacing="12" MaximumWidthRequest="760"
+                             IsVisible="{Binding ShowFilters}">
+            <controls:PillField Icon="{x:Static controls:TvIcons.Search}">
+                <Entry Text="{Binding SearchText}" Placeholder="Search your trips by destination"
+                       Style="{StaticResource TvFieldInput}" MaxLength="200" ReturnType="Search"
+                       ClearButtonVisibility="WhileEditing" AutomationId="TripSearchEntry"
+                       SemanticProperties.Description="Search trips by destination" />
+            </controls:PillField>
+            <HorizontalStackLayout Spacing="8">
+                <Button Text="Upcoming" Style="{StaticResource TripFilterChip}" AutomationId="UpcomingFilterChip"
+                        Command="{Binding SelectFilterCommand}" CommandParameter="{x:Static dtos:TripTimeFilter.Upcoming}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsUpcomingSelected}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="Past" Style="{StaticResource TripFilterChip}" AutomationId="PastFilterChip"
+                        Command="{Binding SelectFilterCommand}" CommandParameter="{x:Static dtos:TripTimeFilter.Past}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsPastSelected}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+                <Button Text="All" Style="{StaticResource TripFilterChip}" AutomationId="AllFilterChip"
+                        Command="{Binding SelectFilterCommand}" CommandParameter="{x:Static dtos:TripTimeFilter.All}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding IsAllSelected}" Value="True">
+                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                            <Setter Property="TextColor" Value="White" />
+                        </DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </HorizontalStackLayout>
+        </VerticalStackLayout>
+
         <!-- Trip list -->
-        <RefreshView Grid.Row="1" Command="{Binding LoadCommand}" IsRefreshing="{Binding IsRefreshing}"
+        <RefreshView Grid.Row="2" Command="{Binding LoadCommand}" IsRefreshing="{Binding IsRefreshing}"
                      RefreshColor="{StaticResource TourvexTeal}">
             <CollectionView x:Name="TripList" ItemsSource="{Binding Trips}" SelectionMode="None"
                             RemainingItemsThreshold="3" RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
@@ -96,8 +152,21 @@
                 </CollectionView.Header>
 
                 <CollectionView.EmptyView>
-                    <VerticalStackLayout Padding="24" IsVisible="{Binding ShowEmptyState}" MaximumWidthRequest="760">
-                        <Border Style="{StaticResource TvSection}" Padding="28">
+                    <VerticalStackLayout Padding="24" MaximumWidthRequest="760">
+                        <!-- A search or chip that found nothing -->
+                        <Border Style="{StaticResource TvSection}" Padding="28" IsVisible="{Binding ShowNoMatches}"
+                                AutomationId="NoMatchingTrips">
+                            <VerticalStackLayout Spacing="10" HorizontalOptions="Center">
+                                <Label Text="{Binding NoMatchesText}" Style="{StaticResource TvTitle}" HorizontalOptions="Center"
+                                       HorizontalTextAlignment="Center" />
+                                <Label Text="{Binding NoMatchesHint}" Style="{StaticResource TvBody}" HorizontalTextAlignment="Center"
+                                       MaximumWidthRequest="340" />
+                                <Button Text="Show all trips" Command="{Binding ClearFiltersCommand}" Style="{StaticResource TvGhostButton}"
+                                        HorizontalOptions="Center" AutomationId="ClearTripFiltersButton" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <!-- No trips at all -->
+                        <Border Style="{StaticResource TvSection}" Padding="28" IsVisible="{Binding ShowEmptyState}">
                             <VerticalStackLayout Spacing="10" HorizontalOptions="Center">
                                 <Border WidthRequest="84" HeightRequest="84" StrokeShape="RoundRectangle 42" StrokeThickness="0"
                                         Background="{StaticResource TripPalette2}" HorizontalOptions="Center">
@@ -212,7 +281,7 @@
         </RefreshView>
 
         <!-- Floating New trip button: the template's arrow button with a plus in the circle -->
-        <controls:ArrowButton x:Name="NewTripButton" Grid.Row="1" Text="New trip" Icon="{x:Static controls:TvIcons.Plus}"
+        <controls:ArrowButton x:Name="NewTripButton" Grid.Row="2" Text="New trip" Icon="{x:Static controls:TvIcons.Plus}"
                               Command="{Binding NewTripCommand}" HorizontalOptions="End" VerticalOptions="End"
                               Margin="0,0,24,28" AutomationId="NewTripButton" Glow="True" />
     </Grid>

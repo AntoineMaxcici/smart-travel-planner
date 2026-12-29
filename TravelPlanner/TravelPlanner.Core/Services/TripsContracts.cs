@@ -7,6 +7,12 @@ public interface ITripsApi
 {
     Task<PagedResult<TripSummaryDto>> GetTripsAsync(int page = 1, int pageSize = TripsApi.DefaultPageSize,
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// GET /api/trips?search=&amp;when=&amp;today=: one page of the trips whose destination contains the search text, and that
+    /// are upcoming, past or either (see <see cref="TripListFilter"/>). Without a search or a time filter this is the plain list.
+    /// </summary>
+    Task<PagedResult<TripSummaryDto>> GetTripsAsync(TripListQuery query, CancellationToken cancellationToken = default) =>
+        GetTripsAsync(query.Page, query.PageSize, cancellationToken);
     Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default);
     Task<TripDetailDto> CreateTripAsync(TripRequest request, CancellationToken cancellationToken = default);
     /// <summary>
@@ -90,3 +96,10 @@ public class TripsApiException(string message) : Exception(message);
 
 /// <summary>An edit was saved, but planning the edited trip failed. Retry with generate.</summary>
 public sealed class TripChangesSavedException(string message) : TripsApiException(message);
+
+/// <summary>A page of the trip list, narrowed by destination text and by time. <see cref="Today"/> is the user's local date.</summary>
+public sealed record TripListQuery(int Page = 1, int PageSize = TripsApi.DefaultPageSize, string? Search = null,
+    TripTimeFilter When = TripTimeFilter.All, DateOnly? Today = null)
+{
+    public bool IsFiltered => !string.IsNullOrWhiteSpace(Search) || When != TripTimeFilter.All;
+}

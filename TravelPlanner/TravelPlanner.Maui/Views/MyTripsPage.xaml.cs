@@ -30,6 +30,7 @@ public partial class MyTripsPage : ContentPage
             ? new GridItemsLayout(2, ItemsLayoutOrientation.Vertical) { VerticalItemSpacing = 18, HorizontalItemSpacing = 0 }
             : new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 18 };
         ListHeader.MaximumWidthRequest = wide ? 1560 : 760;
+        FilterBar.MaximumWidthRequest = wide ? 1560 : 760;
     }
 
     // Reloads every time the page appears, so a trip created on the New Trip page shows up on return.

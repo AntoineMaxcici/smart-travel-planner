@@ -51,6 +51,15 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.GetTripsAsync(page, pageSize, cancellationToken);
     }
 
+    public List<TripListQuery> Queries { get; } = [];
+
+    public async Task<PagedResult<TripSummaryDto>> GetTripsAsync(TripListQuery query, CancellationToken cancellationToken = default)
+    {
+        ListCalls++; PagesRequested.Add((query.Page, query.PageSize)); Queries.Add(query);
+        await BeforeAsync();
+        return await Inner.GetTripsAsync(query, cancellationToken);
+    }
+
     public async Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default)
     {
         await BeforeAsync();

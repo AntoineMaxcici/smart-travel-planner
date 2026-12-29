@@ -387,19 +387,41 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         .Include(i => i.Days).ThenInclude(d => d.Stops).ThenInclude(s => s.Place)
         .AsSplitQuery();
 
+    // GET /api/trips?page=&pageSize=&search=&when=&today=
+    // search: the destination contains this text (any case). when: "upcoming" (ends today or later), "past" (ended before
+    // today) or "all" (the default). today: the user's local date, so "past" follows their calendar; the server's UTC date
+    // otherwise.
     [HttpGet]
     public async Task<ActionResult<PagedResult<TripSummaryDto>>> List(
-        [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize, CancellationToken cancellationToken = default)
+        [FromQuery] int page = 1, [FromQuery] int pageSize = DefaultPageSize, [FromQuery] string? search = null,
+        [FromQuery] string? when = null, [FromQuery] DateOnly? today = null, CancellationToken cancellationToken = default)
     {
         if (page < 1) ModelState.AddModelError(nameof(page), "Page must be 1 or more.");
         if (pageSize is < 1 or > MaximumPageSize)
             ModelState.AddModelError(nameof(pageSize), $"Page size must be between 1 and {MaximumPageSize}.");
+        if (search?.Length > TripListFilter.MaximumSearchLength)
+            ModelState.AddModelError(nameof(search), $"Search can be up to {TripListFilter.MaximumSearchLength} characters.");
+        TripTimeFilter filter = TripTimeFilter.All;
+        if (!string.IsNullOrWhiteSpace(when) && !Enum.TryParse(when.Trim(), ignoreCase: true, out filter) || !Enum.IsDefined(filter))
+            ModelState.AddModelError(nameof(when), "When must be upcoming, past or all.");
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         await RecoverInterruptedAsync(cancellationToken);
         var me = UserId;
         // The user's own trips and the ones friends shared with them.
         var trips = database.Trips.AsNoTracking().Where(t => t.UserId == me || t.Members.Any(m => m.UserId == me));
+        if (search?.Trim() is { Length: > 0 } text)
+        {
+            var pattern = "%" + EscapeLike(text) + "%";
+            trips = trips.Where(t => EF.Functions.ILike(t.DestinationName, pattern, "\\"));
+        }
+        var day = today ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        trips = filter switch
+        {
+            TripTimeFilter.Upcoming => trips.Where(t => t.EndDate >= day),
+            TripTimeFilter.Past => trips.Where(t => t.EndDate < day),
+            _ => trips
+        };
         var total = await trips.CountAsync(cancellationToken);
         var items = await trips
             .OrderByDescending(t => t.StartDate).ThenByDescending(t => t.Id)
@@ -421,6 +443,10 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
             .ToListAsync(cancellationToken);
         return new PagedResult<TripSummaryDto> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
+
+    // Makes %, _ and \ in the user's text match themselves in ILIKE.
+    private static string EscapeLike(string text) =>
+        text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<TripDetailDto>> Get(int id, CancellationToken cancellationToken)
