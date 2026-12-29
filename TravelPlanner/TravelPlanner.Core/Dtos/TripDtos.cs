@@ -82,6 +82,9 @@ public sealed record TripDetailDto
     public string? StayAddress { get; init; }
     public TimeOnly? ArrivalTimeLocal { get; init; }
     public TimeOnly? DepartureTimeLocal { get; init; }
+    /// <summary>The flight there (its landing time) and back (its departure time), when the traveller added them.</summary>
+    public TripFlightDto? OutboundFlight { get; init; }
+    public TripFlightDto? ReturnFlight { get; init; }
     public required DateTime CreatedAtUtc { get; init; }
     public required DateTime UpdatedAtUtc { get; init; }
 

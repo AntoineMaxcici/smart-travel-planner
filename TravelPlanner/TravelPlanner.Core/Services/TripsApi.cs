@@ -70,6 +70,13 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripDetailDto>(response, cancellationToken);
     }
 
+    public async Task<TripDetailDto> SaveFlightsAsync(int id, TripFlightsRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PutAsJsonAsync($"api/trips/{id}/flights", request, cancellationToken);
+        await EnsureSuccessAsync(response, "Your flights couldn't be saved. Please try again.", cancellationToken);
+        return await ReadAsync<TripDetailDto>(response, cancellationToken);
+    }
+
     // A failed regeneration answers with a generation run ({ "generationRunId", "code", "message" }): the run exists
     // only because the edits were saved first. Validation errors, 404 and 409 have no run.
     private static async Task<TripChangesSavedException?> ReadGenerationErrorAsync(HttpResponseMessage response,

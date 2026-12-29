@@ -49,6 +49,8 @@ public static class TripMapping
         StayAddress = trip.StayAddress,
         ArrivalTimeLocal = trip.ArrivalTimeLocal,
         DepartureTimeLocal = trip.DepartureTimeLocal,
+        OutboundFlight = TripFlights.Outbound(trip),
+        ReturnFlight = TripFlights.Return(trip),
         CreatedAtUtc = trip.CreatedAtUtc,
         UpdatedAtUtc = trip.UpdatedAtUtc
     };
@@ -103,5 +105,7 @@ public static class TripMapping
             ? null : string.Join(' ', request.StayAddress.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         trip.ArrivalTimeLocal = request.ArrivalTimeLocal;
         trip.DepartureTimeLocal = request.DepartureTimeLocal;
+        // New dates can leave a flight outside the trip; it belonged to the old dates, so it goes.
+        TripFlights.DropFlightsOutsideDates(trip);
     }
 }

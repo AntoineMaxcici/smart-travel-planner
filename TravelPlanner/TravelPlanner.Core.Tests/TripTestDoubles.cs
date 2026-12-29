@@ -60,6 +60,15 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.GetTripsAsync(query, cancellationToken);
     }
 
+    public List<(int TripId, TripFlightsRequest Request)> FlightSaves { get; } = [];
+
+    public async Task<TripDetailDto> SaveFlightsAsync(int id, TripFlightsRequest request, CancellationToken cancellationToken = default)
+    {
+        FlightSaves.Add((id, request));
+        await BeforeAsync();
+        return await Inner.SaveFlightsAsync(id, request, cancellationToken);
+    }
+
     public async Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default)
     {
         await BeforeAsync();
