@@ -348,6 +348,13 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
      nameof(BudgetNoteText), nameof(HasBudgetNote), nameof(ShowBudgetBars))]
     private CostTotals tripBudget = CostTotals.Empty;
 
+    /// <summary>"What you spent": the expenses card under the budget.</summary>
+    public TripExpensesViewModel Expenses { get; } = new(api, clock);
+    /// <summary>The expenses being loaded after the plan shows, so tests can wait for them.</summary>
+    public Task ExpensesLoad { get; private set; } = Task.CompletedTask;
+
+    partial void OnTripBudgetChanged(CostTotals value) => Expenses.UpdateEstimate(value);
+
     public string Title => Header?.Destination ?? "Trip";
     public IReadOnlyList<StopCardViewModel> Stops => SelectedDay?.Stops ?? [];
     public bool HasSelectedDay => SelectedDay is not null;
@@ -726,6 +733,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             ShowTravelDetails(trip);
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
             StayLoad = LoadStayChoicesAsync(cancellationToken);
+            ExpensesLoad = Expenses.LoadAsync(TripId, trip.StartDate, trip.EndDate, TripBudget, cancellationToken);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }

@@ -134,6 +134,7 @@ public sealed class FakeTripsApi : ITripsApi
             trips.Remove(trip);
             itineraries.Remove(id);
             versions.Remove(id);
+            expenses.Remove(id);
         }
     }
 
@@ -327,6 +328,50 @@ public sealed class FakeTripsApi : ITripsApi
             if (stops.All(s => s.StartTimeLocal is not null))
                 stops = stops.OrderBy(s => s.StartTimeLocal).Select((s, i) => s with { SortOrder = i + 1 }).ToArray();
             return NewVersion(id, plan, day with { Stops = stops });
+        }
+    }
+
+    private readonly Dictionary<int, List<TripExpenseDto>> expenses = [];
+    private int nextExpenseId = 1;
+
+    public async Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            return expenses.GetValueOrDefault(id, []).OrderBy(x => x.SpentOn).ThenBy(x => x.Id).ToArray();
+        }
+    }
+
+    public async Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        var problems = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), problems, true))
+            throw new TripsApiException(problems[0].ErrorMessage ?? "Check the amount and date, then try again.");
+        lock (gate)
+        {
+            var trip = Find(id);
+            if (!AddExpenseRequest.IsAroundTrip(request.SpentOn, trip.StartDate, trip.EndDate))
+                throw new TripsApiException("Pick a date around the trip.");
+            var list = expenses.TryGetValue(id, out var existing) ? existing : expenses[id] = [];
+            if (list.Count >= AddExpenseRequest.MaximumExpensesPerTrip)
+                throw new TripsApiException($"A trip can have at most {AddExpenseRequest.MaximumExpensesPerTrip} expenses.");
+            var expense = new TripExpenseDto(nextExpenseId++, string.Join(' ', request.Description.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+                request.Amount, request.CurrencyCode, request.Category, request.SpentOn);
+            list.Add(expense);
+            return expense;
+        }
+    }
+
+    public async Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            expenses.GetValueOrDefault(id)?.RemoveAll(x => x.Id == expenseId);
         }
     }
 

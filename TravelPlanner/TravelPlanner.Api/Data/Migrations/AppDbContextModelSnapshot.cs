@@ -753,6 +753,52 @@ namespace TravelPlanner.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripExpense", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("SpentOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId", "SpentOn");
+
+                    b.ToTable("TripExpenses", t =>
+                        {
+                            t.HasCheckConstraint("CK_TripExpenses_Amount_Positive", "\"Amount\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripInterest", b =>
                 {
                     b.Property<int>("TripId")
@@ -939,6 +985,17 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripExpense", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
+                        .WithMany("Expenses")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripInterest", b =>
                 {
                     b.HasOne("TravelPlanner.Api.Data.Entities.Interest", "Interest")
@@ -1006,6 +1063,8 @@ namespace TravelPlanner.Api.Data.Migrations
 
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.Trip", b =>
                 {
+                    b.Navigation("Expenses");
+
                     b.Navigation("GenerationRuns");
 
                     b.Navigation("Itineraries");
