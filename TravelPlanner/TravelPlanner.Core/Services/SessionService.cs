@@ -76,6 +76,16 @@ public sealed class SessionService(IAuthApi api, ITokenStore store, TimeProvider
     public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default) =>
         StartSessionAsync(() => api.ResetPasswordAsync(request, cancellationToken), cancellationToken);
 
+    public Task UseSignInAsync(LoginResponse response, CancellationToken cancellationToken = default) =>
+        StartSessionAsync(() => Task.FromResult(response), cancellationToken);
+
+    public void UpdateUser(UserProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        // Only for the signed-in user: a late answer must not bring back a signed-out session.
+        if (User is { } current && current.Id == profile.Id) User = profile;
+    }
+
     private async Task StartSessionAsync(Func<Task<LoginResponse>> authenticate, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);

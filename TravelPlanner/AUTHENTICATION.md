@@ -82,6 +82,22 @@ Rate limits are per client IP address with a fixed window, configured in `appset
 
 `GET /api/auth/me` requires `Authorization: Bearer <accessToken>`. It returns only the current user's public profile. Missing, expired, incorrectly signed, incorrectly issued/audienced tokens and tokens belonging to deleted users return 401. Signature algorithm is restricted to HS256; lifetime validation has zero clock skew.
 
+## Account settings
+
+**Settings** (`SettingsPage` + `SettingsViewModel`, route `settings`) opens from the gear beside **Sign out** on
+My Trips. Every endpoint needs a signed-in user and only touches that user (`AccountController`, `api/account`):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/account` | `{ email, displayName, preferredCurrency }` |
+| `PUT /api/account/profile` | Saves the display name (1–100 characters) and the preferred currency, one of `Currencies.Supported` (USD, EUR, GBP, LBP, AED, SAR, TRY, EGP, JOD, CAD, AUD, CHF, JPY) or null. The currency is only stored on the user (`ApplicationUser.PreferredCurrency`, migration `AddPreferredCurrency`); prices aren't converted yet. |
+| `POST /api/account/change-password` | `{ currentPassword, newPassword }` through Identity's `ChangePasswordAsync`. A wrong current password returns 400 and counts towards the lockout (5 tries, 5 minutes). On success the security stamp changes, every other device is signed out (refresh tokens revoked, old access tokens rejected) and the answer is a new sign-in for this device, which the app saves. |
+| `DELETE /api/account` | `{ password }`. Deletes the user; the database cascades to their trips (with plans and generation runs), their own interests, saved places and refresh tokens. Other users' data is untouched. A wrong password returns 400 and counts towards the lockout. |
+
+In the app, the name and currency are saved together with **Save changes** (the My Trips greeting updates at once).
+**Change password** checks the length, that the two new passwords match and that the new one differs before calling the
+API. **Delete my account** first shows a password box, then a confirmation dialog; after deleting, the app signs out.
+
 ## Client behavior
 
 `LoginViewModel`, `MyTripsViewModel`, `SessionService`, and the bearer handler live in Core so they can be tested without starting a MAUI device. The MAUI `SecureTokenStore` wraps `SecureStorage.Default` and handles storage failures. Passwords are never saved. The Login page links to a Register page (`RegisterViewModel`), which checks the email, minimum length and password confirmation locally and shows the server's password-policy message when one is returned. After registering, or when login reports an unconfirmed email, the app opens the Confirm Email page (`ConfirmEmailViewModel`). It accepts the 6-digit code (spaces and dashes are ignored), can request a new code, and confirms through the same `SessionService` flow as login to save the token and open My Trips (see TRIPS_UI.md). "Forgot password?" on the Login page opens the Forgot Password page (`ForgotPasswordViewModel`) with the typed email: step one sends the code, step two takes the code, the new password and its confirmation, with "Send a new code" and "Use another email". A successful reset signs in through `SessionService.ResetPasswordAsync` and opens My Trips. The shared authenticated `HttpClient` adds the current bearer token to API requests and refuses requests to other API origins. It does not follow redirects.

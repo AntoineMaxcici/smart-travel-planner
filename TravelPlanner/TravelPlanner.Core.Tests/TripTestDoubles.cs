@@ -195,6 +195,8 @@ internal sealed class StubNavigation : INavigationService
     public Task GoToTripAsync(int tripId, bool replaceCurrent = false) { TripsOpened.Add((tripId, replaceCurrent)); return Task.CompletedTask; }
     public Task GoToNewTripAsync() { NewTripCalls++; return Task.CompletedTask; }
     public Task GoBackAsync() { BackCalls++; return Task.CompletedTask; }
+    public int SettingsCalls { get; private set; }
+    public Task GoToSettingsAsync() { SettingsCalls++; return Task.CompletedTask; }
 }
 
 internal sealed class StubLauncher : IUrlLauncher

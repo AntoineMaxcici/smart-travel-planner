@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Settings, opened from the gear on My Trips (route "settings"): name, currency, password and deleting the account. -->
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:dtos="clr-namespace:TravelPlanner.Core.Dtos;assembly=TravelPlanner.Core"
+             xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             x:Class="TravelPlanner.Maui.Views.SettingsPage"
+             x:DataType="vm:SettingsViewModel"
+             Style="{StaticResource TvPage}"
+             Title="Settings">
+    <ScrollView>
+        <VerticalStackLayout Spacing="0">
+
+            <controls:PageHero x:Name="Hero">
+                <VerticalStackLayout Spacing="8" MaximumWidthRequest="760">
+                    <Button Text="‹  My trips" Command="{Binding BackCommand}" Style="{StaticResource TvLinkButton}"
+                            TextColor="White" FontFamily="BarlowSemiRegular" Margin="-4,0,0,4" AutomationId="SettingsBackButton" />
+                    <Label Text="Settings" Style="{StaticResource TvHeroEyebrow}" />
+                    <Label Style="{StaticResource TvHeroTitle}">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span Text="YOUR" Style="{StaticResource TvHeroTitleSpan}" />
+                                <Span Text=" account" Style="{StaticResource TvHeroAccentSpan}" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
+                </VerticalStackLayout>
+            </controls:PageHero>
+
+            <VerticalStackLayout x:Name="Body" Padding="20,22,20,40" Spacing="18" MaximumWidthRequest="760">
+
+                <ActivityIndicator IsRunning="{Binding ShowLoading}" IsVisible="{Binding ShowLoading}"
+                                   Color="{StaticResource TourvexTeal}" HorizontalOptions="Center" Margin="0,40"
+                                   SemanticProperties.Description="Loading your settings" />
+                <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasLoadError}">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="{Binding LoadError}" Style="{StaticResource TvError}" AutomationId="SettingsLoadError" />
+                        <controls:ArrowButton Text="Retry" Icon="{x:Static controls:TvIcons.Retry}" Command="{Binding LoadCommand}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <VerticalStackLayout Spacing="18" IsVisible="{Binding ShowForm}">
+
+                    <!-- Profile: name and preferred currency -->
+                    <Border Style="{StaticResource TvSection}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Profile" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="Email" Style="{StaticResource TvMetaLabel}" />
+                                <Label Text="{Binding Email}" Style="{StaticResource TvBody}" AutomationId="SettingsEmail" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="Display name" Style="{StaticResource TvMetaLabel}" />
+                                <controls:PillField Icon="{x:Static controls:TvIcons.Person}">
+                                    <Entry Text="{Binding DisplayName}" Placeholder="Your name" Style="{StaticResource TvFieldInput}"
+                                           MaxLength="100" AutomationId="DisplayNameEntry" SemanticProperties.Description="Display name" />
+                                </controls:PillField>
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="Preferred currency" Style="{StaticResource TvMetaLabel}" />
+                                <controls:PillField Icon="{x:Static controls:TvIcons.Wallet}">
+                                    <Picker Title="Choose a currency" ItemsSource="{Binding Currencies}"
+                                            SelectedItem="{Binding SelectedCurrency}"
+                                            ItemDisplayBinding="{Binding DisplayText, x:DataType=dtos:CurrencyInfo}"
+                                            Style="{StaticResource TvPicker}" AutomationId="CurrencyPicker"
+                                            SemanticProperties.Description="Preferred currency" />
+                                </controls:PillField>
+                                <Label Text="Saved on your account. Prices aren't converted yet." Style="{StaticResource TvBody}" FontSize="13" />
+                            </VerticalStackLayout>
+                            <Label Text="{Binding ProfileError}" IsVisible="{Binding HasProfileError}" Style="{StaticResource TvError}" />
+                            <HorizontalStackLayout Spacing="16">
+                                <controls:ArrowButton Text="Save changes" Command="{Binding SaveProfileCommand}"
+                                                      IsBusy="{Binding IsSavingProfile}" AutomationId="SaveProfileButton" />
+                                <Label Text="{Binding ProfileMessage}" IsVisible="{Binding HasProfileMessage}"
+                                       TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Change password -->
+                    <Border Style="{StaticResource TvSection}">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Change password" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                            <controls:PillField Icon="{x:Static controls:TvIcons.Lock}">
+                                <Entry Text="{Binding CurrentPassword}" Placeholder="Current password" IsPassword="True"
+                                       Style="{StaticResource TvFieldInput}" AutomationId="CurrentPasswordEntry"
+                                       SemanticProperties.Description="Current password" />
+                            </controls:PillField>
+                            <controls:PillField Icon="{x:Static controls:TvIcons.Lock}">
+                                <Entry Text="{Binding NewPassword}" Placeholder="New password" IsPassword="True"
+                                       Style="{StaticResource TvFieldInput}" AutomationId="NewPasswordEntry"
+                                       SemanticProperties.Description="New password" />
+                            </controls:PillField>
+                            <controls:PillField Icon="{x:Static controls:TvIcons.Lock}">
+                                <Entry Text="{Binding ConfirmPassword}" Placeholder="Confirm new password" IsPassword="True"
+                                       Style="{StaticResource TvFieldInput}" AutomationId="ConfirmPasswordEntry"
+                                       SemanticProperties.Description="Confirm new password" />
+                            </controls:PillField>
+                            <Label Text="{Binding PasswordRulesText}" Style="{StaticResource TvBody}" FontSize="13" />
+                            <Label Text="{Binding PasswordError}" IsVisible="{Binding HasPasswordError}" Style="{StaticResource TvError}"
+                                   AutomationId="PasswordError" />
+                            <Label Text="{Binding PasswordMessage}" IsVisible="{Binding HasPasswordMessage}"
+                                   TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" />
+                            <controls:ArrowButton Text="Change password" Icon="{x:Static controls:TvIcons.Lock}"
+                                                  Command="{Binding ChangePasswordCommand}" IsBusy="{Binding IsChangingPassword}"
+                                                  AutomationId="ChangePasswordButton" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Delete account -->
+                    <Border Style="{StaticResource TvSection}" Stroke="{StaticResource TourvexDanger}" StrokeThickness="1">
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Delete account" Style="{StaticResource TvEyebrow}" TextColor="{StaticResource TourvexDanger}"
+                                   SemanticProperties.HeadingLevel="Level2" />
+                            <Label Text="Deletes your account, all your trips and plans, and the interests you added. This can't be undone."
+                                   Style="{StaticResource TvBody}" />
+                            <Button Text="Delete my account" IsVisible="{Binding ShowDeleteStart}" Command="{Binding StartDeleteCommand}"
+                                    BackgroundColor="{StaticResource TourvexDanger}" TextColor="White" CornerRadius="24"
+                                    FontFamily="BarlowSemiSemibold" HeightRequest="46" Padding="22,0" HorizontalOptions="Start"
+                                    AutomationId="StartDeleteAccountButton" />
+                            <VerticalStackLayout Spacing="12" IsVisible="{Binding IsDeleteConfirmationVisible}">
+                                <Label Text="Enter your password to confirm." Style="{StaticResource TvMetaLabel}" />
+                                <controls:PillField Icon="{x:Static controls:TvIcons.Lock}">
+                                    <Entry Text="{Binding DeletePassword}" Placeholder="Password" IsPassword="True"
+                                           Style="{StaticResource TvFieldInput}" AutomationId="DeletePasswordEntry"
+                                           SemanticProperties.Description="Password to confirm deleting your account" />
+                                </controls:PillField>
+                                <Label Text="{Binding DeleteError}" IsVisible="{Binding HasDeleteError}" Style="{StaticResource TvError}"
+                                       AutomationId="DeleteAccountError" />
+                                <HorizontalStackLayout Spacing="16">
+                                    <Button Text="Delete account" Command="{Binding DeleteAccountCommand}"
+                                            BackgroundColor="{StaticResource TourvexDanger}" TextColor="White" CornerRadius="24"
+                                            FontFamily="BarlowSemiSemibold" HeightRequest="46" Padding="22,0"
+                                            AutomationId="DeleteAccountButton" />
+                                    <Button Text="Cancel" Command="{Binding CancelDeleteCommand}" Style="{StaticResource TvLinkButton}"
+                                            VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                                <ActivityIndicator IsRunning="{Binding IsDeleting}" IsVisible="{Binding IsDeleting}"
+                                                   Color="{StaticResource TourvexDanger}" HorizontalOptions="Start" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
