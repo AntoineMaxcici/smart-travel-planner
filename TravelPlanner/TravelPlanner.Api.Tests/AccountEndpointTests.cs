@@ -174,6 +174,59 @@ public sealed class AccountEndpointTests(AuthApiFactory factory) : IClassFixture
         }
     }
 
+    [Fact]
+    public async Task RepeatedWrongCurrentPasswordsLockTheAccountToo()
+    {
+        var (email, client, _) = await NewUserAsync();
+        using (client)
+        {
+            var wrong = new ChangePasswordRequest { CurrentPassword = "Wrong-Passw0rd!", NewPassword = NewPassword };
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                using var guess = await client.PostAsJsonAsync("/api/account/change-password", wrong);
+                Assert.Equal(HttpStatusCode.BadRequest, guess.StatusCode);
+            }
+
+            // The five failures were saved: even the right password is refused now, here and on Delete account.
+            using var locked = await client.PostAsJsonAsync("/api/account/change-password",
+                new ChangePasswordRequest { CurrentPassword = AuthApiFactory.Password, NewPassword = NewPassword });
+            Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
+            using var delete = await DeleteAccountAsync(client, AuthApiFactory.Password);
+            Assert.Equal(HttpStatusCode.TooManyRequests, delete.StatusCode);
+            Assert.Null(await LoginAsync(email, NewPassword));
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+                Assert.True(await users.IsLockedOutAsync((await users.FindByEmailAsync(email))!));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AFailedAttemptIsSavedAndASuccessResetsTheCount()
+    {
+        var (email, client, _) = await NewUserAsync();
+        using (client)
+        {
+            using var guess = await client.PostAsJsonAsync("/api/account/change-password",
+                new ChangePasswordRequest { CurrentPassword = "Wrong-Passw0rd!", NewPassword = NewPassword });
+            Assert.Equal(HttpStatusCode.BadRequest, guess.StatusCode);
+            Assert.Equal(1, await FailedCountAsync(email));
+
+            using var changed = await client.PostAsJsonAsync("/api/account/change-password",
+                new ChangePasswordRequest { CurrentPassword = AuthApiFactory.Password, NewPassword = NewPassword });
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+            Assert.Equal(0, await FailedCountAsync(email));
+        }
+    }
+
+    private async Task<int> FailedCountAsync(string email)
+    {
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        return await users.GetAccessFailedCountAsync((await users.FindByEmailAsync(email))!);
+    }
+
     [Theory]
     [InlineData("short1!")]
     [InlineData(AuthApiFactory.Password)]
