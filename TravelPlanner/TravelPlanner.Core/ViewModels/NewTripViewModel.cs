@@ -8,8 +8,9 @@ namespace TravelPlanner.Core.ViewModels;
 /// The New Trip page: the shared trip form, then Create trip creates the trip, plans it with generate and opens the
 /// Trip page. If planning fails, Retry plans the same trip again.
 /// </summary>
-public partial class NewTripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock)
-    : TripFormViewModel(api, navigation, clock)
+public partial class NewTripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock,
+        IDestinationSearch? destinationSearch = null)
+    : TripFormViewModel(api, navigation, clock, destinationSearch)
 {
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BusyText))]
     private bool isGenerating;

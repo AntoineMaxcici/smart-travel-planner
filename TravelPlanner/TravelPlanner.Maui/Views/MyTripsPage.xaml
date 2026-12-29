@@ -125,7 +125,32 @@
 
                 <CollectionView.Header>
                     <VerticalStackLayout x:Name="ListHeader" Padding="20,20,20,0" Spacing="12" MaximumWidthRequest="760">
-                        <Label Text="Your journeys" Style="{StaticResource TvHeroEyebrow}" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="Your journeys" Style="{StaticResource TvHeroEyebrow}" VerticalOptions="Center" />
+                            <!-- A friend's invite: join their trip -->
+                            <Button Grid.Column="1" Text="Join a trip" Command="{Binding OpenJoinCommand}" Style="{StaticResource TvGhostButton}"
+                                    AutomationId="OpenJoinTripButton" SemanticProperties.Hint="Join a friend's trip with their invite code" />
+                        </Grid>
+                        <Border Style="{StaticResource TvSection}" IsVisible="{Binding IsJoinOpen}" AutomationId="JoinTripPanel">
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="Join a friend's trip" Style="{StaticResource TvEyebrow}" />
+                                <Label Text="Paste the invite code or the whole link they sent you." Style="{StaticResource TvBody}" FontSize="14" />
+                                <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
+                                        BackgroundColor="White" Padding="14,0">
+                                    <Entry Text="{Binding JoinCode}" Placeholder="ABCD-EFGH-JKMN-PQRS" Style="{StaticResource TvInput}"
+                                           FontSize="15" MaxLength="300" HeightRequest="40" ReturnCommand="{Binding JoinCommand}"
+                                           AutomationId="JoinCodeEntry" SemanticProperties.Description="Invite code or link" />
+                                </Border>
+                                <Label Text="{Binding JoinError}" IsVisible="{Binding HasJoinError}" Style="{StaticResource TvError}"
+                                       AutomationId="JoinTripError" />
+                                <HorizontalStackLayout Spacing="8">
+                                    <Button Text="Join trip" Command="{Binding JoinCommand}" BackgroundColor="{StaticResource TourvexTeal}"
+                                            TextColor="White" CornerRadius="18" HeightRequest="36" Padding="20,0" FontFamily="BarlowSemiSemibold"
+                                            FontSize="15" AutomationId="JoinTripButton" />
+                                    <Button Text="Cancel" Command="{Binding CloseJoinCommand}" Style="{StaticResource TvGhostButton}" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
                         <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasError}" BackgroundColor="#FFF4ED">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                 <Label Text="{Binding ErrorMessage}" Style="{StaticResource TvError}" VerticalOptions="Center"
@@ -234,6 +259,8 @@
                                         <Label Text="{Binding Destination}" Style="{StaticResource TvCardTitle}" />
                                         <Label Text="{Binding InterestsText}" Style="{StaticResource TvBody}" FontSize="15"
                                                LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding SharedText}" IsVisible="{Binding IsShared}" FontSize="14" FontFamily="BarlowSemiSemibold"
+                                               TextColor="{StaticResource TourvexTeal}" AutomationId="TripSharedText" />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
                                             <Border Style="{StaticResource TvDurationPill}" VerticalOptions="Center">
                                                 <HorizontalStackLayout Spacing="7">
@@ -247,11 +274,12 @@
                                                    VerticalOptions="Center" />
                                         </Grid>
                                         <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,8,0,0" />
-                                        <Button Text="Delete trip" Style="{StaticResource TvLinkButton}" HorizontalOptions="End"
+                                        <!-- Delete your own trip; leave a friend's -->
+                                        <Button Text="{Binding RemoveText}" Style="{StaticResource TvLinkButton}" HorizontalOptions="End"
                                                 TextColor="{StaticResource TourvexDanger}" FontSize="14"
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=DeleteTripCommand, x:DataType=vm:MyTripsViewModel}"
                                                 CommandParameter="{Binding .}"
-                                                SemanticProperties.Description="{Binding Destination, StringFormat='Delete trip to {0}'}" />
+                                                SemanticProperties.Description="{Binding Destination, StringFormat='Delete or leave the trip to {0}'}" />
                                     </VerticalStackLayout>
                                 </VerticalStackLayout>
                             </Border>

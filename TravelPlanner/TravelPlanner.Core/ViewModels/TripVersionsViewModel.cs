@@ -8,12 +8,12 @@ using TravelPlanner.Core.Services;
 namespace TravelPlanner.Core.ViewModels;
 
 /// <summary>One version of a trip's plan on the Plan history page.</summary>
-public sealed class TripVersionViewModel(ItineraryRevisionDto version, TimeZoneInfo timeZone)
+public sealed class TripVersionViewModel(ItineraryRevisionDto version, TimeZoneInfo timeZone, bool canEdit = true)
 {
     public ItineraryRevisionDto Version { get; } = version;
     public string Title => $"Version {Version.RevisionNumber}";
     public bool IsCurrent => Version.IsCurrent;
-    public bool CanRestore => Version.CanRestore;
+    public bool CanRestore => canEdit && Version.CanRestore;
 
     /// <summary>"Current plan · Saved", "Saved" or "Draft".</summary>
     public string StateText => (Version.IsCurrent ? "Current plan · " : "") + (Version.IsSaved ? "Saved" : "Draft");
@@ -47,7 +47,7 @@ public sealed class TripVersionViewModel(ItineraryRevisionDto version, TimeZoneI
     }
 
     /// <summary>Why an older version can't be restored: its days are for other dates than the trip's.</summary>
-    public string? RestoreNote => !Version.IsCurrent && !Version.CanRestore
+    public string? RestoreNote => canEdit && !Version.IsCurrent && !Version.CanRestore
         ? "The dates or destination differ, or the original destination is unknown."
         : null;
     public bool HasRestoreNote => RestoreNote is not null;
@@ -77,6 +77,9 @@ public partial class TripVersionsViewModel(ITripsApi api, INavigationService nav
 
     public bool HasLoadError => !string.IsNullOrWhiteSpace(LoadError);
     public bool HasRestoreError => !string.IsNullOrWhiteSpace(RestoreError);
+    /// <summary>A friend who can only view the trip sees its history but restores nothing.</summary>
+    [ObservableProperty]
+    private bool isViewOnly;
     public bool ShowEmpty => !IsLoading && !HasLoadError && Versions.Count == 0;
 
     /// <summary>Loads the trip's versions. Also the Retry button.</summary>
@@ -91,8 +94,9 @@ public partial class TripVersionsViewModel(ITripsApi api, INavigationService nav
             var trip = await api.GetTripAsync(TripId, cancellationToken);
             var versions = await api.GetItineraryVersionsAsync(TripId, cancellationToken);
             Title = trip.DestinationName;
+            IsViewOnly = !trip.Role.CanEditPlan();
             Versions.Clear();
-            foreach (var version in versions) Versions.Add(new TripVersionViewModel(version, clock.LocalTimeZone));
+            foreach (var version in versions) Versions.Add(new TripVersionViewModel(version, clock.LocalTimeZone, !IsViewOnly));
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }

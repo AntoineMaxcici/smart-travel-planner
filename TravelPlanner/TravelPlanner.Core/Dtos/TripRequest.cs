@@ -36,6 +36,9 @@ public sealed record TripRequest : IValidatableObject
     /// <summary>Local departure time on the last day. Optional.</summary>
     public TimeOnly? DepartureTimeLocal { get; init; }
 
+    /// <summary>Places the traveller wants to go; the planner fits each one into a day. Optional.</summary>
+    public IReadOnlyList<string>? MustSeePlaces { get; init; }
+
     // The "cannot start in the past" rule is applied by the API: always when creating, and when saving
     // only if the start date changes, so a trip that has already begun can still be edited.
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -54,5 +57,7 @@ public sealed record TripRequest : IValidatableObject
             yield return new("Interest IDs must be positive.", [nameof(InterestIds)]);
         if (StayRules.CheckTimes(StartDate, EndDate, ArrivalTimeLocal, DepartureTimeLocal) is { } timeError)
             yield return new(timeError, [nameof(DepartureTimeLocal)]);
+        if (StayRules.CheckPlaces(MustSeePlaces) is { } placesError)
+            yield return new(placesError, [nameof(MustSeePlaces)]);
     }
 }

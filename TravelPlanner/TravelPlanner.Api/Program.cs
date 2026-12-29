@@ -15,6 +15,7 @@ using TravelPlanner.Api.Email;
 using TravelPlanner.Api.Itineraries;
 using TravelPlanner.Api.Places;
 using TravelPlanner.Api.TripMap;
+using TravelPlanner.Api.Trips;
 using TravelPlanner.Core.Dtos;
 
 namespace TravelPlanner.Api;
@@ -153,6 +154,7 @@ public class Program
         app.MapControllers();
         app.MapHealthChecks("/health");
         app.MapTripMapPage();
+app.MapJoinPage();
         app.Run();
     }
 

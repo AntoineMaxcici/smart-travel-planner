@@ -13,8 +13,9 @@ namespace TravelPlanner.Core.ViewModels;
 /// <item>If the edits were saved but planning failed, the old itinerary stays; Retry plans the edited trip again.</item>
 /// </list>
 /// </summary>
-public partial class EditTripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock)
-    : TripFormViewModel(api, navigation, clock)
+public partial class EditTripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock,
+        IDestinationSearch? destinationSearch = null)
+    : TripFormViewModel(api, navigation, clock, destinationSearch)
 {
     private DateOnly originalStart;
     private int[] originalInterestIds = [];
@@ -75,7 +76,7 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
             originalStart = trip.StartDate;
             originalInterestIds = trip.Interests.Select(i => i.Id).ToArray();
             OnPropertyChanged(nameof(MinimumDate));
-            Destination = trip.DestinationName;
+            ShowDestination(trip.DestinationName, trip.DestinationCountryCode);
             // End first: setting the start date clamps the end date into the allowed range.
             EndDate = trip.EndDate.ToDateTime(TimeOnly.MinValue);
             StartDate = trip.StartDate.ToDateTime(TimeOnly.MinValue);
@@ -84,6 +85,7 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
             StayAddress = trip.StayAddress ?? "";
             ArrivalChoice = ToChoice(trip.ArrivalTimeLocal);
             DepartureChoice = ToChoice(trip.DepartureTimeLocal);
+            ShowMustSeePlaces(trip.MustSeePlaces);
             await LoadInterestsCommand.ExecuteAsync(null);
             if (Interests.Count == 0)
             {
@@ -171,7 +173,8 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
         && edited.BudgetLevel == loaded.BudgetLevel
         && edited.InterestIds.Order().SequenceEqual(loaded.InterestIds.Order())
         && string.Equals(edited.StayAddress, loaded.StayAddress, StringComparison.OrdinalIgnoreCase)
-        && edited.ArrivalTimeLocal == loaded.ArrivalTimeLocal && edited.DepartureTimeLocal == loaded.DepartureTimeLocal;
+        && edited.ArrivalTimeLocal == loaded.ArrivalTimeLocal && edited.DepartureTimeLocal == loaded.DepartureTimeLocal
+        && (edited.MustSeePlaces ?? []).SequenceEqual(loaded.MustSeePlaces ?? [], StringComparer.OrdinalIgnoreCase);
 
     private bool CanRetryPlanning() => !IsBusy && HasPlanningError;
 

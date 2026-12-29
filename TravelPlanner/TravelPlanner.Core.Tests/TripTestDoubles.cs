@@ -111,6 +111,55 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.EditStopAsync(id, dayNumber, sortOrder, request, cancellationToken);
     }
 
+    public async Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.MoveStopAsync(id, dayNumber, sortOrder, offset, cancellationToken);
+    }
+
+    /// <summary>Acts like a server from before expense tracking.</summary>
+    public bool ExpensesUnsupported { get; set; }
+    public Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default) =>
+        ExpensesUnsupported ? Task.FromResult<IReadOnlyList<TripExpenseDto>?>(null) : Inner.GetExpensesAsync(id, cancellationToken);
+    public Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default) =>
+        Inner.AddExpenseAsync(id, request, cancellationToken);
+    public Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default) =>
+        Inner.DeleteExpenseAsync(id, expenseId, cancellationToken);
+
+    /// <summary>Acts like a server from before trip sharing.</summary>
+    public bool SharingUnsupported { get; set; }
+    public List<string> RemovedMembers { get; } = [];
+    public Task<IReadOnlyList<TripMemberDto>?> GetMembersAsync(int id, CancellationToken cancellationToken = default) =>
+        SharingUnsupported ? Task.FromResult<IReadOnlyList<TripMemberDto>?>(null) : Inner.GetMembersAsync(id, cancellationToken);
+    public async Task<TripInviteDto> CreateInviteAsync(int id, TripRole role, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.CreateInviteAsync(id, role, cancellationToken);
+    }
+    public Task StopInvitesAsync(int id, CancellationToken cancellationToken = default) => Inner.StopInvitesAsync(id, cancellationToken);
+    public Task<TripMemberDto> ChangeMemberRoleAsync(int id, string userId, TripRole role, CancellationToken cancellationToken = default) =>
+        Inner.ChangeMemberRoleAsync(id, userId, role, cancellationToken);
+    public async Task RemoveMemberAsync(int id, string userId, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        RemovedMembers.Add(userId);
+        await Inner.RemoveMemberAsync(id, userId, cancellationToken);
+    }
+    public async Task<JoinedTripDto> AcceptInviteAsync(string code, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        return await Inner.AcceptInviteAsync(code, cancellationToken);
+    }
+
+    public List<(int Day, AddStopRequest Request)> AddedStops { get; } = [];
+
+    public async Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request, CancellationToken cancellationToken = default)
+    {
+        AddedStops.Add((dayNumber, request));
+        await BeforeAsync();
+        return await Inner.AddStopAsync(id, dayNumber, request, cancellationToken);
+    }
+
     public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default)
     {
         await BeforeAsync();
@@ -222,4 +271,10 @@ internal sealed class StubShare : IShareService
     public bool Result { get; set; } = true;
     public List<(string Title, string Text)> Shared { get; } = [];
     public Task<bool> ShareTextAsync(string title, string text) { Shared.Add((title, text)); return Task.FromResult(Result); }
+    public List<(string Title, string FileName, string ContentType, string Content)> Files { get; } = [];
+    public Task<bool> OpenFileAsync(string title, string fileName, string contentType, string content)
+    {
+        Files.Add((title, fileName, contentType, content));
+        return Task.FromResult(Result);
+    }
 }

@@ -41,11 +41,14 @@ public abstract partial class TripFormViewModel : ObservableObject
     protected readonly INavigationService Navigation;
     protected readonly TimeProvider Clock;
 
-    protected TripFormViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock)
+    private readonly IDestinationSearch? destinationSearch;
+
+    protected TripFormViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock, IDestinationSearch? destinationSearch = null)
     {
         Api = api;
         Navigation = navigation;
         Clock = clock;
+        this.destinationSearch = destinationSearch;
         var today = Today.ToDateTime(TimeOnly.MinValue);
         startDate = today.AddDays(7);
         endDate = today.AddDays(10);
@@ -106,6 +109,48 @@ public abstract partial class TripFormViewModel : ObservableObject
         ? TimeOnly.MinValue.AddMinutes(Math.Round(t.ToTimeSpan().TotalMinutes / 30) * 30 % 1440).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
         : NoTime;
 
+    /// <summary>"Places you want to go": the planner fits each one into a day.</summary>
+    public ObservableCollection<string> MustSeePlaces { get; } = [];
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddMustSeeCommand))]
+    private string newMustSee = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMustSeeError))]
+    private string? mustSeeError;
+    public bool HasMustSeeError => !string.IsNullOrWhiteSpace(MustSeeError);
+    public bool HasMustSeePlaces => MustSeePlaces.Count > 0;
+
+    private bool CanAddMustSee() => NewMustSee.Trim().Length >= 2;
+
+    [RelayCommand(CanExecute = nameof(CanAddMustSee))]
+    private void AddMustSee()
+    {
+        if (!CanEdit) return;
+        var place = string.Join(' ', NewMustSee.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (place.Length < 2) return;
+        if (place.Length > StayRules.MaximumMustSeeLength) { MustSeeError = $"Keep each place to {StayRules.MaximumMustSeeLength} characters."; return; }
+        if (MustSeePlaces.Count >= StayRules.MaximumMustSeePlaces) { MustSeeError = $"Add at most {StayRules.MaximumMustSeePlaces} places you want to go."; return; }
+        MustSeeError = null;
+        if (!MustSeePlaces.Contains(place, StringComparer.OrdinalIgnoreCase)) MustSeePlaces.Add(place);
+        NewMustSee = "";
+        OnPropertyChanged(nameof(HasMustSeePlaces));
+    }
+
+    [RelayCommand]
+    private void RemoveMustSee(string? place)
+    {
+        if (place is null || !CanEdit) return;
+        MustSeePlaces.Remove(place);
+        MustSeeError = null;
+        OnPropertyChanged(nameof(HasMustSeePlaces));
+    }
+
+    /// <summary>Fills the list from a saved trip (Edit Trip).</summary>
+    protected void ShowMustSeePlaces(IEnumerable<string> places)
+    {
+        MustSeePlaces.Clear();
+        foreach (var place in StayRules.CleanPlaces(places)) MustSeePlaces.Add(place);
+        OnPropertyChanged(nameof(HasMustSeePlaces));
+    }
+
     public bool IsNotBusy => !IsBusy;
     /// <summary>True while the inputs can change. Pages bind the inputs' IsEnabled to it.</summary>
     public virtual bool CanEdit => !IsBusy;
@@ -137,7 +182,94 @@ public abstract partial class TripFormViewModel : ObservableObject
     /// <summary>Called once the interest chips exist, e.g. to select the trip's current interests.</summary>
     protected virtual void OnInterestsLoaded() { }
 
-    partial void OnDestinationChanged(string value) => OnFormStateChanged();
+    partial void OnDestinationChanged(string value)
+    {
+        OnFormStateChanged();
+        if (isSettingDestination) return;
+        // The country belongs to the place that was picked or loaded; typing another name drops it.
+        if (!string.Equals(value.Trim(), countryCodeFor, StringComparison.OrdinalIgnoreCase)) destinationCountryCode = null;
+        SuggestionsLoad = SuggestAsync(value);
+    }
+
+    // "Where to?" suggestions, from Open-Meteo's place search as the traveller types.
+    public ObservableCollection<DestinationSuggestion> Suggestions { get; } = [];
+    public bool HasSuggestions => Suggestions.Count > 0;
+    /// <summary>The search running for the latest text, so tests can wait for it.</summary>
+    public Task SuggestionsLoad { get; private set; } = Task.CompletedTask;
+    /// <summary>How long typing has to pause before searching, so each key press doesn't send a request.</summary>
+    public static readonly TimeSpan SuggestionDelay = TimeSpan.FromMilliseconds(250);
+    private CancellationTokenSource? suggestionSearch;
+    private bool isSettingDestination;
+    private string? destinationCountryCode;
+    private string? countryCodeFor;
+
+    private async Task SuggestAsync(string text)
+    {
+        suggestionSearch?.Cancel();
+        suggestionSearch?.Dispose();
+        suggestionSearch = null;
+        var query = text.Trim();
+        if (destinationSearch is null || query.Length < IDestinationSearch.MinimumLength || !CanEdit)
+        {
+            ClearSuggestions();
+            return;
+        }
+        var search = suggestionSearch = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(SuggestionDelay, Clock, search.Token);
+            var found = await destinationSearch.SuggestAsync(query, search.Token);
+            if (search.IsCancellationRequested || Destination.Trim() != query) return;
+            Suggestions.Clear();
+            // A suggestion that is exactly what was typed (and already picked) has nothing to add.
+            foreach (var place in found.Where(p => !(p.Name.Equals(query, StringComparison.OrdinalIgnoreCase)
+                                                     && p.CountryCode == destinationCountryCode && destinationCountryCode is not null)))
+                Suggestions.Add(place);
+            OnPropertyChanged(nameof(HasSuggestions));
+        }
+        catch (OperationCanceledException) { /* Newer text replaced this search. */ }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException) { ClearSuggestions(); }
+    }
+
+    /// <summary>A tap on a suggestion, or Tab/Enter for the first one: fills in the place and its country.</summary>
+    [RelayCommand]
+    private void PickSuggestion(DestinationSuggestion? place)
+    {
+        if (place is null || !CanEdit) return;
+        // "Paris" alone is the one in France; another Paris on the list keeps its region: "Paris, Texas".
+        var name = Suggestions.FirstOrDefault(other => other.Name.Equals(place.Name, StringComparison.OrdinalIgnoreCase)) != place
+                   && !string.IsNullOrWhiteSpace(place.Region)
+            ? $"{place.Name}, {place.Region}" : place.Name;
+        ShowDestination(name, place.CountryCode);
+        ClearSuggestions();
+    }
+
+    /// <returns>True when there was a suggestion to take.</returns>
+    public bool AcceptFirstSuggestion()
+    {
+        if (!HasSuggestions) return false;
+        PickSuggestionCommand.Execute(Suggestions[0]);
+        return true;
+    }
+
+    [RelayCommand]
+    private void ClearSuggestions()
+    {
+        suggestionSearch?.Cancel();
+        if (Suggestions.Count == 0) return;
+        Suggestions.Clear();
+        OnPropertyChanged(nameof(HasSuggestions));
+    }
+
+    /// <summary>Sets the destination without searching: a picked suggestion, or the trip being edited.</summary>
+    protected void ShowDestination(string name, string? countryCode)
+    {
+        isSettingDestination = true;
+        try { Destination = name; }
+        finally { isSettingDestination = false; }
+        destinationCountryCode = countryCode is { Length: 2 } ? countryCode.ToUpperInvariant() : null;
+        countryCodeFor = destinationCountryCode is null ? null : name.Trim();
+    }
     partial void OnIsBusyChanged(bool value) => OnFormStateChanged();
 
     // Keeps the range valid while the user moves the start date.
@@ -254,13 +386,16 @@ public abstract partial class TripFormViewModel : ObservableObject
     protected TripRequest BuildRequest() => new()
     {
         DestinationName = Destination.Trim(),
+        DestinationCountryCode = destinationCountryCode,
         StartDate = DateOnly.FromDateTime(StartDate),
         EndDate = DateOnly.FromDateTime(EndDate),
         BudgetLevel = SelectedBudget?.Level ?? TripBudgetLevel.Medium,
         InterestIds = Interests.Where(chip => chip.IsSelected).Select(chip => chip.Id).ToArray(),
         StayAddress = string.IsNullOrWhiteSpace(StayAddress) ? null : string.Join(' ', StayAddress.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
         ArrivalTimeLocal = ReadChoice(ArrivalChoice),
-        DepartureTimeLocal = ReadChoice(DepartureChoice)
+        DepartureTimeLocal = ReadChoice(DepartureChoice),
+        // A name typed but not added with + still counts: nobody expects it to be dropped.
+        MustSeePlaces = StayRules.CleanPlaces(MustSeePlaces.Append(NewMustSee))
     };
 
     /// <summary>

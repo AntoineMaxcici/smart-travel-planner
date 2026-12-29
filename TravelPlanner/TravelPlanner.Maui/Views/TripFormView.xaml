@@ -6,6 +6,7 @@
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
+             xmlns:services="clr-namespace:TravelPlanner.Core.Services;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
              xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              x:Class="TravelPlanner.Maui.Views.TripFormView"
@@ -19,11 +20,58 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="Where to?" Style="{StaticResource TvEyebrow}" />
                     <controls:PillField Icon="{x:Static controls:TvIcons.Pin}">
-                        <Entry Text="{Binding Destination}" Placeholder="City or region, e.g. Lisbon"
+                        <Entry x:Name="DestinationEntry" Text="{Binding Destination}" Placeholder="City or region, e.g. Lisbon"
                                Style="{StaticResource TvFieldInput}" MaxLength="200" ReturnType="Next"
                                IsEnabled="{Binding CanEdit}" AutomationId="DestinationEntry"
-                               SemanticProperties.Description="Destination" />
+                               Completed="OnDestinationCompleted" Unfocused="OnDestinationUnfocused"
+                               SemanticProperties.Description="Destination"
+                               SemanticProperties.Hint="Suggestions appear as you type. Tab or Enter picks the first one." />
                     </controls:PillField>
+                    <!-- Suggestions as you type: tap one, or Tab / Enter for the first -->
+                    <Border IsVisible="{Binding HasSuggestions}" StrokeShape="RoundRectangle 18" StrokeThickness="1"
+                            Stroke="#DEE2F0" BackgroundColor="White" Padding="6" AutomationId="DestinationSuggestions">
+                        <VerticalStackLayout Spacing="0" BindableLayout.ItemsSource="{Binding Suggestions}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="services:DestinationSuggestion">
+                                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 12" Padding="12,8" BackgroundColor="Transparent"
+                                            behaviors:HandCursor.IsEnabled="True" SemanticProperties.Description="{Binding Name}"
+                                            SemanticProperties.Hint="{Binding DetailText}">
+                                        <VisualStateManager.VisualStateGroups>
+                                            <VisualStateGroupList>
+                                                <VisualStateGroup x:Name="CommonStates">
+                                                    <VisualState x:Name="Normal" />
+                                                    <VisualState x:Name="PointerOver">
+                                                        <VisualState.Setters>
+                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                </VisualStateGroup>
+                                            </VisualStateGroupList>
+                                        </VisualStateManager.VisualStateGroups>
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFormViewModel}}, Path=PickSuggestionCommand, x:DataType=vm:TripFormViewModel}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <HorizontalStackLayout Spacing="10">
+                                            <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z" Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14"
+                                                  VerticalOptions="Center" />
+                                            <Label VerticalOptions="Center" LineBreakMode="TailTruncation">
+                                                <Label.FormattedText>
+                                                    <FormattedString>
+                                                        <Span Text="{Binding Name}" FontFamily="BarlowSemiSemibold" FontSize="15"
+                                                              TextColor="{StaticResource TourvexNavy}" />
+                                                        <Span Text="   " />
+                                                        <Span Text="{Binding DetailText}" FontSize="13" TextColor="{StaticResource TourvexBody}" />
+                                                    </FormattedString>
+                                                </Label.FormattedText>
+                                            </Label>
+                                        </HorizontalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </Border>
                 </VerticalStackLayout>
             </Border>
 
@@ -194,6 +242,56 @@
                         </Grid>
                         <Label Text="{Binding AddInterestError}" IsVisible="{Binding HasAddInterestError}" Style="{StaticResource TvError}" />
                     </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Places you want to go: each one is planned into a day -->
+            <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1">
+                <Border.Shadow>
+                    <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                </Border.Shadow>
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Places you want to go" Style="{StaticResource TvEyebrow}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="Optional" Style="{StaticResource TvBody}" FontSize="12" VerticalOptions="Center" />
+                    </Grid>
+                    <FlexLayout BindableLayout.ItemsSource="{Binding MustSeePlaces}" Wrap="Wrap" JustifyContent="Start" AlignItems="Start"
+                                IsVisible="{Binding HasMustSeePlaces}" AutomationId="MustSeeChips">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border StrokeShape="RoundRectangle 20" StrokeThickness="0" BackgroundColor="{StaticResource TourvexTeal}"
+                                        Padding="14,8,10,8" Margin="0,0,8,8">
+                                    <HorizontalStackLayout Spacing="8">
+                                        <Label Text="{Binding .}" TextColor="White" FontSize="14" FontFamily="BarlowSemiSemibold" VerticalOptions="Center" />
+                                        <Border StrokeThickness="0" BackgroundColor="Transparent" Padding="2" behaviors:HandCursor.IsEnabled="True"
+                                                SemanticProperties.Description="{Binding ., StringFormat='Remove {0}'}">
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFormViewModel}}, Path=RemoveMustSeeCommand, x:DataType=vm:TripFormViewModel}"
+                                                    CommandParameter="{Binding .}" />
+                                            </Border.GestureRecognizers>
+                                            <Path Data="M3,3 L11,11 M11,3 L3,11" Stroke="White" StrokeThickness="2" WidthRequest="10" HeightRequest="10" />
+                                        </Border>
+                                    </HorizontalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </FlexLayout>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
+                                BackgroundColor="White" Padding="14,0">
+                            <Entry Text="{Binding NewMustSee}" Placeholder="e.g. Pastéis de Belém" Style="{StaticResource TvInput}"
+                                   FontSize="14" MaxLength="100" HeightRequest="38" IsEnabled="{Binding CanEdit}"
+                                   ReturnCommand="{Binding AddMustSeeCommand}" AutomationId="NewMustSeeEntry"
+                                   SemanticProperties.Description="A place you want to go" />
+                        </Border>
+                        <Button Grid.Column="1" Text="Add" Command="{Binding AddMustSeeCommand}"
+                                BackgroundColor="{StaticResource TourvexTeal}" TextColor="White" CornerRadius="19"
+                                HeightRequest="38" Padding="18,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                AutomationId="AddMustSeeButton" behaviors:HandCursor.IsEnabled="True" />
+                    </Grid>
+                    <Label Text="{Binding MustSeeError}" IsVisible="{Binding HasMustSeeError}" Style="{StaticResource TvError}" />
+                    <Label Text="Restaurants, sights, shops… each one gets a spot on the day it fits best." Style="{StaticResource TvBody}" FontSize="12" />
                 </VerticalStackLayout>
             </Border>
 
