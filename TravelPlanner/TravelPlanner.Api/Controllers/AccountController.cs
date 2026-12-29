@@ -33,8 +33,9 @@ public sealed class AccountController(UserManager<ApplicationUser> users, JwtTok
         return ToDto(user);
     }
 
-    // POST /api/account/change-password: Identity's ChangePasswordAsync checks the current password. A wrong one counts
-    // towards the lockout (5 tries, 5 minutes). On success every other device is signed out and this one gets new tokens.
+    // POST /api/account/change-password: a wrong current password counts towards the lockout (5 tries, 5 minutes), like
+    // Delete account. On success Identity's ChangePasswordAsync sets the new one, every other device is signed out and
+    // this one gets new tokens.
     [HttpPost("change-password")]
     public async Task<ActionResult<LoginResponse>> ChangePassword(ChangePasswordRequest request, CancellationToken cancellationToken)
     {
@@ -44,17 +45,17 @@ public sealed class AccountController(UserManager<ApplicationUser> users, JwtTok
         if (request.NewPassword == request.CurrentPassword)
             return BadRequest(new ApiError("Choose a new password that is different from the current one."));
 
+        // Checked before the transaction: a failed attempt must be saved even though nothing else is. Recorded inside
+        // the transaction, returning without committing rolled it back, so wrong guesses never locked the account.
+        if (!await users.CheckPasswordAsync(user, request.CurrentPassword))
+        {
+            await users.AccessFailedAsync(user);
+            return BadRequest(new ApiError("Your current password is incorrect."));
+        }
+
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
-        if (!result.Succeeded)
-        {
-            if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
-            {
-                await users.AccessFailedAsync(user);
-                return BadRequest(new ApiError("Your current password is incorrect."));
-            }
-            return BadRequest(new ApiError(Describe(result)));
-        }
+        if (!result.Succeeded) return BadRequest(new ApiError(Describe(result)));
         await users.ResetAccessFailedCountAsync(user);
         await tokens.RevokeAllAsync(user.Id, cancellationToken);
         var issued = await tokens.IssueAsync(user, cancellationToken);
