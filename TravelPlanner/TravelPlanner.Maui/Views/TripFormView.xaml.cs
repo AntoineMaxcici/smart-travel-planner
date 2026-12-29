@@ -8,7 +8,11 @@ public partial class TripFormView : ContentView
 {
     private TripFormViewModel? form;
 
-    public TripFormView() => InitializeComponent();
+    public TripFormView()
+    {
+        InitializeComponent();
+        DestinationEntry.HandlerChanged += OnDestinationHandlerChanged;
+    }
 
     // The + chip opens a box: put the cursor in it so the user can type straight away.
     protected override void OnBindingContextChanged()
@@ -24,4 +28,34 @@ public partial class TripFormView : ContentView
         if (e.PropertyName == nameof(TripFormViewModel.IsAddingInterest) && form?.IsAddingInterest == true)
             Dispatcher.Dispatch(() => NewInterestEntry.Focus());
     }
+
+    // Enter in "Where to?" takes the first suggestion.
+    private void OnDestinationCompleted(object? sender, EventArgs e) => form?.AcceptFirstSuggestion();
+
+    // Leaving the box closes the list, a moment later so a tap on a suggestion still lands.
+    private async void OnDestinationUnfocused(object? sender, FocusEventArgs e)
+    {
+        await Task.Delay(250);
+        if (!DestinationEntry.IsFocused) form?.ClearSuggestionsCommand.Execute(null);
+    }
+
+    // Tab in "Where to?" takes the first suggestion instead of moving on (Windows; phones have no Tab key).
+    private void OnDestinationHandlerChanged(object? sender, EventArgs e)
+    {
+#if WINDOWS
+        if (DestinationEntry.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.TextBox box)
+        {
+            box.PreviewKeyDown -= OnDestinationKeyDown;
+            box.PreviewKeyDown += OnDestinationKeyDown;
+        }
+#endif
+    }
+
+#if WINDOWS
+    private void OnDestinationKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Tab && form?.AcceptFirstSuggestion() == true) e.Handled = true;
+        else if (e.Key == Windows.System.VirtualKey.Escape) form?.ClearSuggestionsCommand.Execute(null);
+    }
+#endif
 }
