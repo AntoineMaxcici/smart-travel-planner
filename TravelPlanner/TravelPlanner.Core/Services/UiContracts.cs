@@ -12,6 +12,8 @@ public interface INavigationService
     /// <summary>Opens the Plan history page: the versions of the trip's plan.</summary>
     Task GoToTripVersionsAsync(int tripId);
     Task GoBackAsync();
+    /// <summary>Opens Settings (name, currency, password, delete account).</summary>
+    Task GoToSettingsAsync() => Task.CompletedTask;
 }
 
 /// <summary>Opens links outside the app (Google Maps). The MAUI project implements it with Launcher.OpenAsync.</summary>

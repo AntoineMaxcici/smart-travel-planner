@@ -29,10 +29,24 @@
         <controls:PageHero x:Name="Hero" Grid.Row="0">
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" MaximumWidthRequest="1100">
                 <Label Text="{Binding Greeting}" Style="{StaticResource TvHeroEyebrow}" />
-                <Button Grid.Column="1" Grid.RowSpan="2" Text="Sign out" Command="{Binding SignOutCommand}"
-                        BackgroundColor="#1FFFFFFF" TextColor="White" BorderColor="#66FFFFFF" BorderWidth="1"
-                        FontFamily="BarlowSemiRegular" CornerRadius="20" HeightRequest="40" Padding="18,0" FontSize="15"
-                        VerticalOptions="Start" AutomationId="SignOutButton" SemanticProperties.Hint="Signs you out of Triply" />
+                <HorizontalStackLayout Grid.Column="1" Grid.RowSpan="2" Spacing="10" VerticalOptions="Start">
+                    <!-- Settings: name, currency, password, delete account -->
+                    <Border WidthRequest="40" HeightRequest="40" StrokeShape="RoundRectangle 20" BackgroundColor="#1FFFFFFF"
+                            Stroke="#66FFFFFF" StrokeThickness="1" AutomationId="SettingsButton"
+                            SemanticProperties.Description="Settings" SemanticProperties.Hint="Opens your account settings"
+                            ToolTipProperties.Text="Settings">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenSettingsCommand}" />
+                        </Border.GestureRecognizers>
+                        <Path Data="M8,5.5 A2.5,2.5 0 1 1 8,10.5 A2.5,2.5 0 1 1 8,5.5 Z M8,1 L8,3 M8,13 L8,15 M1,8 L3,8 M13,8 L15,8 M3.05,3.05 L4.46,4.46 M11.54,11.54 L12.95,12.95 M3.05,12.95 L4.46,11.54 M11.54,4.46 L12.95,3.05"
+                              Stroke="White" StrokeThickness="1.6" StrokeLineCap="Round" WidthRequest="18" HeightRequest="18"
+                              Aspect="Uniform" HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
+                    </Border>
+                    <Button Text="Sign out" Command="{Binding SignOutCommand}"
+                            BackgroundColor="#1FFFFFFF" TextColor="White" BorderColor="#66FFFFFF" BorderWidth="1"
+                            FontFamily="BarlowSemiRegular" CornerRadius="20" HeightRequest="40" Padding="18,0" FontSize="15"
+                            AutomationId="SignOutButton" SemanticProperties.Hint="Signs you out of Triply" />
+                </HorizontalStackLayout>
                 <Label Grid.Row="1" Style="{StaticResource TvHeroTitle}">
                     <Label.FormattedText>
                         <FormattedString>

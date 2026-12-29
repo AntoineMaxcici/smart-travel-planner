@@ -13,4 +13,6 @@ public static class AppRoutes
     public const string TripMap = "tripmap";
     /// <summary>The versions of one trip's plan: "tripversions?id=5", pushed on top of its Trip page.</summary>
     public const string TripVersions = "tripversions";
+    /// <summary>Settings, pushed on top of My Trips.</summary>
+    public const string Settings = "settings";
 }

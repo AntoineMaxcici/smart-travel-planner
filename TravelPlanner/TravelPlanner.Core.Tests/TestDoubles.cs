@@ -156,6 +156,12 @@ internal sealed class StubSession : ISessionService
     }
     public Task<string?> GetAccessTokenAsync() => Task.FromResult(Token);
     public Task InvalidateAsync(string rejectedToken) { RejectedToken = rejectedToken; Token = null; return Task.CompletedTask; }
+    public List<LoginResponse> SignInsUsed { get; } = [];
+    public Task UseSignInAsync(LoginResponse response, CancellationToken cancellationToken = default)
+    {
+        SignInsUsed.Add(response); User = response.User; Token = response.AccessToken; return Task.CompletedTask;
+    }
+    public void UpdateUser(UserProfile profile) => User = profile;
 }
 
 internal sealed class StubHttpHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler

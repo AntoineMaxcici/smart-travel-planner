@@ -35,7 +35,7 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(ShowEmptyState), nameof(ShowNoMatches), nameof(ShowInitialLoading)),
      NotifyCanExecuteChangedFor(nameof(LoadCommand), nameof(LoadMoreCommand), nameof(NewTripCommand),
-        nameof(DeleteTripCommand), nameof(SignOutCommand))]
+        nameof(DeleteTripCommand), nameof(SignOutCommand), nameof(OpenSettingsCommand))]
     private bool isBusy;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowInitialLoading))]
     private bool isRefreshing;
@@ -154,6 +154,14 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
     {
         if (IsBusy) return;
         await navigation.GoToNewTripAsync();
+    }
+
+    /// <summary>The gear in the header: Settings.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task OpenSettingsAsync()
+    {
+        if (IsBusy) return;
+        await navigation.GoToSettingsAsync();
     }
 
     /// <summary>Opens the Trip page with the trip's days and stops.</summary>
@@ -326,6 +334,8 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         OnPropertyChanged(nameof(NoMatchesText));
         OnPropertyChanged(nameof(NoMatchesHint));
         OnPropertyChanged(nameof(ShowFilters));
+        // A name changed in Settings shows when the page loads again.
+        OnPropertyChanged(nameof(Greeting));
         OnPropertyChanged(nameof(ShowInitialLoading));
         OnPropertyChanged(nameof(TripCountText));
         OnPropertyChanged(nameof(UpcomingCount));

@@ -44,6 +44,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<ApplicationUser>(e =>
         {
             e.Property(u => u.DisplayName).HasMaxLength(100);
+            e.Property(u => u.PreferredCurrency).HasMaxLength(3);
         });
 
         builder.Entity<RefreshToken>(e =>

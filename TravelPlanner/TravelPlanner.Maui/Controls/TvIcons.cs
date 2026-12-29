@@ -16,6 +16,7 @@ public static class TvIcons
     public const string Calendar = "M2,3.5 L14,3.5 L14,14 L2,14 Z M2,6.5 L14,6.5 M5,1.5 L5,5 M11,1.5 L11,5";
     public const string Pin = "M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z";
     public const string Plus = "M8,2 L8,14 M2,8 L14,8";
+    public const string Gear = "M8,5.5 A2.5,2.5 0 1 1 8,10.5 A2.5,2.5 0 1 1 8,5.5 Z M8,1 L8,3 M8,13 L8,15 M1,8 L3,8 M13,8 L15,8 M3.05,3.05 L4.46,4.46 M11.54,11.54 L12.95,12.95 M3.05,12.95 L4.46,11.54 M11.54,4.46 L12.95,3.05";
     public const string Search = "M1.5,7 A5.5,5.5 0 1 1 12.5,7 A5.5,5.5 0 1 1 1.5,7 Z M11,11 L14.5,14.5";
     public const string Wallet = "M1.5,4.5 L14.5,4.5 L14.5,13.5 L1.5,13.5 Z M1.5,4.5 L11.5,1.5 L11.5,4.5 M11,9 L11.6,9";
     public const string Trash = "M2.5,4 L13.5,4 M6,4 L6,2 L10,2 L10,4 M3.8,4 L4.6,14.5 L11.4,14.5 L12.2,4";

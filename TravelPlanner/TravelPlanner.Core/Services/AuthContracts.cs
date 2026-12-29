@@ -43,6 +43,10 @@ public interface ISessionService
     Task RetryLogoutsAsync();
     Task<string?> GetAccessTokenAsync();
     Task InvalidateAsync(string rejectedToken);
+    /// <summary>Makes a sign-in returned by another call (a password change) the current session.</summary>
+    Task UseSignInAsync(LoginResponse response, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>Shows a changed name right away (the greeting on My Trips), without signing in again.</summary>
+    void UpdateUser(UserProfile profile) { }
 }
 
 public sealed class AuthException(string message) : Exception(message);

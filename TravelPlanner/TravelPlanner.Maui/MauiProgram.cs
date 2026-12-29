@@ -78,6 +78,8 @@ public static class MauiProgram
                 FailNextGenerations = ApiSettings.FakeFailedGenerations
             }
             : new TripsApi(services.GetRequiredService<HttpClient>()));
+        // Settings: the signed-in user's own account, through the authenticated client.
+        builder.Services.AddSingleton<IAccountApi>(services => new AccountApi(services.GetRequiredService<HttpClient>()));
         builder.Services.AddSingleton<INavigationService, ShellNavigationService>();
         builder.Services.AddSingleton<IDialogService, ShellDialogService>();
         builder.Services.AddSingleton<IUrlLauncher, MauiUrlLauncher>();
@@ -105,6 +107,7 @@ public static class MauiProgram
         builder.Services.AddSingleton(new TripInviteAddress(new Uri(ApiSettings.BaseAddress, "join/")));
         builder.Services.AddTransient<TripMapViewModel>();
         builder.Services.AddTransient<TripVersionsViewModel>();
+        builder.Services.AddTransient<SettingsViewModel>();
         builder.Services.AddTransient<LoginPage>();
         builder.Services.AddTransient<RegisterPage>();
         builder.Services.AddTransient<ConfirmEmailPage>();
@@ -115,6 +118,7 @@ public static class MauiProgram
         builder.Services.AddTransient<EditTripPage>();
         builder.Services.AddTransient<TripMapPage>();
         builder.Services.AddTransient<TripVersionsPage>();
+        builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<AppShell>();
 #if DEBUG
         builder.Logging.AddDebug();
