@@ -603,8 +603,11 @@
                                                       Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
                                                 <Label Grid.Column="1" Text="Estimated cost" Style="{StaticResource TvBody}" FontSize="14"
                                                        VerticalOptions="Center" />
-                                                <Label Grid.Column="2" Text="{Binding CostText}" Style="{StaticResource TvPrice}" FontSize="22"
-                                                       VerticalOptions="Center" />
+                                                <VerticalStackLayout Grid.Column="2" Spacing="0" VerticalOptions="Center">
+                                                    <Label Text="{Binding CostText}" Style="{StaticResource TvPrice}" FontSize="22" HorizontalTextAlignment="End" />
+                                                    <Label Text="{Binding ConvertedCostText}" IsVisible="{Binding HasConvertedCost}" Style="{StaticResource TvBody}"
+                                                           FontSize="13" HorizontalTextAlignment="End" AutomationId="StopConvertedCost" />
+                                                </VerticalStackLayout>
                                             </Grid>
                                         </VerticalStackLayout>
                                     </Grid>
@@ -736,6 +739,8 @@
                             <VerticalStackLayout Spacing="2">
                                 <Label Text="{Binding TripBudgetText}" Style="{StaticResource TvCardTitle}" LineBreakMode="WordWrap"
                                        AutomationId="TripBudgetTotal" />
+                                <Label Text="{Binding TripBudgetConvertedText}" IsVisible="{Binding HasTripBudgetConverted}"
+                                       Style="{StaticResource TvBody}" FontSize="15" FontFamily="BarlowSemiSemibold" AutomationId="TripBudgetConverted" />
                                 <Label Text="{Binding TripBudgetDetailText}" IsVisible="{Binding HasTripBudgetDetail}"
                                        Style="{StaticResource TvBody}" FontSize="14" />
                             </VerticalStackLayout>
@@ -764,8 +769,12 @@
                                                                    TextColor="{StaticResource TourvexNavy}" />
                                                             <Label Text="{Binding BudgetDetailText}" Style="{StaticResource TvBody}" FontSize="13" />
                                                         </VerticalStackLayout>
-                                                        <Label Grid.Column="1" Text="{Binding BudgetText}" Style="{StaticResource TvPrice}" FontSize="20"
-                                                               VerticalOptions="Center" HorizontalTextAlignment="End" />
+                                                        <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                                            <Label Text="{Binding BudgetText}" Style="{StaticResource TvPrice}" FontSize="20"
+                                                                   HorizontalTextAlignment="End" />
+                                                            <Label Text="{Binding ConvertedBudgetText}" IsVisible="{Binding HasConvertedBudget}"
+                                                                   Style="{StaticResource TvBody}" FontSize="12" HorizontalTextAlignment="End" />
+                                                        </VerticalStackLayout>
                                                     </Grid>
                                                     <ProgressBar Progress="{Binding BudgetShare}" ProgressColor="{StaticResource TourvexTeal}"
                                                                  HeightRequest="6"
@@ -799,6 +808,22 @@
                                    FontSize="13" FontAttributes="Italic" />
                             <Label Text="Per person, from the estimated cost of each stop. Flights and hotels aren't included."
                                    Style="{StaticResource TvBody}" FontSize="13" />
+                            <!-- Prices in your own currency too: on for every trip until you turn it off here -->
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding CanConvertPrices}" AutomationId="ConvertPricesRow">
+                                <VerticalStackLayout Spacing="0" VerticalOptions="Center">
+                                    <Label Text="{Binding ConvertToggleText}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                           TextColor="{StaticResource TourvexNavy}" />
+                                    <Label Text="{Binding RatesAttributionText}" FontSize="12" TextColor="{StaticResource TourvexTeal}"
+                                           TextDecorations="Underline" behaviors:HandCursor.IsEnabled="True" IsVisible="{Binding ShowsConvertedPrices}">
+                                        <Label.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding OpenRatesSourceCommand}" />
+                                        </Label.GestureRecognizers>
+                                    </Label>
+                                </VerticalStackLayout>
+                                <Switch Grid.Column="1" IsToggled="{Binding ConvertPrices}" OnColor="{StaticResource TourvexTealSoft}"
+                                        ThumbColor="{StaticResource TourvexTeal}" VerticalOptions="Center" AutomationId="ConvertPricesSwitch"
+                                        SemanticProperties.Description="{Binding ConvertToggleText}" />
+                            </Grid>
                         </VerticalStackLayout>
                     </Border>
 
