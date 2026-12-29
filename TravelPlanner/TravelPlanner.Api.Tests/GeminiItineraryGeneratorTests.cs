@@ -162,7 +162,8 @@ public sealed class GeminiItineraryGeneratorTests
     {
         var trip = ItineraryTestData.Trip("Lisbon") with
         {
-            StayAddress = "Hotel Avenida Palace", ArrivalTimeLocal = new TimeOnly(14, 30), DepartureTimeLocal = new TimeOnly(17, 0)
+            StayAddress = "Hotel Avenida Palace", ArrivalTimeLocal = new TimeOnly(14, 30), DepartureTimeLocal = new TimeOnly(17, 0),
+            MustSeePlaces = ["Pastéis de Belém"]
         };
         var generator = Generator(async (request, _) =>
         {
@@ -171,9 +172,11 @@ public sealed class GeminiItineraryGeneratorTests
             Assert.Equal("Hotel Avenida Palace", (string?)input["stayAddress"]);
             Assert.Equal("14:30:00", (string?)input["arrivalTimeLocal"]);
             Assert.Equal("17:00:00", (string?)input["departureTimeLocal"]);
+            Assert.Equal("Pastéis de Belém", (string?)input["mustSeePlaces"]![0]);
             var instructions = (string)json["systemInstruction"]!["parts"]![0]!["text"]!;
             Assert.Contains("When stayAddress is given", instructions);
             Assert.Contains("at least 3 hours before it", instructions);
+            Assert.Contains("plan each one exactly once", instructions);
             return Reply(ValidJson(trip));
         });
         Assert.NotEmpty(await generator.GenerateAsync(trip));

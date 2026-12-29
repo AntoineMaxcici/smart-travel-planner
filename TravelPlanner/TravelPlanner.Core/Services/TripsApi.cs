@@ -147,6 +147,36 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripItineraryDto>(response, cancellationToken);
     }
 
+    public async Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync($"api/trips/{id}/itinerary/days/{dayNumber}/stops/{sortOrder}/move",
+            new MoveStopRequest { Offset = offset }, cancellationToken);
+        return await ReadPlanChangeAsync(response, "moving stops", "This stop couldn't be moved. Please try again.", cancellationToken);
+    }
+
+    public async Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync($"api/trips/{id}/itinerary/days/{dayNumber}/stops", request, cancellationToken);
+        return await ReadPlanChangeAsync(response, "adding stops", "This stop couldn't be added. Please try again.", cancellationToken);
+    }
+
+    // The answer to a change of the plan: the new version, or the server's own reason as a message.
+    private async Task<TripItineraryDto> ReadPlanChangeAsync(HttpResponseMessage response, string feature, string fallback,
+        CancellationToken cancellationToken)
+    {
+        // 405, or a 404 without a message of its own: a server from before this feature.
+        if (response.StatusCode == HttpStatusCode.MethodNotAllowed)
+            throw new TripsApiException($"The server doesn't support {feature} yet. It needs the latest update.");
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.NotFound)
+            throw new TripsApiException(await ReadErrorAsync(response,
+                response.StatusCode == HttpStatusCode.NotFound ? $"The server doesn't support {feature} yet. It needs the latest update." : fallback,
+                cancellationToken));
+        await EnsureSuccessAsync(response, fallback, cancellationToken);
+        return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
     public async Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
         CancellationToken cancellationToken = default)
     {

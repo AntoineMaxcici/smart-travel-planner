@@ -47,6 +47,12 @@ public interface ITripsApi
     /// <summary>PUT /api/trips/{id}/itinerary/days/{day}/stops/{order}: the stop's new times, cost and note, as a new version.</summary>
     Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>POST …/stops/{order}/move: one place earlier (-1) or later (+1) in its day, as a new version.</summary>
+    Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>POST …/days/{day}/stops: a stop of the traveller's own, found on Google Places, as a new version.</summary>
+    Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
     /// <summary>
     /// POST /api/trips/{id}/itinerary/days/{day}/replan: plans that day again with AI and the optional wishes, as a new
     /// version. Takes as long as planning. Failures throw <see cref="TripsApiException"/> and leave the plan unchanged.

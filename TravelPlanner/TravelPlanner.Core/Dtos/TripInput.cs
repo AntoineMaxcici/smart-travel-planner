@@ -38,6 +38,10 @@ public sealed record TripInput : IValidatableObject
     /// <summary>Local departure time on the last day; stops end well before it.</summary>
     public TimeOnly? DepartureTimeLocal { get; init; }
 
+    /// <summary>Places the traveller wants to go; each one is planned as a stop on a fitting day.</summary>
+    [MaxLength(StayRules.MaximumMustSeePlaces)]
+    public IReadOnlyList<string>? MustSeePlaces { get; init; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         foreach (var error in TripRules.ValidateDates(StartDate, EndDate, TripRules.Clock(validationContext)))

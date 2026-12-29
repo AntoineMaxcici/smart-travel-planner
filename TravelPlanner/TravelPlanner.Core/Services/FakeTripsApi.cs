@@ -330,6 +330,64 @@ public sealed class FakeTripsApi : ITripsApi
         }
     }
 
+    public async Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber);
+            var stops = day?.Stops.OrderBy(s => s.SortOrder).ToList();
+            var from = stops?.FindIndex(s => s.SortOrder == sortOrder) ?? -1;
+            if (day is null || from < 0) throw new TripsApiException("This stop isn't in the plan any more.");
+            var to = from + offset;
+            if (offset is not (-1 or 1) || to < 0 || to >= stops!.Count)
+                throw new TripsApiException(offset < 0 ? "This is already the first stop of the day." : "This is already the last stop of the day.");
+            // Each position keeps its time and part of the day; the stops swap places.
+            var (a, b) = (stops[from], stops[to]);
+            stops[from] = b with { SortOrder = a.SortOrder, TimeSlot = a.TimeSlot, StartTimeLocal = a.StartTimeLocal, EndTimeLocal = a.EndTimeLocal };
+            stops[to] = a with { SortOrder = b.SortOrder, TimeSlot = b.TimeSlot, StartTimeLocal = b.StartTimeLocal, EndTimeLocal = b.EndTimeLocal };
+            return NewVersion(id, plan, day with { Stops = stops });
+        }
+    }
+
+    public async Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        var problems = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), problems, true))
+            throw new TripsApiException(problems[0].ErrorMessage ?? "Check the stop, then try again.");
+        lock (gate)
+        {
+            Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber) ?? throw new TripsApiException("This day isn't in the plan any more.");
+            if (day.Stops.Count >= AddStopRequest.MaximumStopsPerDay)
+                throw new TripsApiException($"A day can have at most {AddStopRequest.MaximumStopsPerDay} stops.");
+            var start = request.StartTimeLocal;
+            var end = request.EndTimeLocal ?? start?.AddHours(1);
+            var stops = day.Stops.OrderBy(s => s.SortOrder).ToList();
+            var added = new ItineraryStopDto
+            {
+                SortOrder = 0, DisplayName = string.Join(' ', request.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+                TimeSlot = start is { } at
+                    ? at.Hour < 12 ? ItineraryTimeSlot.Morning : at.Hour < 18 ? ItineraryTimeSlot.Afternoon : ItineraryTimeSlot.Evening
+                    : stops.LastOrDefault()?.TimeSlot ?? ItineraryTimeSlot.Afternoon,
+                StartTimeLocal = start, EndTimeLocal = start is null ? null : end, Category = null, ShortDescription = null,
+                DisplayAddress = null, DisplayLatitude = null, DisplayLongitude = null, EstimatedCost = request.EstimatedCost,
+                CurrencyCode = request.EstimatedCost is > 0 ? stops.Select(s => s.CurrencyCode).FirstOrDefault(c => c is not null) : null,
+                EstimatedVisitMinutes = 60, TravelMinutesFromPrevious = null,
+                UserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim()
+            };
+            var index = start is { } time
+                ? stops.FindLastIndex(s => s.StartTimeLocal is { } other ? other <= time : s.TimeSlot <= added.TimeSlot) + 1
+                : stops.Count;
+            stops.Insert(index, added);
+            return NewVersion(id, plan, day with { Stops = stops.Select((s, i) => s with { SortOrder = i + 1 }).ToArray() });
+        }
+    }
+
     public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default)
     {
         await PauseAsync(cancellationToken);
@@ -529,6 +587,7 @@ public sealed class FakeTripsApi : ITripsApi
         StayAddress = request.StayAddress,
         ArrivalTimeLocal = request.ArrivalTimeLocal,
         DepartureTimeLocal = request.DepartureTimeLocal,
+        MustSeePlaces = StayRules.CleanPlaces(request.MustSeePlaces),
         CreatedAtUtc = createdAtUtc,
         UpdatedAtUtc = updatedAtUtc
     };

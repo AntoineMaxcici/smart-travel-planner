@@ -61,6 +61,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(t => t.Notes).HasMaxLength(2000);
             e.Property(t => t.StayAddress).HasMaxLength(200);
+            e.Property(t => t.MustSeePlaces).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
 
             // Deleting a user deletes their trips
             e.HasOne(t => t.User)
