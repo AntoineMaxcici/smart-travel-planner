@@ -19,6 +19,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<UserSavedPlace> UserSavedPlaces => Set<UserSavedPlace>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
+    public DbSet<TripMember> TripMembers => Set<TripMember>();
+    public DbSet<TripInvite> TripInvites => Set<TripInvite>();
 
     // The interests users pick from when creating a trip (GET /api/interests). IDs are fixed so the
     // app and tests can rely on them; add new ones with the next ID and a new migration.
@@ -72,6 +74,25 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
 
             e.ToTable(tb => tb.HasCheckConstraint(
                 "CK_Trips_EndDate_After_StartDate", "\"EndDate\" >= \"StartDate\""));
+        });
+
+        builder.Entity<TripMember>(e =>
+        {
+            e.HasKey(m => new { m.TripId, m.UserId });
+            e.HasIndex(m => m.UserId);
+            e.Property(m => m.Role).HasConversion<string>().HasMaxLength(20);
+            // Deleting the trip or the friend's account takes them off the trip
+            e.HasOne(m => m.Trip).WithMany(t => t.Members).HasForeignKey(m => m.TripId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<TripInvite>(e =>
+        {
+            // Base64 of a SHA-256 hash: 44 characters.
+            e.Property(i => i.CodeHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(i => i.CodeHash).IsUnique();
+            e.Property(i => i.Role).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(i => i.Trip).WithMany(t => t.Invites).HasForeignKey(i => i.TripId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<TripExpense>(e =>

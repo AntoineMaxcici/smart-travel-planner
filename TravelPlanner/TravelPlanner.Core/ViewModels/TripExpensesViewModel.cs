@@ -38,6 +38,9 @@ public sealed partial class TripExpensesViewModel(ITripsApi api, TimeProvider cl
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddCommand), nameof(DeleteCommand))]
     private bool isBusy;
+    /// <summary>False for a friend who can only view the trip: they see the expenses but don't add or delete any.</summary>
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddCommand), nameof(DeleteCommand))]
+    private bool canEdit = true;
 
     // The add panel.
     [ObservableProperty]
@@ -147,6 +150,7 @@ public sealed partial class TripExpensesViewModel(ITripsApi api, TimeProvider cl
     [RelayCommand]
     private void StartAdd()
     {
+        if (!CanEdit) return;
         var planCurrency = estimate.ByCurrency.Select(t => t.CurrencyCode).FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
         var lastCurrency = Items.LastOrDefault()?.Expense.CurrencyCode;
         CurrencyChoices = new[] { lastCurrency, planCurrency, "USD", "EUR", "GBP" }
@@ -174,7 +178,7 @@ public sealed partial class TripExpensesViewModel(ITripsApi api, TimeProvider cl
     private string DayLabel(DateOnly date) =>
         $"Day {date.DayNumber - startDate.DayNumber + 1}, {date.ToString("ddd d MMM", CultureInfo.CurrentCulture)}";
 
-    private bool CanChange() => !IsBusy;
+    private bool CanChange() => !IsBusy && CanEdit;
 
     [RelayCommand(CanExecute = nameof(CanChange))]
     private async Task AddAsync(CancellationToken cancellationToken)

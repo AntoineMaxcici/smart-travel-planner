@@ -24,14 +24,25 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     private string UserId => User.FindFirstValue(JwtRegisteredClaimNames.Sub)
         ?? throw new InvalidOperationException("The access token has no subject claim.");
 
-    private IQueryable<Trip> MyTrips => database.Trips.Where(t => t.UserId == UserId);
+    // The trip's owner once an action has checked access (a shared trip's queries run as its owner), else the user.
+    private TripAccess? access;
+    private string OwnerId => access?.OwnerId ?? UserId;
+    private IQueryable<Trip> MyTrips => database.Trips.Where(t => t.UserId == OwnerId);
+
+    /// <summary>Checks the user's part in the trip; null means go ahead, anything else is the answer to give.</summary>
+    private async Task<ActionResult?> DenyAsync(int id, TripRole needed, CancellationToken cancellationToken)
+    {
+        access = await TripAccess.FindAsync(database, id, UserId, cancellationToken);
+        return TripAccess.Deny(access, needed);
+    }
 
     [HttpPost("{id:int}/generate")]
     [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
     public async Task<IActionResult> Generate(int id, [FromServices] TripGenerationService generation,
         CancellationToken cancellationToken)
     {
-        var result = await generation.GenerateAsync(id, UserId, cancellationToken);
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
+        var result = await generation.GenerateAsync(id, OwnerId, cancellationToken);
         return StatusCode(result.StatusCode, result.Body);
     }
 
@@ -42,21 +53,26 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<IActionResult> ReplanDay(int id, int dayNumber, ReplanDayRequest? request,
         [FromServices] TripGenerationService generation, CancellationToken cancellationToken)
     {
-        var result = await generation.GenerateAsync(id, UserId, cancellationToken, replan: new DayReplan(dayNumber, request?.Note));
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
+        var result = await generation.GenerateAsync(id, OwnerId, cancellationToken, replan: new DayReplan(dayNumber, request?.Note));
         return StatusCode(result.StatusCode, result.Body);
     }
 
     // Up to three hotels near the planned stops, matching the budget, for a trip with no place to stay yet.
     [HttpGet("{id:int}/stay-suggestions")]
     public async Task<ActionResult<StaySuggestionsDto>> StaySuggestions(int id, [FromServices] Places.StaySuggestions suggestions,
-        CancellationToken cancellationToken) =>
-        await suggestions.SuggestAsync(id, UserId, cancellationToken) is { } result ? result : TripNotFound();
+        CancellationToken cancellationToken)
+    {
+        if (await DenyAsync(id, TripRole.Viewer, cancellationToken) is { } denied) return denied;
+        return await suggestions.SuggestAsync(id, OwnerId, cancellationToken) is { } result ? result : TripNotFound();
+    }
 
     // Removes one stop from the current plan, as a new version (Plan history can bring it back).
     [HttpDelete("{id:int}/itinerary/days/{dayNumber:int}/stops/{sortOrder:int}")]
     public async Task<ActionResult<TripItineraryDto>> RemoveStop(int id, int dayNumber, int sortOrder,
         CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
         await RecoverInterruptedAsync(cancellationToken);
         // The trip row lock (also taken by generation, saving and restoring) keeps the current version from changing meanwhile.
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -91,6 +107,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<TripItineraryDto>> EditStop(int id, int dayNumber, int sortOrder, EditStopRequest request,
         CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
         await RecoverInterruptedAsync(cancellationToken);
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: true, cancellationToken);
@@ -138,6 +155,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<TripItineraryDto>> MoveStop(int id, int dayNumber, int sortOrder, MoveStopRequest request,
         CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
         if (request.Offset is not (-1 or 1)) return BadRequest(new ApiError("A stop moves one place at a time."));
         await RecoverInterruptedAsync(cancellationToken);
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -194,6 +212,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<TripItineraryDto>> AddStop(int id, int dayNumber, AddStopRequest request,
         [FromServices] Places.StopLookup lookup, CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
         await RecoverInterruptedAsync(cancellationToken);
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: true, cancellationToken);
@@ -254,7 +273,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpGet("{id:int}/itinerary")]
     public async Task<ActionResult<TripItineraryDto>> GetItinerary(int id, CancellationToken cancellationToken)
     {
-        if (!await MyTrips.AnyAsync(t => t.Id == id, cancellationToken)) return TripNotFound();
+        if (await DenyAsync(id, TripRole.Viewer, cancellationToken) is { } denied) return denied;
         var itinerary = await CurrentItinerary(id).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         return itinerary is null ? NotFound(new ApiError(NoItineraryMessage)) : itinerary.ToDto();
     }
@@ -263,6 +282,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpPost("{id:int}/itinerary/save")]
     public async Task<ActionResult<TripItineraryDto>> SaveItinerary(int id, CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
         await RecoverInterruptedAsync(cancellationToken);
         // The trip row lock (also taken by generation) stops a new revision replacing the one being saved.
         await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -290,6 +310,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<IReadOnlyList<ItineraryRevisionDto>>> ListItineraries(int id,
         CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Viewer, cancellationToken) is { } denied) return denied;
         var trip = await MyTrips.AsNoTracking().Select(t => new { t.Id, t.StartDate, t.EndDate, t.DestinationName, t.DestinationCountryCode })
             .SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (trip is null) return TripNotFound();
@@ -315,6 +336,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     public async Task<ActionResult<TripItineraryDto>> RestoreItinerary(int id, int itineraryId,
         CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
         // A trip left on Generating by a restart can be restored to an earlier version.
         await RecoverInterruptedAsync(cancellationToken);
         // The trip row lock (also taken by generation and saving) keeps the current version from changing meanwhile.
@@ -375,7 +397,9 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         await RecoverInterruptedAsync(cancellationToken);
-        var trips = MyTrips.AsNoTracking();
+        var me = UserId;
+        // The user's own trips and the ones friends shared with them.
+        var trips = database.Trips.AsNoTracking().Where(t => t.UserId == me || t.Members.Any(m => m.UserId == me));
         var total = await trips.CountAsync(cancellationToken);
         var items = await trips
             .OrderByDescending(t => t.StartDate).ThenByDescending(t => t.Id)
@@ -390,7 +414,9 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
                 BudgetLevel = t.BudgetLevel.ToDto(),
                 Status = t.Status.ToDto(),
                 Interests = t.TripInterests.OrderBy(ti => ti.InterestId).Select(ti => ti.Interest.Name).ToList(),
-                UpdatedAtUtc = t.UpdatedAtUtc
+                UpdatedAtUtc = t.UpdatedAtUtc,
+                Role = t.UserId == me ? TripRole.Owner : t.Members.Where(m => m.UserId == me).Select(m => m.Role).First(),
+                OwnerName = t.UserId == me ? null : t.User.DisplayName ?? t.User.UserName
             })
             .ToListAsync(cancellationToken);
         return new PagedResult<TripSummaryDto> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
@@ -399,9 +425,10 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpGet("{id:int}")]
     public async Task<ActionResult<TripDetailDto>> Get(int id, CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Viewer, cancellationToken) is { } denied) return denied;
         await RecoverInterruptedAsync(cancellationToken);
         var trip = await LoadAsync(id, tracked: false, cancellationToken);
-        return trip is null ? TripNotFound() : trip.ToDetailDto();
+        return trip is null ? TripNotFound() : trip.ToDetailDto() with { Role = access!.Role, OwnerName = access.OwnerName };
     }
 
     [HttpPost]
@@ -428,6 +455,8 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
         [FromServices] TripGenerationService generation, CancellationToken cancellationToken,
         [FromQuery] bool regenerate = true)
     {
+        // The trip's details (destination, dates, interests, stay) are the owner's; friends change the plan.
+        if (await DenyAsync(id, TripRole.Owner, cancellationToken) is { } denied) return denied;
         if (regenerate)
         {
             var result = await generation.GenerateAsync(id, UserId, cancellationToken, request);
@@ -461,6 +490,7 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
+        if (await DenyAsync(id, TripRole.Owner, cancellationToken) is { } denied) return denied;
         await RecoverInterruptedAsync(cancellationToken);
         var deleted = await MyTrips.Where(t => t.Id == id && t.Status != TripStatus.Generating).ExecuteDeleteAsync(cancellationToken);
         if (deleted == 0 && await MyTrips.AnyAsync(t => t.Id == id, cancellationToken))
@@ -470,12 +500,12 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
 
     // Frees this user's trips whose generation was cut off by an API restart (see InterruptedGenerations).
     private Task RecoverInterruptedAsync(CancellationToken cancellationToken) =>
-        InterruptedGenerations.RecoverAsync(database, clock, UserId, cancellationToken);
+        InterruptedGenerations.RecoverAsync(database, clock, OwnerId, cancellationToken);
 
     private Task<Trip?> LoadAsync(int id, bool tracked, CancellationToken cancellationToken)
     {
         var source = tracked ? database.Trips.FromSqlInterpolated(
-            $"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} AND \"UserId\" = {UserId} FOR UPDATE") : MyTrips;
+            $"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} AND \"UserId\" = {OwnerId} FOR UPDATE") : MyTrips;
         var query = source.Include(t => t.TripInterests).ThenInclude(ti => ti.Interest).Where(t => t.Id == id);
         return (tracked ? query : query.AsNoTracking()).SingleOrDefaultAsync(cancellationToken);
     }

@@ -313,9 +313,29 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
 /// </summary>
 public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
     IWeatherService? weather = null, IShareService? share = null, ICurrencyRates? rates = null, IAppPreferences? preferences = null,
-    IReminderScheduler? reminders = null)
+    IReminderScheduler? reminders = null, TripInviteAddress? inviteAddress = null, IDialogService? dialogs = null)
     : ObservableObject
 {
+    /// <summary>"Friends": who is on the trip, invites, and leaving a shared trip.</summary>
+    public TripFriendsViewModel Friends { get; } = new(api, navigation, share, inviteAddress, dialogs, reminders);
+    /// <summary>The people on the trip being loaded after it shows, so tests can wait for them.</summary>
+    public Task FriendsLoad { get; private set; } = Task.CompletedTask;
+
+    // The traveller's part in this trip: friends it was shared with view it, or change the plan too.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOwner), nameof(CanEditPlan), nameof(SharedText), nameof(HasSharedText),
+        nameof(CanReplanSelectedDay), nameof(ShowReplanButton)),
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
+    private TripRole role = TripRole.Owner;
+    private string? sharedBy;
+    public bool IsOwner => Role == TripRole.Owner;
+    public bool CanEditPlan => Role.CanEditPlan();
+    public string SharedText => Role switch
+    {
+        TripRole.Owner => "",
+        TripRole.Editor => $"Shared by {sharedBy ?? "a friend"} · you can change the plan",
+        _ => $"Shared by {sharedBy ?? "a friend"} · view only"
+    };
+    public bool HasSharedText => SharedText.Length > 0;
     /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
     public Task WeatherLoad { get; private set; } = Task.CompletedTask;
 
@@ -426,7 +446,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public bool HasPlanChangeError => !string.IsNullOrWhiteSpace(PlanChangeError);
     public bool CanUndoPlanChange => UndoItineraryId is not null;
     /// <summary>Days that have already passed can't be planned again.</summary>
-    public bool CanReplanSelectedDay => SelectedDay is { } day && day.Day.ItineraryDate >= Today;
+    public bool CanReplanSelectedDay => CanEditPlan && SelectedDay is { } day && day.Day.ItineraryDate >= Today;
     public bool ShowReplanButton => CanReplanSelectedDay && !IsReplanOpen && !IsChangingPlan;
     public string ReplanBusyText => isReplanningDay
         ? $"Planning {SelectedDay?.Label ?? "this day"} again… This usually takes 10 to 30 seconds." : "Updating your plan…";
@@ -438,7 +458,9 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         OnPropertyChanged(nameof(ShowReplanButton));
     }
 
-    private bool CanChangePlan() => HasItinerary && !IsChangingPlan && !IsGenerating && !IsSaving;
+    private bool CanChangePlan() => CanEditPlan && HasItinerary && !IsChangingPlan && !IsGenerating && !IsSaving;
+    // Choosing a hotel saves it as the trip's place to stay: the trip's details are the owner's.
+    private bool CanChooseStay() => IsOwner && CanChangePlan();
 
     /// <summary>Takes a stop out of its day. The old version stays in Plan history, and Undo brings it straight back.</summary>
     [RelayCommand(CanExecute = nameof(CanChangePlan))]
@@ -756,6 +778,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
             StayLoad = LoadStayChoicesAsync(cancellationToken);
             ExpensesLoad = Expenses.LoadAsync(TripId, trip.StartDate, trip.EndDate, TripBudget, cancellationToken);
+            FriendsLoad = Friends.LoadAsync(TripId, trip.DestinationName, trip.Role, cancellationToken);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
@@ -788,7 +811,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     {
         StayChoices.Clear();
         OnPropertyChanged(nameof(HasStayChoices));
-        if (HasStay || !HasItinerary) return;
+        if (HasStay || !HasItinerary || !IsOwner) return;
         try
         {
             var suggestions = await api.GetStaySuggestionsAsync(TripId, cancellationToken);
@@ -802,10 +825,10 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     }
 
     /// <summary>"Choose": saves the hotel as the trip's place to stay and plans the trip again around it.</summary>
-    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    [RelayCommand(CanExecute = nameof(CanChooseStay))]
     private async Task ChooseStayAsync(HotelCardViewModel? hotel, CancellationToken cancellationToken)
     {
-        if (hotel is null || loadedTrip is not { } trip || !CanChangePlan()) return;
+        if (hotel is null || loadedTrip is not { } trip || !CanChooseStay()) return;
         IsGenerating = true;
         StayChoiceError = null;
         GenerationError = null;
@@ -843,6 +866,11 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private void ShowTravelDetails(TripDetailDto trip)
     {
         loadedTrip = trip;
+        sharedBy = trip.OwnerName;
+        Role = trip.Role;
+        OnPropertyChanged(nameof(SharedText));
+        OnPropertyChanged(nameof(HasSharedText));
+        Expenses.CanEdit = CanEditPlan;
         StayAddress = string.IsNullOrWhiteSpace(trip.StayAddress) ? null : trip.StayAddress.Trim();
         OnPropertyChanged(nameof(HasStay));
         var parts = new List<string>();
@@ -858,7 +886,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         SelectedDay = day;
     }
 
-    private bool CanSave() => HasItinerary && !IsSaved && !IsSaving && !IsGenerating;
+    private bool CanSave() => CanEditPlan && HasItinerary && !IsSaved && !IsSaving && !IsGenerating;
 
     /// <summary>Keeps the generated plan: the draft becomes a saved itinerary.</summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -886,7 +914,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         }
     }
 
-    private bool CanGenerate() => !IsGenerating && Header is not null;
+    private bool CanGenerate() => CanEditPlan && !IsGenerating && Header is not null;
 
     /// <summary>Plans a trip that has no itinerary yet. Also the Retry button after a failed generation.</summary>
     [RelayCommand(CanExecute = nameof(CanGenerate))]
@@ -913,7 +941,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [RelayCommand]
     private Task BackAsync() => navigation.GoBackAsync();
 
-    private bool CanEditTrip() => Header is not null && !IsGenerating && !IsSaving;
+    private bool CanEditTrip() => IsOwner && Header is not null && !IsGenerating && !IsSaving;
 
     /// <summary>Opens Edit Trip. The page reloads this trip when it appears again.</summary>
     [RelayCommand(CanExecute = nameof(CanEditTrip))]

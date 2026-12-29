@@ -814,6 +814,66 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.ToTable("TripInterests");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripInvite", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("TripInvites");
+                });
+
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripMember", b =>
+                {
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("TripId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("TripMembers");
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.UserSavedPlace", b =>
                 {
                     b.Property<int>("Id")
@@ -1015,6 +1075,36 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.Navigation("Trip");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripInvite", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
+                        .WithMany("Invites")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripMember", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
+                        .WithMany("Members")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TravelPlanner.Api.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.UserSavedPlace", b =>
                 {
                     b.HasOne("TravelPlanner.Api.Data.Entities.Place", "Place")
@@ -1067,7 +1157,11 @@ namespace TravelPlanner.Api.Data.Migrations
 
                     b.Navigation("GenerationRuns");
 
+                    b.Navigation("Invites");
+
                     b.Navigation("Itineraries");
+
+                    b.Navigation("Members");
 
                     b.Navigation("TripInterests");
                 });
