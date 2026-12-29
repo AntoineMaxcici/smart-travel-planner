@@ -25,6 +25,26 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<PagedResult<TripSummaryDto>>(response, cancellationToken);
     }
 
+    public async Task<PagedResult<TripSummaryDto>> GetTripsAsync(TripListQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.PageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.PageSize, MaximumPageSize);
+        var url = new System.Text.StringBuilder($"api/trips?page={query.Page}&pageSize={query.PageSize}");
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            if (search.Length > TripListFilter.MaximumSearchLength) search = search[..TripListFilter.MaximumSearchLength];
+            url.Append("&search=").Append(Uri.EscapeDataString(search));
+        }
+        if (TripListFilter.ToQueryValue(query.When) is { } when) url.Append("&when=").Append(when);
+        if (query.Today is { } today) url.Append("&today=").Append(today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        using var response = await client.GetAsync(url.ToString(), cancellationToken);
+        await EnsureSuccessAsync(response, "Your trips couldn't be loaded. Please try again.", cancellationToken);
+        return await ReadAsync<PagedResult<TripSummaryDto>>(response, cancellationToken);
+    }
+
     public async Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default)
     {
         using var response = await client.GetAsync($"api/trips/{id}", cancellationToken);

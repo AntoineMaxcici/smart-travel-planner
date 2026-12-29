@@ -6,38 +6,82 @@ using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Core.ViewModels;
 
-/// <summary>The page users see after signing in: their trips, newest start date first.</summary>
+/// <summary>
+/// The page users see after signing in: their trips, newest start date first. A search box narrows the list to the
+/// destinations containing its text as the user types, and Upcoming · Past · All chips filter by date (past means the
+/// trip's end date is before today). The API does the filtering, so trips beyond the first page are found too.
+/// </summary>
 public partial class MyTripsViewModel(ITripsApi api, ISessionService session, INavigationService navigation,
     IDialogService dialogs, TimeProvider clock) : ObservableObject
 {
     public const int PageSize = 20;
     private int loadedPages;
     private int totalCount;
+    // The header's "N trips · N upcoming", from the last load without a search or filter.
+    private int allTripsCount;
+    private int upcomingCount;
+    // What the list on screen was loaded with, so the empty message names the search that found nothing.
+    private TripListQuery shownQuery = new();
+    private CancellationTokenSource? searchDelay;
+    private bool reloadPending;
+
+    /// <summary>How long typing must pause before the list is searched again.</summary>
+    public TimeSpan SearchDelay { get; set; } = TimeSpan.FromMilliseconds(350);
 
     public ObservableCollection<TripCardViewModel> Trips { get; } = [];
 
     public string Greeting => $"Hi, {FirstName(session.User?.DisplayName) ?? "traveler"}";
     public string? Email => session.User?.Email;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(ShowEmptyState), nameof(ShowInitialLoading)),
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotBusy), nameof(ShowEmptyState), nameof(ShowNoMatches), nameof(ShowInitialLoading)),
      NotifyCanExecuteChangedFor(nameof(LoadCommand), nameof(LoadMoreCommand), nameof(NewTripCommand),
         nameof(DeleteTripCommand), nameof(SignOutCommand))]
     private bool isBusy;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowInitialLoading))]
     private bool isRefreshing;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError), nameof(ShowEmptyState))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError), nameof(ShowEmptyState), nameof(ShowNoMatches))]
     private string? errorMessage;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEmptyState), nameof(ShowNoMatches))]
     private bool hasLoaded;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSearchText))]
+    private string searchText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAllSelected), nameof(IsUpcomingSelected), nameof(IsPastSelected))]
+    private TripTimeFilter selectedFilter = TripTimeFilter.All;
 
     public bool IsNotBusy => !IsBusy;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasMore => Trips.Count < totalCount;
     /// <summary>The full-page spinner, shown only while the list is still empty (pull-to-refresh has its own).</summary>
     public bool ShowInitialLoading => IsBusy && !IsRefreshing && Trips.Count == 0;
-    public bool ShowEmptyState => HasLoaded && !IsBusy && !HasError && Trips.Count == 0;
-    public string TripCountText => totalCount == 1 ? "1 trip" : $"{totalCount} trips";
-    public int UpcomingCount => Trips.Count(trip => trip.IsUpcoming);
+    /// <summary>"No trips yet": the user has no trips at all.</summary>
+    public bool ShowEmptyState => HasLoaded && !IsBusy && !HasError && Trips.Count == 0 && !shownQuery.IsFiltered;
+    /// <summary>"No trips match 'Rome'": a search or filter found nothing.</summary>
+    public bool ShowNoMatches => HasLoaded && !IsBusy && !HasError && Trips.Count == 0 && shownQuery.IsFiltered;
+    public string TripCountText => allTripsCount == 1 ? "1 trip" : $"{allTripsCount} trips";
+    public int UpcomingCount => upcomingCount;
+    /// <summary>The search box and chips, once there is something to search (or a search is showing).</summary>
+    public bool ShowFilters => allTripsCount > 0 || shownQuery.IsFiltered;
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+    public bool IsAllSelected => SelectedFilter == TripTimeFilter.All;
+    public bool IsUpcomingSelected => SelectedFilter == TripTimeFilter.Upcoming;
+    public bool IsPastSelected => SelectedFilter == TripTimeFilter.Past;
+
+    public string NoMatchesText
+    {
+        get
+        {
+            var search = shownQuery.Search?.Trim();
+            var kind = shownQuery.When switch { TripTimeFilter.Upcoming => "upcoming trips", TripTimeFilter.Past => "past trips", _ => "trips" };
+            if (!string.IsNullOrEmpty(search)) return $"No {kind} match '{search}'";
+            return shownQuery.When == TripTimeFilter.Past ? "No past trips yet" : "No upcoming trips";
+        }
+    }
+
+    public string NoMatchesHint => !string.IsNullOrWhiteSpace(shownQuery.Search)
+        ? "Check the spelling, or search for another destination."
+        : shownQuery.When == TripTimeFilter.Past
+            ? "Trips show up here once their last day has passed."
+            : "Plan a new trip, or look at your past ones.";
 
     private bool CanRun() => !IsBusy;
     private bool CanLoadMore() => !IsBusy && HasMore;
@@ -51,11 +95,18 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         ErrorMessage = null;
         try
         {
-            var page = await api.GetTripsAsync(1, PageSize, cancellationToken);
+            var query = CurrentQuery(1);
+            var page = await api.GetTripsAsync(query, cancellationToken);
             Trips.Clear();
-            Append(page.Items);
+            Append(page.Items, query);
             loadedPages = 1;
             totalCount = page.TotalCount;
+            shownQuery = query;
+            if (!query.IsFiltered)
+            {
+                allTripsCount = page.TotalCount;
+                upcomingCount = Trips.Count(trip => trip.IsUpcoming);
+            }
             HasLoaded = true;
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
@@ -65,6 +116,12 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
             IsBusy = false;
             IsRefreshing = false;
             NotifyListChanged();
+        }
+        // The search or filter changed while this load was running: show the newest one.
+        if (reloadPending)
+        {
+            reloadPending = false;
+            await LoadAsync(cancellationToken);
         }
     }
 
@@ -76,9 +133,10 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         ErrorMessage = null;
         try
         {
-            var page = await api.GetTripsAsync(loadedPages + 1, PageSize, cancellationToken);
+            var query = shownQuery with { Page = loadedPages + 1 };
+            var page = await api.GetTripsAsync(query, cancellationToken);
             // Skip trips already shown, in case one was added since the first page loaded.
-            Append(page.Items.Where(item => Trips.All(shown => shown.Id != item.Id)));
+            Append(page.Items.Where(item => Trips.All(shown => shown.Id != item.Id)), query);
             loadedPages = page.Page;
             totalCount = page.TotalCount;
         }
@@ -121,6 +179,8 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
             await api.DeleteTripAsync(trip.Id);
             Trips.Remove(trip);
             totalCount = Math.Max(0, totalCount - 1);
+            allTripsCount = Math.Max(0, allTripsCount - 1);
+            if (trip.IsUpcoming) upcomingCount = Math.Max(0, upcomingCount - 1);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (Exception ex) when (IsExpected(ex)) { ErrorMessage = Describe(ex, "This trip couldn't be deleted."); }
@@ -129,6 +189,49 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
             IsBusy = false;
             NotifyListChanged();
         }
+    }
+
+    /// <summary>Upcoming, Past or All; the list reloads at once.</summary>
+    [RelayCommand]
+    private Task SelectFilterAsync(TripTimeFilter filter)
+    {
+        if (filter == SelectedFilter) return Task.CompletedTask;
+        SelectedFilter = filter;
+        return ApplyFiltersAsync();
+    }
+
+    /// <summary>Empties the search box and goes back to All trips.</summary>
+    [RelayCommand]
+    private Task ClearFiltersAsync()
+    {
+        SelectedFilter = TripTimeFilter.All;
+        SearchText = "";
+        return ApplyFiltersAsync();
+    }
+
+    /// <summary>Reloads the list for the current search and filter now, without waiting for typing to pause.</summary>
+    public Task ApplyFiltersAsync()
+    {
+        searchDelay?.Cancel();
+        if (IsBusy)
+        {
+            reloadPending = true;
+            return Task.CompletedTask;
+        }
+        return LoadAsync(CancellationToken.None);
+    }
+
+    // Typing searches again once the user pauses for SearchDelay.
+    partial void OnSearchTextChanged(string value) => _ = SearchAfterPauseAsync();
+
+    private async Task SearchAfterPauseAsync()
+    {
+        searchDelay?.Cancel();
+        var pause = searchDelay = new CancellationTokenSource();
+        try { await Task.Delay(SearchDelay, clock, pause.Token); }
+        catch (OperationCanceledException) { return; }
+        if (pause.IsCancellationRequested || (SearchText.Trim() == (shownQuery.Search ?? "").Trim() && HasLoaded)) return;
+        await ApplyFiltersAsync();
     }
 
     [RelayCommand(CanExecute = nameof(CanRun))]
@@ -142,16 +245,29 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         finally { IsBusy = false; }
     }
 
-    private void Append(IEnumerable<TripSummaryDto> items)
+    private TripListQuery CurrentQuery(int page)
     {
-        var today = TripRules.LocalToday(clock);
-        foreach (var item in items) Trips.Add(new TripCardViewModel(item, today));
+        var search = SearchText.Trim();
+        if (search.Length > TripListFilter.MaximumSearchLength) search = search[..TripListFilter.MaximumSearchLength];
+        return new TripListQuery(page, PageSize, search.Length == 0 ? null : search, SelectedFilter, TripRules.LocalToday(clock));
+    }
+
+    // Applies the filter here too, so a server that ignores search= still shows only matching trips.
+    private void Append(IEnumerable<TripSummaryDto> items, TripListQuery query)
+    {
+        var today = query.Today ?? TripRules.LocalToday(clock);
+        foreach (var item in items.Where(item => TripListFilter.Matches(item, query.Search, query.When, today)))
+            Trips.Add(new TripCardViewModel(item, today));
     }
 
     private void NotifyListChanged()
     {
         OnPropertyChanged(nameof(HasMore));
         OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(ShowNoMatches));
+        OnPropertyChanged(nameof(NoMatchesText));
+        OnPropertyChanged(nameof(NoMatchesHint));
+        OnPropertyChanged(nameof(ShowFilters));
         OnPropertyChanged(nameof(ShowInitialLoading));
         OnPropertyChanged(nameof(TripCountText));
         OnPropertyChanged(nameof(UpcomingCount));

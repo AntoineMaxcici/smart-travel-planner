@@ -5,6 +5,14 @@ After signing in, users land on **My Trips** (`MyTripsPage` + `MyTripsViewModel`
 shows the destination, dates, duration, interests, budget, status and a countdown. The page has a floating
 **New trip** button, a **Delete** button on each card that asks for confirmation first, and **Sign out**.
 
+**Search and filter.** Above the list, a search box narrows My Trips to the destinations containing what you type (any
+case), once typing pauses for about a third of a second. The **Upcoming · Past · All** chips filter by date: past means
+the trip's end date is before today, so a trip ending today is still upcoming. Both combine, and the API does the
+filtering (`GET /api/trips?search=rome&when=upcoming&today=2026-12-29`; `today` is the phone's local date), so trips
+beyond the first page are found too. When nothing matches, the page says so ("No trips match 'Rome'", "No past trips
+yet") with a **Show all trips** button, instead of the "No trips yet" card for new users. The header's trip and
+upcoming counts always count every trip.
+
 **New Trip** (`NewTripPage` + `NewTripViewModel`) has a destination entry, start and end DatePickers, interest chips
 loaded from `GET /api/interests`, and a budget Picker. It checks the same rules as the API before sending
 (`TripRequest` validation, no start date in the past, at most 14 days, at least one interest). **Create trip** then:

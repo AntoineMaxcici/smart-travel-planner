@@ -77,6 +77,28 @@ public sealed class FakeTripsApi : ITripsApi
         }
     }
 
+    public async Task<PagedResult<TripSummaryDto>> GetTripsAsync(TripListQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.Page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.PageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.PageSize, TripsApi.MaximumPageSize);
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var today = query.Today ?? Today;
+            var matching = trips.Select(ToSummary).Where(t => TripListFilter.Matches(t, query.Search, query.When, today))
+                .OrderByDescending(t => t.StartDate).ThenByDescending(t => t.Id).ToList();
+            return new PagedResult<TripSummaryDto>
+            {
+                Items = matching.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList(),
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = matching.Count
+            };
+        }
+    }
+
     public async Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default)
     {
         await PauseAsync(cancellationToken);
