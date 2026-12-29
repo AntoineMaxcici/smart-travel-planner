@@ -49,6 +49,7 @@ public static class TripMapping
         StayAddress = trip.StayAddress,
         ArrivalTimeLocal = trip.ArrivalTimeLocal,
         DepartureTimeLocal = trip.DepartureTimeLocal,
+        MustSeePlaces = trip.MustSeePlaces.ToArray(),
         CreatedAtUtc = trip.CreatedAtUtc,
         UpdatedAtUtc = trip.UpdatedAtUtc
     };
@@ -103,5 +104,6 @@ public static class TripMapping
             ? null : string.Join(' ', request.StayAddress.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         trip.ArrivalTimeLocal = request.ArrivalTimeLocal;
         trip.DepartureTimeLocal = request.DepartureTimeLocal;
+        trip.MustSeePlaces = StayRules.CleanPlaces(request.MustSeePlaces).ToList();
     }
 }

@@ -12,7 +12,7 @@ namespace TravelPlanner.Core.ViewModels;
 /// trip's end date is before today). The API does the filtering, so trips beyond the first page are found too.
 /// </summary>
 public partial class MyTripsViewModel(ITripsApi api, ISessionService session, INavigationService navigation,
-    IDialogService dialogs, TimeProvider clock) : ObservableObject
+    IDialogService dialogs, TimeProvider clock, IReminderScheduler? reminders = null) : ObservableObject
 {
     public const int PageSize = 20;
     private int loadedPages;
@@ -164,26 +164,84 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
         await navigation.GoToTripAsync(trip.Id);
     }
 
+    // "Join a trip": paste a friend's invite code or link.
+    [ObservableProperty]
+    private bool isJoinOpen;
+    [ObservableProperty]
+    private string joinCode = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasJoinError))]
+    private string? joinError;
+    public bool HasJoinError => !string.IsNullOrWhiteSpace(JoinError);
+
+    [RelayCommand]
+    private void OpenJoin()
+    {
+        JoinCode = "";
+        JoinError = null;
+        IsJoinOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseJoin()
+    {
+        IsJoinOpen = false;
+        JoinError = null;
+    }
+
+    /// <summary>Joins the trip of the pasted code and opens it.</summary>
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task JoinAsync(CancellationToken cancellationToken)
+    {
+        if (IsBusy) return;
+        if (TripSharing.ReadCode(JoinCode) is null)
+        {
+            JoinError = "Paste the invite code (16 letters and numbers) or the whole link your friend sent.";
+            return;
+        }
+        IsBusy = true;
+        JoinError = null;
+        JoinedTripDto? joined = null;
+        try { joined = await api.AcceptInviteAsync(JoinCode, cancellationToken); }
+        catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
+        catch (Exception ex) when (IsExpected(ex)) { JoinError = Describe(ex, "Joining the trip."); }
+        finally { IsBusy = false; }
+        if (joined is null) return;
+        IsJoinOpen = false;
+        JoinCode = "";
+        await navigation.GoToTripAsync(joined.TripId);
+    }
+
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task DeleteTripAsync(TripCardViewModel? trip)
     {
         if (IsBusy || trip is null) return;
-        var confirmed = await dialogs.ConfirmAsync("Delete trip?",
-            $"{trip.Destination} ({trip.DateRangeText}) and its itinerary will be deleted. This can't be undone.",
-            "Delete", "Keep trip");
+        var confirmed = trip.IsShared
+            ? await dialogs.ConfirmAsync("Leave trip?",
+                $"You won't see {trip.Destination} ({trip.DateRangeText}) any more. Its owner can invite you again.", "Leave", "Stay")
+            : await dialogs.ConfirmAsync("Delete trip?",
+                $"{trip.Destination} ({trip.DateRangeText}) and its itinerary will be deleted. This can't be undone.",
+                "Delete", "Keep trip");
         if (!confirmed) return;
         IsBusy = true;
         ErrorMessage = null;
         try
         {
-            await api.DeleteTripAsync(trip.Id);
+            // A friend's trip is only left: the owner and the others keep it.
+            if (trip.IsShared) await api.RemoveMemberAsync(trip.Id, "me");
+            else await api.DeleteTripAsync(trip.Id);
+            // A deleted trip reminds about nothing.
+            if (reminders is not null)
+            {
+                try { await reminders.CancelAsync(trip.Id); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            }
             Trips.Remove(trip);
             totalCount = Math.Max(0, totalCount - 1);
             allTripsCount = Math.Max(0, allTripsCount - 1);
             if (trip.IsUpcoming) upcomingCount = Math.Max(0, upcomingCount - 1);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
-        catch (Exception ex) when (IsExpected(ex)) { ErrorMessage = Describe(ex, "This trip couldn't be deleted."); }
+        catch (Exception ex) when (IsExpected(ex)) { ErrorMessage = Describe(ex, trip.IsShared ? "You couldn't leave this trip." : "This trip couldn't be deleted."); }
         finally
         {
             IsBusy = false;

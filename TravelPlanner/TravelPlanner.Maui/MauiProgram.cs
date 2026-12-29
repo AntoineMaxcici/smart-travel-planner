@@ -93,7 +93,16 @@ public static class MauiProgram
         // Forecasts for the Trip page's days, from Open-Meteo (no key). Short timeout: the page doesn't wait for them.
         builder.Services.AddSingleton<IWeatherService>(services => new OpenMeteoWeatherService(
             new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, services.GetRequiredService<TimeProvider>()));
+        // "Next stop" reminders: scheduled on phones, shown while the app runs on Windows.
+        builder.Services.AddSingleton<IReminderScheduler, MauiReminderScheduler>();
+        // Prices in the traveller's own currency too (no key; cached, see OpenExchangeRates).
+        builder.Services.AddSingleton<IAppPreferences, MauiPreferences>();
+        builder.Services.AddSingleton<ICurrencyRates>(services => new OpenExchangeRates(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(8) }, services.GetRequiredService<TimeProvider>()));
+        // "Where to?" suggestions as you type, from Open-Meteo's place search (no key).
+        builder.Services.AddSingleton<IDestinationSearch>(new OpenMeteoDestinationSearch(new HttpClient { Timeout = TimeSpan.FromSeconds(6) }));
         builder.Services.AddSingleton(new TripMapAddress(new Uri(ApiSettings.BaseAddress, "trip-map")));
+        builder.Services.AddSingleton(new TripInviteAddress(new Uri(ApiSettings.BaseAddress, "join/")));
         builder.Services.AddTransient<TripMapViewModel>();
         builder.Services.AddTransient<TripVersionsViewModel>();
         builder.Services.AddTransient<LoginPage>();

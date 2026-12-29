@@ -26,6 +26,7 @@ public static class PlacesServiceRegistration
             .RedactLoggedHeaders(["X-Goog-Api-Key"]);
         services.AddMemoryCache();
         services.AddScoped<StaySuggestions>();
+        services.AddScoped<StopLookup>();
         services.AddScoped<IPlacesEnricher, PlacesEnricher>();
 
         // Free stop photos from Wikipedia; nothing secret, and a failure only means no photo.

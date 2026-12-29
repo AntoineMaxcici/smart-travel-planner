@@ -34,6 +34,9 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
     public ItineraryStopDto Stop { get; } = stop;
     public DateOnly? Date { get; } = date;
     public int Order => Stop.SortOrder;
+    /// <summary>The up and down arrows: not on the first and last stop of the day.</summary>
+    public bool CanMoveUp { get; internal set; }
+    public bool CanMoveDown { get; internal set; }
     public string Name => Stop.DisplayName;
     public ItineraryTimeSlot TimeSlot => Stop.TimeSlot;
     public string TimeSlotText => Stop.TimeSlot.ToString();
@@ -119,6 +122,21 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
     /// <summary>"Free", "$15", "€12.50", "1,500 LBP", or "Cost not available".</summary>
     public string CostText => FormatCost(Stop.EstimatedCost, Stop.CurrencyCode);
 
+    /// <summary>"≈ $13" under the cost, in the traveller's own currency, while the trip's switch is on.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConvertedCost))]
+    private string? convertedCostText;
+    public bool HasConvertedCost => !string.IsNullOrEmpty(ConvertedCostText);
+
+    /// <summary>"≈ $13", "≈ $4.60" or "≈ 1,120,000 LBP": whole numbers from 10 up, like the plan's own prices.</summary>
+    public static string? FormatConverted(decimal? amount, string? fromCurrency, CurrencyConversion? conversion)
+    {
+        if (amount is not > 0 || conversion is null
+            || !string.Equals(fromCurrency, conversion.From, StringComparison.OrdinalIgnoreCase)) return null;
+        var converted = amount.Value * conversion.Rate;
+        converted = decimal.Round(converted, converted >= 10 ? 0 : 2, MidpointRounding.AwayFromZero);
+        return converted <= 0 ? null : "≈ " + FormatCost(converted, conversion.To);
+    }
+
     public static string FormatCost(decimal? amount, string? currency)
     {
         if (amount is null) return "Cost not available";
@@ -188,8 +206,20 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
     public bool HasTheme => Theme is not null;
     public string? Notes => string.IsNullOrWhiteSpace(Day.Notes) ? null : Day.Notes.Trim();
     public bool HasNotes => Notes is not null;
-    public IReadOnlyList<StopCardViewModel> Stops { get; } =
-        day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop, day.ItineraryDate)).ToArray();
+    public IReadOnlyList<StopCardViewModel> Stops { get; } = Cards(day);
+
+    private static StopCardViewModel[] Cards(ItineraryDayDto day)
+    {
+        var cards = day.Stops.OrderBy(stop => stop.SortOrder).Select(stop => new StopCardViewModel(stop, day.ItineraryDate)).ToArray();
+        for (var i = 0; i < cards.Length; i++)
+        {
+            cards[i].CanMoveUp = i > 0;
+            cards[i].CanMoveDown = i < cards.Length - 1;
+        }
+        return cards;
+    }
+    /// <summary>Room for one more of the traveller's own stops.</summary>
+    public bool CanAddStops => Stops.Count < AddStopRequest.MaximumStopsPerDay;
     public string StopCountText => Stops.Count == 1 ? "1 stop" : $"{Stops.Count} stops";
     /// <summary>A day keeps at least one stop, so its last one has no remove button.</summary>
     public bool CanRemoveStops => Stops.Count > 1;
@@ -240,6 +270,11 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
 
     /// <summary>The day's line in the budget view: "€45", "$40 + 1,500 LBP", "Free" or "No prices yet".</summary>
     public string BudgetText => Budget.AmountText;
+
+    /// <summary>"≈ $49" under the day's total, in the traveller's own currency, while the trip's switch is on.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConvertedBudget))]
+    private string? convertedBudgetText;
+    public bool HasConvertedBudget => !string.IsNullOrEmpty(ConvertedBudgetText);
     public string BudgetDetailText => Budget.UnpricedStops == 0 ? StopCountText : $"{StopCountText} · {Budget.UnpricedText}";
 
     /// <summary>This day's share of the most expensive day (0 to 1), for the bar. 0 when the trip mixes currencies.</summary>
@@ -277,8 +312,30 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
 /// A trip without an itinerary yet (or whose generation failed) can be planned from here, with Retry on failure.
 /// </summary>
 public partial class TripViewModel(ITripsApi api, INavigationService navigation, IUrlLauncher launcher, TimeProvider clock,
-    IWeatherService? weather = null, IShareService? share = null) : ObservableObject
+    IWeatherService? weather = null, IShareService? share = null, ICurrencyRates? rates = null, IAppPreferences? preferences = null,
+    IReminderScheduler? reminders = null, TripInviteAddress? inviteAddress = null, IDialogService? dialogs = null)
+    : ObservableObject
 {
+    /// <summary>"Friends": who is on the trip, invites, and leaving a shared trip.</summary>
+    public TripFriendsViewModel Friends { get; } = new(api, navigation, share, inviteAddress, dialogs, reminders);
+    /// <summary>The people on the trip being loaded after it shows, so tests can wait for them.</summary>
+    public Task FriendsLoad { get; private set; } = Task.CompletedTask;
+
+    // The traveller's part in this trip: friends it was shared with view it, or change the plan too.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOwner), nameof(CanEditPlan), nameof(SharedText), nameof(HasSharedText),
+        nameof(CanReplanSelectedDay), nameof(ShowReplanButton)),
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
+    private TripRole role = TripRole.Owner;
+    private string? sharedBy;
+    public bool IsOwner => Role == TripRole.Owner;
+    public bool CanEditPlan => Role.CanEditPlan();
+    public string SharedText => Role switch
+    {
+        TripRole.Owner => "",
+        TripRole.Editor => $"Shared by {sharedBy ?? "a friend"} · you can change the plan",
+        _ => $"Shared by {sharedBy ?? "a friend"} · view only"
+    };
+    public bool HasSharedText => SharedText.Length > 0;
     /// <summary>The forecast being loaded for the plan on screen (finished when there is none), so tests can wait for it.</summary>
     public Task WeatherLoad { get; private set; } = Task.CompletedTask;
 
@@ -297,17 +354,17 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLoadError), nameof(ShowContent), nameof(ShowNoItinerary), nameof(ShowLoading))]
     private string? loadError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasItinerary), nameof(ShowContent), nameof(ShowNoItinerary), nameof(SaveButtonText), nameof(SavedStateText), nameof(IsSaved)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private TripItineraryDto? itinerary;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SaveButtonText), nameof(IsNotSaving)),
-     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private bool isSaving;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveError))]
     private string? saveError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSaveMessage))]
     private string? saveMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowNoItinerary), nameof(ShowGenerateButton)),
-     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(SaveCommand), nameof(EditCommand), nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private bool isGenerating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGenerationError), nameof(ShowGenerateButton))]
     private string? generationError;
@@ -315,7 +372,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private string? mapError;
     // The user's own changes to the plan: removing a stop, replanning the selected day, and undoing the last one.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowReplanButton), nameof(ReplanBusyText), nameof(IsNotChangingPlan)),
-     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand))]
+     NotifyCanExecuteChangedFor(nameof(RemoveStopCommand), nameof(ReplanDayCommand), nameof(UndoPlanChangeCommand), nameof(SaveStopEditCommand), nameof(FixStopHoursCommand), nameof(ChooseStayCommand), nameof(MoveStopUpCommand), nameof(MoveStopDownCommand), nameof(AddStopCommand))]
     private bool isChangingPlan;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPlanChangeMessage))]
     private string? planChangeMessage;
@@ -332,6 +389,13 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBudget), nameof(TripBudgetText), nameof(TripBudgetDetailText), nameof(HasTripBudgetDetail),
      nameof(BudgetNoteText), nameof(HasBudgetNote), nameof(ShowBudgetBars))]
     private CostTotals tripBudget = CostTotals.Empty;
+
+    /// <summary>"What you spent": the expenses card under the budget.</summary>
+    public TripExpensesViewModel Expenses { get; } = new(api, clock);
+    /// <summary>The expenses being loaded after the plan shows, so tests can wait for them.</summary>
+    public Task ExpensesLoad { get; private set; } = Task.CompletedTask;
+
+    partial void OnTripBudgetChanged(CostTotals value) => Expenses.UpdateEstimate(value);
 
     public string Title => Header?.Destination ?? "Trip";
     public IReadOnlyList<StopCardViewModel> Stops => SelectedDay?.Stops ?? [];
@@ -382,7 +446,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     public bool HasPlanChangeError => !string.IsNullOrWhiteSpace(PlanChangeError);
     public bool CanUndoPlanChange => UndoItineraryId is not null;
     /// <summary>Days that have already passed can't be planned again.</summary>
-    public bool CanReplanSelectedDay => SelectedDay is { } day && day.Day.ItineraryDate >= Today;
+    public bool CanReplanSelectedDay => CanEditPlan && SelectedDay is { } day && day.Day.ItineraryDate >= Today;
     public bool ShowReplanButton => CanReplanSelectedDay && !IsReplanOpen && !IsChangingPlan;
     public string ReplanBusyText => isReplanningDay
         ? $"Planning {SelectedDay?.Label ?? "this day"} again… This usually takes 10 to 30 seconds." : "Updating your plan…";
@@ -394,7 +458,9 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         OnPropertyChanged(nameof(ShowReplanButton));
     }
 
-    private bool CanChangePlan() => HasItinerary && !IsChangingPlan && !IsGenerating && !IsSaving;
+    private bool CanChangePlan() => CanEditPlan && HasItinerary && !IsChangingPlan && !IsGenerating && !IsSaving;
+    // Choosing a hotel saves it as the trip's place to stay: the trip's details are the owner's.
+    private bool CanChooseStay() => IsOwner && CanChangePlan();
 
     /// <summary>Takes a stop out of its day. The old version stays in Plan history, and Undo brings it straight back.</summary>
     [RelayCommand(CanExecute = nameof(CanChangePlan))]
@@ -409,6 +475,81 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         }
         await ChangePlanAsync(before, $"Removed {stop.Name} from {day.Label}.",
             () => api.RemoveStopAsync(TripId, day.DayNumber, stop.Order, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>The arrows on a stop card: one place earlier or later in its day, as a new version with Undo.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private Task MoveStopUpAsync(StopCardViewModel? stop, CancellationToken cancellationToken) => MoveStopAsync(stop, -1, cancellationToken);
+
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private Task MoveStopDownAsync(StopCardViewModel? stop, CancellationToken cancellationToken) => MoveStopAsync(stop, 1, cancellationToken);
+
+    private async Task MoveStopAsync(StopCardViewModel? stop, int offset, CancellationToken cancellationToken)
+    {
+        var day = stop is null ? null : Days.FirstOrDefault(d => d.Stops.Contains(stop));
+        if (stop is null || day is null || Itinerary is not { } before || !CanChangePlan()) return;
+        if (offset < 0 ? !stop.CanMoveUp : !stop.CanMoveDown) return;
+        await ChangePlanAsync(before, $"Moved {stop.Name} {(offset < 0 ? "earlier" : "later")}.",
+            () => api.MoveStopAsync(TripId, day.DayNumber, stop.Order, offset, cancellationToken), cancellationToken);
+    }
+
+    public const string NoStopTime = "No set time";
+    /// <summary>"+ Add a stop" under the selected day's stops: a place of the traveller's own, by name.</summary>
+    [ObservableProperty]
+    private bool isAddingStop;
+    [ObservableProperty]
+    private string newStopName = "";
+    [ObservableProperty]
+    private string newStopTimeChoice = NoStopTime;
+    [ObservableProperty]
+    private string newStopNote = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAddStopError))]
+    private string? addStopError;
+    public bool HasAddStopError => !string.IsNullOrWhiteSpace(AddStopError);
+    public IReadOnlyList<string> NewStopTimeChoices { get; } =
+        [NoStopTime, .. Enumerable.Range(24, 72).Select(i => FormatTime(new TimeOnly(i / 4, i % 4 * 15)))];
+
+    [RelayCommand]
+    private void StartAddStop()
+    {
+        if (SelectedDay is null || !CanChangePlan()) return;
+        NewStopName = "";
+        NewStopTimeChoice = NoStopTime;
+        NewStopNote = "";
+        AddStopError = null;
+        PlanChangeError = null;
+        IsAddingStop = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddStop()
+    {
+        IsAddingStop = false;
+        AddStopError = null;
+    }
+
+    /// <summary>Adds the typed place to the selected day; the server finds its address, map pin, hours and photo.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    private async Task AddStopAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedDay is not { } day || Itinerary is not { } before || !CanChangePlan()) return;
+        var name = string.Join(' ', NewStopName.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length < 2) { AddStopError = "Type the name of the place."; return; }
+        if (name.Length > AddStopRequest.MaximumNameLength) { AddStopError = "Keep the name to 200 characters."; return; }
+        if (!day.CanAddStops) { AddStopError = $"A day can have at most {AddStopRequest.MaximumStopsPerDay} stops."; return; }
+        var note = string.IsNullOrWhiteSpace(NewStopNote) ? null : NewStopNote.Trim();
+        if (note?.Length > EditStopRequest.MaximumNoteLength) { AddStopError = "Keep the note to 300 characters."; return; }
+        TimeOnly? start = TimeOnly.TryParseExact(NewStopTimeChoice, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
+        AddStopError = null;
+        await ChangePlanAsync(before, $"Added {name} to {day.Label}.",
+            () => api.AddStopAsync(TripId, day.DayNumber, new AddStopRequest { Name = name, StartTimeLocal = start, Note = note }, cancellationToken),
+            cancellationToken);
+        if (HasPlanChangeError)
+        {
+            AddStopError = PlanChangeError;
+            PlanChangeError = null;
+        }
+        else IsAddingStop = false;
     }
 
     [RelayCommand]
@@ -636,6 +777,8 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             ShowTravelDetails(trip);
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
             StayLoad = LoadStayChoicesAsync(cancellationToken);
+            ExpensesLoad = Expenses.LoadAsync(TripId, trip.StartDate, trip.EndDate, TripBudget, cancellationToken);
+            FriendsLoad = Friends.LoadAsync(TripId, trip.DestinationName, trip.Role, cancellationToken);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
@@ -668,7 +811,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     {
         StayChoices.Clear();
         OnPropertyChanged(nameof(HasStayChoices));
-        if (HasStay || !HasItinerary) return;
+        if (HasStay || !HasItinerary || !IsOwner) return;
         try
         {
             var suggestions = await api.GetStaySuggestionsAsync(TripId, cancellationToken);
@@ -682,10 +825,10 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     }
 
     /// <summary>"Choose": saves the hotel as the trip's place to stay and plans the trip again around it.</summary>
-    [RelayCommand(CanExecute = nameof(CanChangePlan))]
+    [RelayCommand(CanExecute = nameof(CanChooseStay))]
     private async Task ChooseStayAsync(HotelCardViewModel? hotel, CancellationToken cancellationToken)
     {
-        if (hotel is null || loadedTrip is not { } trip || !CanChangePlan()) return;
+        if (hotel is null || loadedTrip is not { } trip || !CanChooseStay()) return;
         IsGenerating = true;
         StayChoiceError = null;
         GenerationError = null;
@@ -723,6 +866,11 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private void ShowTravelDetails(TripDetailDto trip)
     {
         loadedTrip = trip;
+        sharedBy = trip.OwnerName;
+        Role = trip.Role;
+        OnPropertyChanged(nameof(SharedText));
+        OnPropertyChanged(nameof(HasSharedText));
+        Expenses.CanEdit = CanEditPlan;
         StayAddress = string.IsNullOrWhiteSpace(trip.StayAddress) ? null : trip.StayAddress.Trim();
         OnPropertyChanged(nameof(HasStay));
         var parts = new List<string>();
@@ -738,7 +886,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         SelectedDay = day;
     }
 
-    private bool CanSave() => HasItinerary && !IsSaved && !IsSaving && !IsGenerating;
+    private bool CanSave() => CanEditPlan && HasItinerary && !IsSaved && !IsSaving && !IsGenerating;
 
     /// <summary>Keeps the generated plan: the draft becomes a saved itinerary.</summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -766,7 +914,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         }
     }
 
-    private bool CanGenerate() => !IsGenerating && Header is not null;
+    private bool CanGenerate() => CanEditPlan && !IsGenerating && Header is not null;
 
     /// <summary>Plans a trip that has no itinerary yet. Also the Retry button after a failed generation.</summary>
     [RelayCommand(CanExecute = nameof(CanGenerate))]
@@ -793,7 +941,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     [RelayCommand]
     private Task BackAsync() => navigation.GoBackAsync();
 
-    private bool CanEditTrip() => Header is not null && !IsGenerating && !IsSaving;
+    private bool CanEditTrip() => IsOwner && Header is not null && !IsGenerating && !IsSaving;
 
     /// <summary>Opens Edit Trip. The page reloads this trip when it appears again.</summary>
     [RelayCommand(CanExecute = nameof(CanEditTrip))]
@@ -902,6 +1050,24 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         if (!shared) MapError = "Sharing isn't available on this device.";
     }
 
+    /// <summary>"Add to calendar": the plan as a .ics file, one event per stop, opened with the device's calendar.</summary>
+    [RelayCommand]
+    private async Task AddToCalendarAsync()
+    {
+        if (share is null || Itinerary is not { } plan) return;
+        if (!MatchesCurrentTrip || Header is null)
+        {
+            MapError = "This plan may be out of date. Regenerate it before adding it to your calendar.";
+            return;
+        }
+        MapError = null;
+        var file = CalendarExport.Build(TripId, Header.Destination, plan, clock.GetUtcNow());
+        bool opened;
+        try { opened = await share.OpenFileAsync($"{Title} trip", CalendarExport.FileName(Header.Destination), CalendarExport.MediaType, file); }
+        catch (Exception) { opened = false; }
+        if (!opened) MapError = "Adding to a calendar isn't available on this device.";
+    }
+
     /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>
     [RelayCommand]
     private Task OpenVersionsAsync() => HasItinerary ? navigation.GoToTripVersionsAsync(TripId) : Task.CompletedTask;
@@ -919,6 +1085,152 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         UpdateBudget();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
         WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
+        ConversionLoad = ConvertPricesAsync();
+        ReminderUpdate = UpdateRemindersAsync(askPermission: false);
+    }
+
+    // "Remind me before each stop": off until the traveller turns it on for this trip.
+    public bool CanRemind => reminders is not null;
+    [ObservableProperty]
+    private bool remindersOn;
+    [ObservableProperty]
+    private string reminderLeadChoice = StopReminders.ChoiceText(StopReminders.DefaultLeadMinutes);
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReminderStatus))]
+    private string reminderStatusText = "";
+    public bool HasReminderStatus => ReminderStatusText.Length > 0;
+    public IReadOnlyList<string> ReminderLeadChoices { get; } = StopReminders.LeadChoices.Select(StopReminders.ChoiceText).ToArray();
+    /// <summary>The reminders being scheduled for the plan on screen, so tests can wait for them.</summary>
+    public Task ReminderUpdate { get; private set; } = Task.CompletedTask;
+    private bool loadingReminders;
+    private int ReminderLead => StopReminders.LeadChoices.FirstOrDefault(m => StopReminders.ChoiceText(m) == ReminderLeadChoice,
+        StopReminders.DefaultLeadMinutes);
+
+    partial void OnRemindersOnChanged(bool value)
+    {
+        if (loadingReminders) return;
+        settings.SetRemindsAbout(TripId, value);
+        ReminderUpdate = UpdateRemindersAsync(askPermission: value);
+    }
+
+    partial void OnReminderLeadChoiceChanged(string value)
+    {
+        if (loadingReminders) return;
+        settings.SetReminderLead(TripId, ReminderLead);
+        ReminderUpdate = UpdateRemindersAsync(askPermission: false);
+    }
+
+    // Called when the plan changes and when the switch or lead time does: the trip's reminders always match the plan.
+    private async Task UpdateRemindersAsync(bool askPermission)
+    {
+        if (reminders is null) return;
+        if (!askPermission)
+        {
+            loadingReminders = true;
+            try
+            {
+                RemindersOn = settings.RemindsAbout(TripId);
+                ReminderLeadChoice = StopReminders.ChoiceText(settings.ReminderLead(TripId));
+            }
+            finally { loadingReminders = false; }
+        }
+        try
+        {
+            if (!RemindersOn || Itinerary is not { } plan || !MatchesCurrentTrip)
+            {
+                await reminders.CancelAsync(TripId);
+                ReminderStatusText = RemindersOn && Itinerary is not null ? "Reminders are paused until the plan matches the trip again." : "";
+                return;
+            }
+            if (askPermission && !await reminders.EnableAsync())
+            {
+                loadingReminders = true;
+                try { RemindersOn = false; }
+                finally { loadingReminders = false; }
+                settings.SetRemindsAbout(TripId, false);
+                ReminderStatusText = "Notifications are off for Triply. Turn them on in your device's settings, then try again.";
+                return;
+            }
+            var planned = StopReminders.For(TripId, plan, ReminderLead, clock.GetLocalNow().DateTime);
+            await reminders.ScheduleAsync(TripId, planned);
+            ReminderStatusText = planned.Count == 0 ? "No stops left to remind you about."
+                : $"Next reminder: {planned[0].At.ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture)}, {planned[0].Title[6..]}";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ReminderStatusText = "Reminders couldn't be set on this device.";
+        }
+    }
+
+    // Prices in the traveller's own currency too ("€12 ≈ $13"), with a switch on each trip that starts on.
+    private readonly IAppPreferences settings = preferences ?? new MemoryPreferences();
+    /// <summary>The rate being looked up for the plan on screen, so tests can wait for it.</summary>
+    public Task ConversionLoad { get; private set; } = Task.CompletedTask;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanConvertPrices), nameof(ConvertToggleText), nameof(ShowsConvertedPrices),
+         nameof(TripBudgetConvertedText), nameof(HasTripBudgetConverted))]
+    private CurrencyConversion? conversion;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsConvertedPrices), nameof(TripBudgetConvertedText), nameof(HasTripBudgetConverted))]
+    private bool convertPrices = true;
+    private bool loadingSwitch;
+
+    public string PreferredCurrency => settings.PreferredCurrency();
+    /// <summary>The switch shows only when the plan's prices are in another currency and its rate is known.</summary>
+    public bool CanConvertPrices => Conversion is not null;
+    public bool ShowsConvertedPrices => CanConvertPrices && ConvertPrices;
+    public string ConvertToggleText => $"Also show prices in {Conversion?.To ?? PreferredCurrency}";
+    public string RatesAttributionText => OpenExchangeRates.AttributionText;
+    /// <summary>"≈ $250 per person" under the trip's total.</summary>
+    public string TripBudgetConvertedText => ShowsConvertedPrices && TripBudget.SingleCurrency is { } total
+        && StopCardViewModel.FormatConverted(total.Amount, total.CurrencyCode, Conversion) is { } text ? $"{text} per person" : "";
+    public bool HasTripBudgetConverted => TripBudgetConvertedText.Length > 0;
+
+    partial void OnConvertPricesChanged(bool value)
+    {
+        if (!loadingSwitch) settings.SetShowsConvertedPrices(TripId, value);
+        ShowConvertedPrices();
+    }
+
+    partial void OnConversionChanged(CurrencyConversion? value) => ShowConvertedPrices();
+
+    // The plan's currency is the one most of its prices use; stops in another one show no conversion.
+    private async Task ConvertPricesAsync()
+    {
+        loadingSwitch = true;
+        try { ConvertPrices = settings.ShowsConvertedPrices(TripId); }
+        finally { loadingSwitch = false; }
+        var plan = Itinerary;
+        var from = plan?.Days.SelectMany(d => d.Stops).Where(s => s.EstimatedCost > 0 && s.CurrencyCode is { Length: 3 })
+            .GroupBy(s => s.CurrencyCode!.ToUpperInvariant()).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+        var to = PreferredCurrency;
+        if (rates is null || from is null || from == to) { Conversion = null; return; }
+        decimal? rate = null;
+        try { rate = await rates.RateAsync(from, to); }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException) { }
+        // A newer plan may have replaced this one while the rate was on its way.
+        if (!ReferenceEquals(plan, Itinerary)) return;
+        Conversion = rate is > 0 ? new CurrencyConversion(from, to, rate.Value) : null;
+        ShowConvertedPrices();
+    }
+
+    private void ShowConvertedPrices()
+    {
+        var shown = ShowsConvertedPrices ? Conversion : null;
+        foreach (var day in Days)
+        {
+            day.ConvertedBudgetText = day.Budget.SingleCurrency is { } total
+                ? StopCardViewModel.FormatConverted(total.Amount, total.CurrencyCode, shown) : null;
+            foreach (var stop in day.Stops)
+                stop.ConvertedCostText = StopCardViewModel.FormatConverted(stop.Stop.EstimatedCost, stop.Stop.CurrencyCode, shown);
+        }
+        OnPropertyChanged(nameof(TripBudgetConvertedText));
+        OnPropertyChanged(nameof(HasTripBudgetConverted));
+    }
+
+    [RelayCommand]
+    private async Task OpenRatesSourceAsync()
+    {
+        try { if (await launcher.OpenAsync(new Uri(OpenExchangeRates.AttributionUrl))) return; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        MapError = "Couldn't open the exchange rates page.";
     }
 
     // The forecast is a bonus: without a connection, or for a trip more than 16 days away, the days simply show none.
@@ -994,6 +1306,9 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         _ => $"{action} took too long. Please try again."
     };
 }
+
+/// <summary>One unit of <see cref="From"/> buys <see cref="Rate"/> of <see cref="To"/>.</summary>
+public sealed record CurrencyConversion(string From, string To, decimal Rate);
 
 /// <summary>One line of the budget's breakdown: a kind of stop and what it adds up to, e.g. "Museum", "$36".</summary>
 public sealed record BudgetLineViewModel(string Label, string AmountText, double Share)

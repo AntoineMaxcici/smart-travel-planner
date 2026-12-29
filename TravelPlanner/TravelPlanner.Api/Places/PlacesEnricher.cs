@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TravelPlanner.Api.Data;
@@ -37,8 +36,8 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
             {
                 if (matches[stop] is not { } match) continue;
                 if (!placeIds.TryGetValue(match.GooglePlaceId, out var placeId))
-                    placeIds[match.GooglePlaceId] = placeId = await UpsertPlaceAsync(match, cancellationToken);
-                Apply(stop, match, placeId);
+                    placeIds[match.GooglePlaceId] = placeId = await PlaceRows.UpsertAsync(database, match, clock, cancellationToken);
+                PlaceRows.Apply(stop, match, placeId);
             }
             logger.LogInformation("Places enrichment matched {Matched} of {Total} stops for itinerary {ItineraryId}.",
                 stops.Count(s => matches[s] is not null), stops.Count, itinerary.Id);
@@ -108,46 +107,4 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
     private static bool IsPlausible(ItineraryStop stop, PlaceMatch? match, GooglePlacesOptions settings) =>
         match is not null && (stop.DisplayLatitude is not double lat || stop.DisplayLongitude is not double lng ||
             StopOrdering.DistanceKm(lat, lng, match.Latitude, match.Longitude) <= settings.MaxDistanceFromSuggestionKm);
-
-    private static void Apply(ItineraryStop stop, PlaceMatch match, int placeId)
-    {
-        stop.PlaceId = placeId;
-        stop.DisplayName = Truncate(match.Name, 200)!;
-        stop.DisplayAddress = Truncate(match.FormattedAddress, 300) ?? stop.DisplayAddress;
-        stop.DisplayLatitude = match.Latitude;
-        stop.DisplayLongitude = match.Longitude;
-        stop.Category ??= Truncate(match.PrimaryCategory, 100);
-    }
-
-    // Insert-or-update in one statement, so two trips generating at once can't both insert the same place.
-    private async Task<int> UpsertPlaceAsync(PlaceMatch match, CancellationToken cancellationToken)
-    {
-        var now = clock.GetUtcNow().UtcDateTime;
-        var name = Truncate(match.Name, 200)!;
-        var address = Truncate(match.FormattedAddress, 300);
-        var category = Truncate(match.PrimaryCategory, 100);
-        var mapsUri = Truncate(match.GoogleMapsUri, 500);
-        var hours = match.OpeningHours is { Count: > 0 } lines ? JsonSerializer.Serialize(lines) : null;
-        var ids = await database.Database.SqlQuery<int>($"""
-            INSERT INTO "Places" ("GooglePlaceId", "Name", "FormattedAddress", "Latitude", "Longitude", "PrimaryCategory",
-                                  "GoogleMapsUri", "OpeningHours", "LastEnrichedAtUtc", "CreatedAtUtc", "UpdatedAtUtc")
-            VALUES ({match.GooglePlaceId}, {name}, {address}, {match.Latitude}, {match.Longitude}, {category},
-                    {mapsUri}, CAST({hours} AS jsonb), {now}, {now}, {now})
-            ON CONFLICT ("GooglePlaceId") DO UPDATE SET
-                "Name" = EXCLUDED."Name", "FormattedAddress" = EXCLUDED."FormattedAddress",
-                "Latitude" = EXCLUDED."Latitude", "Longitude" = EXCLUDED."Longitude",
-                "PrimaryCategory" = EXCLUDED."PrimaryCategory", "GoogleMapsUri" = EXCLUDED."GoogleMapsUri",
-                "OpeningHours" = EXCLUDED."OpeningHours", "LastEnrichedAtUtc" = EXCLUDED."LastEnrichedAtUtc",
-                "UpdatedAtUtc" = EXCLUDED."UpdatedAtUtc"
-            RETURNING "Id" AS "Value"
-            """).ToListAsync(cancellationToken);
-        return ids[0];
-    }
-
-    private static string? Truncate(string? value, int length)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        value = value.Trim();
-        return value.Length <= length ? value : value[..length];
-    }
 }
