@@ -992,6 +992,24 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         if (!shared) MapError = "Sharing isn't available on this device.";
     }
 
+    /// <summary>"Add to calendar": the plan as a .ics file, one event per stop, opened with the device's calendar.</summary>
+    [RelayCommand]
+    private async Task AddToCalendarAsync()
+    {
+        if (share is null || Itinerary is not { } plan) return;
+        if (!MatchesCurrentTrip || Header is null)
+        {
+            MapError = "This plan may be out of date. Regenerate it before adding it to your calendar.";
+            return;
+        }
+        MapError = null;
+        var file = CalendarExport.Build(TripId, Header.Destination, plan, clock.GetUtcNow());
+        bool opened;
+        try { opened = await share.OpenFileAsync($"{Title} trip", CalendarExport.FileName(Header.Destination), CalendarExport.MediaType, file); }
+        catch (Exception) { opened = false; }
+        if (!opened) MapError = "Adding to a calendar isn't available on this device.";
+    }
+
     /// <summary>Opens Plan history, where an earlier version of the plan can be restored.</summary>
     [RelayCommand]
     private Task OpenVersionsAsync() => HasItinerary ? navigation.GoToTripVersionsAsync(TripId) : Task.CompletedTask;

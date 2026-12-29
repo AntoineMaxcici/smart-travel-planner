@@ -226,4 +226,10 @@ internal sealed class StubShare : IShareService
     public bool Result { get; set; } = true;
     public List<(string Title, string Text)> Shared { get; } = [];
     public Task<bool> ShareTextAsync(string title, string text) { Shared.Add((title, text)); return Task.FromResult(Result); }
+    public List<(string Title, string FileName, string ContentType, string Content)> Files { get; } = [];
+    public Task<bool> OpenFileAsync(string title, string fileName, string contentType, string content)
+    {
+        Files.Add((title, fileName, contentType, content));
+        return Task.FromResult(Result);
+    }
 }
