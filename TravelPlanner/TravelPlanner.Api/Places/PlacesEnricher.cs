@@ -11,7 +11,9 @@ namespace TravelPlanner.Api.Places;
 // 1. Looks up each stop with Google Places and links it to a row in Places (reused by Google place id).
 // 2. Copies the real name, address and coordinates onto the stop. Stops without a match keep the AI's text
 //    and PlaceId stays empty, so one bad suggestion never fails the whole trip (FR-4).
-// 3. Re-orders each day's stops to cut backtracking (StopOrdering).
+// 3. Takes out stops Google says are closed all day on the day they were planned for (ClosedStops), with a note
+//    on the day, so a plan never sends anyone to a closed door.
+// 4. Re-orders each day's stops to cut backtracking (StopOrdering).
 public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, IOptions<GooglePlacesOptions> options,
     TimeProvider clock, PlacesAccess access, ILogger<PlacesEnricher> logger) : IPlacesEnricher
 {
@@ -41,6 +43,23 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
             }
             logger.LogInformation("Places enrichment matched {Matched} of {Total} stops for itinerary {ItineraryId}.",
                 stops.Count(s => matches[s] is not null), stops.Count, itinerary.Id);
+
+            var removed = ClosedStops.Remove(itinerary, stop => matches.TryGetValue(stop, out var m) ? m?.OpeningHours : null);
+            if (removed.Count > 0)
+            {
+                database.RemoveRange(removed);
+                await database.SaveChangesAsync(cancellationToken);
+                // Close the gaps the removed stops left (SortOrder is unique per day, hence the offset).
+                var renumbered = itinerary.Days.SelectMany(d => d.Stops).ToList();
+                foreach (var stop in renumbered) stop.SortOrder += SortOrderOffset;
+                await database.SaveChangesAsync(cancellationToken);
+                foreach (var day in itinerary.Days)
+                {
+                    var order = 1;
+                    foreach (var stop in day.Stops.OrderBy(s => s.SortOrder)) stop.SortOrder = order++;
+                }
+                logger.LogInformation("Took out {Count} stops closed on their day from itinerary {ItineraryId}.", removed.Count, itinerary.Id);
+            }
         }
 
         var reordered = itinerary.Days.Where(StopOrdering.Optimize).ToList();

@@ -9,6 +9,10 @@ transaction (see [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md)). It does tw
    hours. A match is saved in `Places` (one row per Google place id, inserted or updated with a single
    `INSERT ... ON CONFLICT`), linked through `ItineraryStops.PlaceId`, and its name, address and coordinates are
    copied onto the stop.
+2. **No closed doors.** `ClosedStops` takes out a stop Google lists as closed all day on the day it was planned for
+   ("Wednesday: Closed"), renumbers the day and adds "Left out X: closed on Wednesdays." to the day's notes. A day
+   keeps at least one stop; stops without hours, or open for part of the day, stay (the app warns about the time).
+   Tests: `ClosedStopsTests`, and `PlacesEnrichmentTests.AStopClosedOnItsDayIsLeftOutAndTheRestAreRenumbered`.
 2. **Sensible order (PB-6).** `StopOrdering` re-orders each day: the first stop stays first, then the nearest
    remaining stop comes next. Stops only move inside their morning/afternoon/evening slot, a slot only changes when
    the route gets at least 200 m shorter, and times are re-laid so stops still don't overlap. Travel minutes for

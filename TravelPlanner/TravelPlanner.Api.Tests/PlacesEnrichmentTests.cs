@@ -110,6 +110,37 @@ public sealed class PlacesEnrichmentTests(AuthApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task AStopClosedOnItsDayIsLeftOutAndTheRestAreRenumbered()
+    {
+        // The Eiffel Tower is "closed" every day of the week; the other stops are open.
+        string[] closed = ["Monday: Closed", "Tuesday: Closed", "Wednesday: Closed", "Thursday: Closed", "Friday: Closed",
+            "Saturday: Closed", "Sunday: Closed"];
+        var search = new FakeSearch
+        {
+            Find = (query, _) =>
+            {
+                var name = query.Text.Split(',')[0];
+                var match = Match("g-" + name, name);
+                return Task.FromResult<PlaceMatch?>(name == "Eiffel Tower" ? match with { OpeningHours = closed } : match);
+            }
+        };
+        using var host = Host(search);
+        var (client, tripId) = await SignInAndCreateTrip(host);
+
+        var result = await Generate(client, tripId);
+
+        var day = result.Days[0];
+        Assert.DoesNotContain(day.Stops, s => s.DisplayName == "Eiffel Tower");
+        Assert.Equal(Enumerable.Range(1, day.Stops.Count), day.Stops.Select(s => s.SortOrder));
+        Assert.Contains("Left out Eiffel Tower: closed on", day.Notes);
+
+        using var saved = await client.GetAsync($"/api/trips/{tripId}/itinerary");
+        var plan = (await saved.Content.ReadFromJsonAsync<TripItineraryDto>())!;
+        Assert.DoesNotContain(plan.Days.SelectMany(d => d.Stops), s => s.DisplayName == "Eiffel Tower");
+        Assert.Equal(day.Stops.Select(s => s.DisplayName), plan.Days[0].Stops.Select(s => s.DisplayName));
+    }
+
+    [Fact]
     public async Task RefusedKeyStopsTheLookupsAndLaterTripsSkipThem()
     {
         var search = new FakeSearch { Find = (_, _) => throw new PlacesAccessDeniedException() };
