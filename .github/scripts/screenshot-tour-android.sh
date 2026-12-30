@@ -36,13 +36,14 @@ for n in nodes:
 PY
 }
 
-# tap REGEX: finds it (scrolling down a little at a time, then back up) and taps it.
+# tap REGEX [DOWN]: finds it (scrolling down a little at a time, DOWN times at most, then back up) and taps it.
 tap() {
-  for attempt in 1 2 3 4 5 6 7 8; do
+  local down=${2:-5}
+  for attempt in $(seq 1 $((down + 3))); do
     dump
     read -r X Y <<< "$(where "$1")"
     if [ -n "${X:-}" ]; then adb shell input tap "$X" "$Y"; sleep 3; return 0; fi
-    if [ "$attempt" -le 5 ]; then adb shell input swipe 540 1700 540 1000 300; else adb shell input swipe 540 900 540 1900 300; fi
+    if [ "$attempt" -le "$down" ]; then adb shell input swipe 540 1700 540 1000 300; else adb shell input swipe 540 900 540 1900 300; fi
     sleep 1
   done
   echo "  (not found: $1)"; return 1
@@ -58,7 +59,8 @@ top() { for i in 1 2 3; do adb shell input swipe 540 700 540 2000 200; done; sle
 shot() {
   sleep 2
   adb exec-out screencap -p > "$OUT/$1.png"
-  convert "$OUT/$1.png" -resize 50% -quality 80 "$OUT/$1.jpg" && rm "$OUT/$1.png"
+  # Smaller files when ImageMagick is there; the PNG otherwise.
+  if command -v convert > /dev/null; then convert "$OUT/$1.png" -resize 50% -quality 80 "$OUT/$1.jpg" && rm "$OUT/$1.png"; fi
   echo "  saved $1"
 }
 
@@ -77,7 +79,8 @@ tour() {
     top; tap 'Friends' && shot "05-trip-friends-$theme"
     top; tap 'Plan'
     top; if tap 'Edit trip'; then shot "06-edit-trip-$theme"; back; fi
-    if tap 'Plan history'; then shot "07-plan-history-$theme"; back; fi
+    # Below the day's stops on a phone: a long way down.
+    if tap 'Plan history' 16; then shot "07-plan-history-$theme"; back; fi
     back
   fi
   top; if tap 'New trip'; then shot "08-new-trip-$theme"; back; fi
@@ -117,4 +120,4 @@ else
 fi
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 rm -f "$OUT/ui.xml" "$OUT/fields.txt"
-echo "Screenshots: $(ls "$OUT"/*.jpg 2>/dev/null | wc -l)"
+echo "Screenshots: $(ls "$OUT"/*.jpg "$OUT"/*.png 2>/dev/null | wc -l)"
