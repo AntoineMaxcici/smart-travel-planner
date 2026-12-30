@@ -42,7 +42,7 @@ public sealed class GoogleStayAutocompleteTests
         """;
 
     [Fact]
-    public async Task SendsALodgingAutocompleteWithKeyFieldMaskAndLocationBias()
+    public async Task SendsALodgingAutocompleteWithKeyFieldMaskAndLocationRestriction()
     {
         var (search, handler) = Create(_ => Task.FromResult(Json(Avenida)));
 
@@ -58,7 +58,9 @@ public sealed class GoogleStayAutocompleteTests
         Assert.Equal("Avenida", root.GetProperty("input").GetString());
         Assert.Equal(["lodging"], root.GetProperty("includedPrimaryTypes").EnumerateArray().Select(t => t.GetString()));
         Assert.Equal("en", root.GetProperty("languageCode").GetString());
-        var circle = root.GetProperty("locationBias").GetProperty("circle");
+        // Only inside the circle: a restriction, never a bias that lets hotels from other cities in.
+        Assert.False(root.TryGetProperty("locationBias", out _));
+        var circle = root.GetProperty("locationRestriction").GetProperty("circle");
         Assert.Equal(38.7223, circle.GetProperty("center").GetProperty("latitude").GetDouble());
         Assert.Equal(-9.1393, circle.GetProperty("center").GetProperty("longitude").GetDouble());
         Assert.Equal(30_000, circle.GetProperty("radius").GetDouble());
@@ -80,21 +82,12 @@ public sealed class GoogleStayAutocompleteTests
     }
 
     [Fact]
-    public async Task OmitsTheLocationBiasWithoutAPoint()
-    {
-        var (search, handler) = Create(_ => Task.FromResult(Json(Avenida)));
-        await search.SuggestAsync("Avenida", null, null, 30_000);
-        using var json = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
-        Assert.False(json.RootElement.TryGetProperty("locationBias", out _));
-    }
-
-    [Fact]
     public async Task KeepsAtMostFive()
     {
         var many = "{\"suggestions\":[" + string.Join(',', Enumerable.Range(1, 8).Select(i =>
             "{\"placePrediction\":{\"placeId\":\"id" + i + "\",\"structuredFormat\":{\"mainText\":{\"text\":\"Hotel " + i + "\"}}}}")) + "]}";
         var (search, _) = Create(_ => Task.FromResult(Json(many)));
-        var found = await search.SuggestAsync("Hotel", null, null, 30_000);
+        var found = await search.SuggestAsync("Hotel", 38.7, -9.1, 30_000);
         Assert.Equal(["id1", "id2", "id3", "id4", "id5"], found.Select(p => p.PlaceId));
     }
 
@@ -105,7 +98,7 @@ public sealed class GoogleStayAutocompleteTests
     public async Task ReturnsNothingForEmptyOrBrokenAnswers(string body)
     {
         var (search, _) = Create(_ => Task.FromResult(Json(body)));
-        Assert.Empty(await search.SuggestAsync("Avenida", null, null, 30_000));
+        Assert.Empty(await search.SuggestAsync("Avenida", 38.7, -9.1, 30_000));
     }
 
     [Theory]
@@ -114,7 +107,7 @@ public sealed class GoogleStayAutocompleteTests
     public async Task ReturnsNothingForProviderErrors(HttpStatusCode status)
     {
         var (search, _) = Create(_ => Task.FromResult(Json("""{"error":{"message":"private"}}""", status)));
-        Assert.Empty(await search.SuggestAsync("Avenida", null, null, 30_000));
+        Assert.Empty(await search.SuggestAsync("Avenida", 38.7, -9.1, 30_000));
     }
 
     [Theory]
@@ -123,7 +116,7 @@ public sealed class GoogleStayAutocompleteTests
     public async Task RefusedKeyThrowsSoTheCallerCanPause(HttpStatusCode status)
     {
         var (search, _) = Create(_ => Task.FromResult(Json("""{"error":{"message":"private"}}""", status)));
-        await Assert.ThrowsAsync<PlacesAccessDeniedException>(() => search.SuggestAsync("Avenida", null, null, 30_000));
+        await Assert.ThrowsAsync<PlacesAccessDeniedException>(() => search.SuggestAsync("Avenida", 38.7, -9.1, 30_000));
     }
 
     [Fact]
@@ -131,7 +124,7 @@ public sealed class GoogleStayAutocompleteTests
     {
         var (search, handler) = Create(_ => Task.FromResult(Json(Avenida)), key: "");
         Assert.False(search.IsConfigured);
-        Assert.Empty(await search.SuggestAsync("Avenida", null, null, 30_000));
+        Assert.Empty(await search.SuggestAsync("Avenida", 38.7, -9.1, 30_000));
         Assert.Empty(handler.Requests);
     }
 }

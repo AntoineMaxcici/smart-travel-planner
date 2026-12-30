@@ -61,9 +61,10 @@ including fallbacks, place reuse across revisions and the health endpoint). None
 ## Hotel suggestions while typing
 
 `GET /api/places/stays?q=&destination=` (signed in) answers the "Where are you staying?" field on New trip and Edit trip
-with up to five places to stay: Places Autocomplete (New) limited to `lodging`, biased to a 30 km circle around the
-destination. The app waits 300 ms after the last key press and taps fill in "name, address".
+with up to five places to stay: Places Autocomplete (New) limited to `lodging` and restricted to a 30 km circle around
+the destination (`locationRestriction`, so the same chain in other cities never shows). The app waits 300 ms after the last key press and taps fill in "name, address".
 
+- No destination, or one Google doesn't know: an empty list, never hotels from anywhere.
 - Fewer than 3 letters, no key, a refused key (the same 15-minute pause as the stop lookups) or Google unreachable:
   an empty list, and the field still takes any address typed by hand.
 - The destination's centre comes from one Text Search and is kept for 30 days (an unknown destination for an hour);
