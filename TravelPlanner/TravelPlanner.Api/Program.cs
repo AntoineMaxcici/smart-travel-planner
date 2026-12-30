@@ -104,14 +104,14 @@ public class Program
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            // Generation is per user; anonymous auth endpoints remain per IP.
+            // Generation and place suggestions are per user; anonymous auth endpoints remain per IP.
             // Behind a reverse proxy, configure forwarded headers for the real client IP.
             foreach (var policy in RateLimitPolicies.All)
             {
                 options.AddPolicy(policy, context =>
                 {
                     var rule = context.RequestServices.GetRequiredService<IOptionsMonitor<RateLimitRule>>().Get(policy);
-                    var partitionKey = policy == RateLimitPolicies.ItineraryGeneration
+                    var partitionKey = RateLimitPolicies.PerUser.Contains(policy)
                         && context.User.FindFirstValue(JwtRegisteredClaimNames.Sub) is { Length: > 0 } userId
                             ? $"user:{userId}"
                             : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

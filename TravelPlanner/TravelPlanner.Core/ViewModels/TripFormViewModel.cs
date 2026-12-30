@@ -42,13 +42,16 @@ public abstract partial class TripFormViewModel : ObservableObject
     protected readonly TimeProvider Clock;
 
     private readonly IDestinationSearch? destinationSearch;
+    private readonly IStaySearch? staySearch;
 
-    protected TripFormViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock, IDestinationSearch? destinationSearch = null)
+    protected TripFormViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock, IDestinationSearch? destinationSearch = null,
+        IStaySearch? staySearch = null)
     {
         Api = api;
         Navigation = navigation;
         Clock = clock;
         this.destinationSearch = destinationSearch;
+        this.staySearch = staySearch;
         var today = Today.ToDateTime(TimeOnly.MinValue);
         startDate = today.AddDays(7);
         endDate = today.AddDays(10);

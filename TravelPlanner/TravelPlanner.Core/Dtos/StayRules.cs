@@ -7,6 +7,20 @@ public static class StayRules
     public const int MaximumMustSeePlaces = 10;
     public const int MaximumMustSeeLength = 100;
 
+    /// <summary>
+    /// What is saved as the place to stay for a hotel that was picked: "Hotel Avenida Palace, Rua 1º de Dezembro 123, Lisbon",
+    /// or the address alone when it already starts with the name. Cut to <see cref="MaximumAddressLength"/>.
+    /// </summary>
+    public static string StayText(string name, string? address)
+    {
+        name = name.Trim();
+        address = address?.Trim();
+        var text = string.IsNullOrEmpty(address) ? name
+            : address.StartsWith(name, StringComparison.OrdinalIgnoreCase) ? address
+            : $"{name}, {address}";
+        return text.Length <= MaximumAddressLength ? text : text[..MaximumAddressLength].TrimEnd(' ', ',');
+    }
+
     /// <summary>The list as it is kept: trimmed, single spaces, no blanks or repeats.</summary>
     public static IReadOnlyList<string> CleanPlaces(IEnumerable<string?>? places) => (places ?? [])
         .Where(place => !string.IsNullOrWhiteSpace(place))

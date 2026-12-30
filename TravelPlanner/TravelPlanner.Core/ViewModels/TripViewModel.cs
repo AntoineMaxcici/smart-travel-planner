@@ -183,14 +183,7 @@ public sealed class HotelCardViewModel(HotelSuggestionDto hotel, int stopCount)
         ? uri
         : new Uri("https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(string.Join(", ", new[] { Name, Hotel.Address }.Where(p => !string.IsNullOrWhiteSpace(p)))));
     /// <summary>What is saved as the trip's place to stay: "Hotel Avenida Palace, Rua 1º de Dezembro 123, Lisbon".</summary>
-    public string StayText
-    {
-        get
-        {
-            var text = HasAddress && !Address.StartsWith(Name, StringComparison.OrdinalIgnoreCase) ? $"{Name}, {Address}" : HasAddress ? Address : Name;
-            return text.Length <= StayRules.MaximumAddressLength ? text : text[..StayRules.MaximumAddressLength].TrimEnd(' ', ',');
-        }
-    }
+    public string StayText => StayRules.StayText(Name, HasAddress ? Address : null);
 }
 
 /// <summary>One day button at the top of the Trip page, with that day's stops.</summary>

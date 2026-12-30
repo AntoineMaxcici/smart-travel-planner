@@ -23,3 +23,12 @@ public sealed record HotelSuggestionDto
     public required double Latitude { get; init; }
     public required double Longitude { get; init; }
 }
+
+// GET /api/places/stays?q=&destination=: hotels whose name starts like what is typed under "Where are you staying?".
+public sealed record StayPlaceDto
+{
+    public required string Name { get; init; }
+    /// <summary>The rest of Google's line: street and town, or null.</summary>
+    public required string? Address { get; init; }
+    public required string PlaceId { get; init; }
+}
