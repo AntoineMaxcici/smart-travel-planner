@@ -171,11 +171,8 @@
                         <ActivityIndicator IsRunning="{Binding ShowInitialLoading}" IsVisible="{Binding ShowInitialLoading}"
                                            Color="{StaticResource TourvexTeal}" Margin="0,40"
                                            SemanticProperties.Description="Loading your trips" />
-                    </VerticalStackLayout>
-                </CollectionView.Header>
-
-                <CollectionView.EmptyView>
-                    <VerticalStackLayout Padding="24" MaximumWidthRequest="760">
+                        <!-- The empty states sit in the header, not in CollectionView.EmptyView: on Windows the empty view is
+                             drawn over the header and took the clicks meant for "Join a friend's trip". -->
                         <!-- A search or chip that found nothing -->
                         <Border Style="{StaticResource TvSection}" Padding="28" IsVisible="{Binding ShowNoMatches}"
                                 AutomationId="NoMatchingTrips">
@@ -204,7 +201,8 @@
                             </VerticalStackLayout>
                         </Border>
                     </VerticalStackLayout>
-                </CollectionView.EmptyView>
+                </CollectionView.Header>
+
 
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="vm:TripCardViewModel">
