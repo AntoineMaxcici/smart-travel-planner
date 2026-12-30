@@ -127,6 +127,96 @@ public class WikipediaPhotoFinderTests
         Assert.Null(WikipediaPhotoFinder.PickPage(Stop("Louvre Museum"), "Paris", [Page("Louvre")], 2));
     }
 
+    // Real Lisbon results for "Pastéis de Belém Lisbon": the pastry shop has no article of its own.
+    private const string PasteisSearch = """
+        {"query":{"pages":[
+          {"title":"Belém Tower","index":1,"pageimage":"Belem_Tower.jpg","thumbnail":{"source":"https://upload.wikimedia.org/belem-tower.jpg"},"coordinates":[{"lat":38.6916,"lon":-9.2160}]},
+          {"title":"Belém (Lisbon)","index":2,"pageimage":"Torre_de_Belem.jpg","thumbnail":{"source":"https://upload.wikimedia.org/belem.jpg"},"coordinates":[{"lat":38.6975,"lon":-9.2161}]},
+          {"title":"Pastel de nata","index":3,"pageimage":"Pastel_de_nata.jpg","thumbnail":{"source":"https://upload.wikimedia.org/nata.jpg"}}
+        ]}}
+        """;
+
+    private const string BelemTowerCredits = """
+        {"query":{"pages":[
+          {"title":"File:Belem Tower.jpg","imageinfo":[{"extmetadata":{
+            "Artist":{"value":"Alvesgaspar"},"LicenseShortName":{"value":"CC BY-SA 3.0"}}}]}
+        ]}}
+        """;
+
+    private static WikipediaPhotoFinder.WikiPage Article(string title, double? lat = null, double? lng = null) =>
+        new(title, "https://upload.wikimedia.org/x.jpg", "x.jpg", lat, lng);
+
+    [Fact]
+    public async Task APastryShopNamedAfterItsDistrictGetsNoPhotoOfTheDistrictsTower()
+    {
+        var wikipedia = new FakeWikipedia(url => url.Contains("generator=search") ? PasteisSearch : BelemTowerCredits);
+        var stop = Stop("Pastéis de Belém", 38.6975, -9.2032);
+        await Finder(wikipedia).FillAsync([stop], "Lisbon");
+
+        Assert.Null(stop.PhotoUrl);
+        Assert.Null(stop.PhotoCredit);
+        // Looked up all the same, so it isn't searched again with every plan.
+        Assert.NotNull(stop.PhotoCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task TheTowerItselfStillGetsItsPhoto()
+    {
+        var wikipedia = new FakeWikipedia(url => url.Contains("generator=search") ? PasteisSearch : BelemTowerCredits);
+        var stop = Stop("Belém Tower", 38.6915, -9.2159);
+        await Finder(wikipedia).FillAsync([stop], "Lisbon");
+
+        Assert.Equal("https://upload.wikimedia.org/belem-tower.jpg", stop.PhotoUrl);
+        Assert.Equal("Photo: Alvesgaspar, CC BY-SA 3.0", stop.PhotoCredit);
+    }
+
+    [Fact]
+    public void APartOfTheNameIsNotEnoughUnlessTheArticleIsRightThere()
+    {
+        var pasteis = Stop("Pastéis de Belém", 38.6975, -9.2032);
+        Assert.Null(WikipediaPhotoFinder.PickPage(pasteis, "Lisbon",
+            [Article("Belém Tower", 38.6916, -9.2160), Article("Belém (Lisbon)", 38.6975, -9.2161), Article("Belém")], 2));
+        // Even a district article placed 400 m away is too far for a partial name.
+        Assert.Null(WikipediaPhotoFinder.PickPage(pasteis, "Lisbon", [Article("Belém", 38.6975, -9.1986)], 2));
+
+        // "Louvre" for "Louvre Museum": the article sits on the museum, about 150 m from the stop.
+        var louvre = Stop("Louvre Museum", 48.8606, 2.3376);
+        Assert.Equal("Louvre", WikipediaPhotoFinder.PickPage(louvre, "Paris", [Article("Louvre", 48.8611, 2.3358)], 2)?.Title);
+        // The same title a kilometre away is not accepted.
+        Assert.Null(WikipediaPhotoFinder.PickPage(louvre, "Paris", [Article("Louvre", 48.8606, 2.3513)], 2));
+        // The limit is a setting.
+        Assert.Equal("Louvre", WikipediaPhotoFinder.PickPage(louvre, "Paris", [Article("Louvre", 48.8606, 2.3513)], 2, partialNameMaxMeters: 1500)?.Title);
+    }
+
+    [Fact]
+    public void TheWholeNameWinsOverAnEarlierPartialMatch()
+    {
+        var stop = Stop("Belém Tower", 38.6915, -9.2159);
+        var picked = WikipediaPhotoFinder.PickPage(stop, "Lisbon",
+            [Article("Belém", 38.6916, -9.2160), Article("Belém Tower", 38.6916, -9.2160)], 2);
+        Assert.Equal("Belém Tower", picked?.Title);
+    }
+
+    [Fact]
+    public void TheGooglePlacesNameCountsAsTheStopsName()
+    {
+        // The plan says "Belém Tower viewpoint"; Google Places knows it as "Torre de Belém".
+        var stop = Stop("Belém Tower viewpoint", 38.6915, -9.2159);
+        stop.Place = new Place { Name = "Torre de Belém" };
+        Assert.Equal("Torre de Belém", WikipediaPhotoFinder.PickPage(stop, "Lisbon",
+            [Article("Lisbon", 38.72, -9.14), Article("Torre de Belém", 38.6916, -9.2160)], 2)?.Title);
+        // Without the Places name, nothing fits.
+        stop.Place = null;
+        Assert.Null(WikipediaPhotoFinder.PickPage(stop, "Lisbon", [Article("Torre de Belém", 38.6916, -9.2160)], 2));
+    }
+
+    [Fact]
+    public void AWholeNameMatchFarAwayIsASameNamedPlaceElsewhere()
+    {
+        var stop = Stop("Belém Tower", 38.6915, -9.2159);
+        Assert.Null(WikipediaPhotoFinder.PickPage(stop, "Lisbon", [Article("Belém Tower", 40.0, -8.0)], 2));
+    }
+
     [Theory]
     [InlineData("Corniche Beirut", "Beirut Corniche", true)]
     [InlineData("Château de Versailles", "Chateau de Versailles", true)]

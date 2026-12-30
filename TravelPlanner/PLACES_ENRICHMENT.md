@@ -57,8 +57,16 @@ including fallbacks, place reuse across revisions and the health endpoint). None
 ## Stop photos (Wikipedia)
 
 After Places, `WikipediaPhotoFinder` looks for a free photo of each new stop: the lead image of the English Wikipedia
-article about it, only when the article is clearly the same place (its name fits, and it is within 2 km when both
-have coordinates) and only freely licensed images (`pilicense=free`). The card shows it beside the stop's name with
+article about it, only when the article is clearly the same place, and only freely licensed images (`pilicense=free`).
+"Clearly the same place" means one of:
+
+- the article's title is the stop's whole name or its Google Places name (accents, word order, the city's name and
+  words like "de" or "the" don't matter), and it is within 2 km when both have coordinates (`StopPhotos:MaxDistanceKm`);
+- the title is only part of the name ("Louvre" for "Louvre Museum") and the article is within 300 m of the stop
+  (`StopPhotos:PartialNameMaxDistanceMeters`). A district's or city's article sits at its centre, so "Pastéis de Belém"
+  never gets the Belém district's picture of Belém Tower.
+
+Anything else gets no photo: no photo is better than a wrong one. The card shows it beside the stop's name with
 the author and licence the licence requires; tapping the credit opens the photo's page.
 
 - Free, no key. Requests name the app in their User-Agent, as Wikimedia asks (`StopPhotos:UserAgent`).
