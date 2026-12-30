@@ -69,6 +69,33 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
         return await Inner.SaveFlightsAsync(id, request, cancellationToken);
     }
 
+    public List<(int TripId, AddFlightRequest Request)> FlightAdds { get; } = [];
+    public List<(int TripId, int FlightId)> FlightRemovals { get; } = [];
+
+    /// <summary>Thrown by GetFlightsAsync only, like an older server without everyone's flights.</summary>
+    public Exception? FlightsError { get; set; }
+
+    public async Task<TripFlightsDto> GetFlightsAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await BeforeAsync();
+        if (FlightsError is not null) throw FlightsError;
+        return await Inner.GetFlightsAsync(id, cancellationToken);
+    }
+
+    public async Task<TripFlightsDto> AddFlightAsync(int id, AddFlightRequest request, CancellationToken cancellationToken = default)
+    {
+        FlightAdds.Add((id, request));
+        await BeforeAsync();
+        return await Inner.AddFlightAsync(id, request, cancellationToken);
+    }
+
+    public async Task<TripFlightsDto> RemoveFlightAsync(int id, int flightId, CancellationToken cancellationToken = default)
+    {
+        FlightRemovals.Add((id, flightId));
+        await BeforeAsync();
+        return await Inner.RemoveFlightAsync(id, flightId, cancellationToken);
+    }
+
     public async Task<TripDetailDto> GetTripAsync(int id, CancellationToken cancellationToken = default)
     {
         await BeforeAsync();

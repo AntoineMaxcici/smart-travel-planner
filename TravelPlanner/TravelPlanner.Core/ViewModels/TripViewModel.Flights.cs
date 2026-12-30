@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,20 +7,34 @@ using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Core.ViewModels;
 
-// The Flights card on the Trip page, kept in its own file (and its own block in TripPage.xaml) so it stays apart from
-// the rest of the Trip page. "Find flights" opens Google Flights with the destination and dates filled in; "Add my
-// flight" saves the flight there and back, which also sets the trip's arrival and departure times for the planner.
+// The Flights card in the Trip page's Travel tab, kept in its own file (and its own block in TripPage.xaml) so it stays
+// apart from the rest of the Trip page. It lists everyone's flights with who added them; "Find flights" opens Google
+// Flights with the destination and dates filled in; "Add my flight" saves your flight there and back, and the trip's
+// arrival and departure follow everyone's flights: the plan starts once the last person lands and ends before the
+// first one leaves.
 public partial class TripViewModel
 {
     /// <summary>The time the time pickers start at for a new flight.</summary>
     private static readonly TimeSpan DefaultFlightTime = new(12, 0, 0);
 
+    /// <summary>Everyone's flights: outbound first, each way by date and time.</summary>
+    public ObservableCollection<GroupFlightViewModel> GroupFlights { get; } = [];
+    public bool HasGroupFlights => GroupFlights.Count > 0;
+    /// <summary>Owners and editors add flights; viewers only see them.</summary>
+    [ObservableProperty]
+    private bool canAddFlights;
+    /// <summary>Everyone's flights loading with the trip (tests wait for it).</summary>
+    public Task FlightsLoad { get; private set; } = Task.CompletedTask;
+
+    // The signed-in traveller's own flights, from the list.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasOutboundFlight), nameof(OutboundFlightText), nameof(HasFlights),
          nameof(FlightsButtonText))]
-    private TripFlightDto? outboundFlight;
+    private GroupFlightDto? myOutboundFlight;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasReturnFlight), nameof(ReturnFlightText), nameof(HasFlights),
          nameof(FlightsButtonText))]
-    private TripFlightDto? returnFlight;
+    private GroupFlightDto? myReturnFlight;
+    public TripFlightDto? OutboundFlight => MyOutboundFlight?.Flight;
+    public TripFlightDto? ReturnFlight => MyReturnFlight?.Flight;
 
     public bool HasOutboundFlight => OutboundFlight is not null;
     public bool HasReturnFlight => ReturnFlight is not null;
@@ -80,7 +95,7 @@ public partial class TripViewModel
     private static IReadOnlyList<string> FlightTimeChoicesWith(TimeSpan time) =>
         Enumerable.Range(0, 24 * 12).Select(i => TimeSpan.FromMinutes(i * 5)).Append(time).Distinct().Order()
             .Select(FormatFlightTime).ToArray();
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveFlightsCommand), nameof(ClearFlightsCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveFlightsCommand), nameof(ClearFlightsCommand), nameof(RemoveFlightCommand))]
     private bool isSavingFlights;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasFlightsError), nameof(ShowFlightsSummaryError))]
     private string? flightsError;
@@ -132,7 +147,7 @@ public partial class TripViewModel
     [RelayCommand(CanExecute = nameof(CanSaveFlights))]
     private async Task SaveFlightsAsync(CancellationToken cancellationToken)
     {
-        if (loadedTrip is not { } trip) return;
+        if (loadedTrip is not { } trip || !CanAddFlights) return;
         FlightsError = null;
         FlightsMessage = null;
         var outbound = FormFlight(OutboundFlightNumber, OutboundFlightDate, OutboundFlightTime);
@@ -148,25 +163,45 @@ public partial class TripViewModel
             FlightsError = problem;
             return;
         }
-        await SendFlightsAsync(new TripFlightsRequest { OutboundFlight = outbound, ReturnFlight = back }, cancellationToken);
+        await ChangeFlightsAsync(outbound, back, cancellationToken);
     }
 
-    /// <summary>Removes both flights, and the arrival and departure times they had set.</summary>
+    /// <summary>Removes both of your flights, and the arrival and departure times only they had set.</summary>
     [RelayCommand(CanExecute = nameof(CanSaveFlights))]
     private Task ClearFlightsAsync(CancellationToken cancellationToken) =>
-        loadedTrip is null ? Task.CompletedTask : SendFlightsAsync(new TripFlightsRequest(), cancellationToken);
+        loadedTrip is null ? Task.CompletedTask : ChangeFlightsAsync(null, null, cancellationToken);
 
-    private async Task SendFlightsAsync(TripFlightsRequest request, CancellationToken cancellationToken)
+    /// <summary>The Remove link on one of your own flights in the list.</summary>
+    [RelayCommand(CanExecute = nameof(CanSaveFlights))]
+    private Task RemoveFlightAsync(GroupFlightViewModel? flight, CancellationToken cancellationToken)
+    {
+        if (flight is null || !flight.IsMine || loadedTrip is null) return Task.CompletedTask;
+        return ChangeFlightsAsync(flight.Direction == FlightDirection.Outbound ? null : OutboundFlight,
+            flight.Direction == FlightDirection.Return ? null : ReturnFlight, cancellationToken);
+    }
+
+    // Sends only what changed: a flight one way is added (replacing yours that way) or removed.
+    private async Task ChangeFlightsAsync(TripFlightDto? outbound, TripFlightDto? back, CancellationToken cancellationToken)
     {
         IsSavingFlights = true;
         try
         {
-            var saved = await api.SaveFlightsAsync(TripId, request, cancellationToken);
-            ShowTravelDetails(saved);
+            foreach (var (direction, wanted, mine) in new[]
+                     {
+                         (FlightDirection.Outbound, outbound, MyOutboundFlight),
+                         (FlightDirection.Return, back, MyReturnFlight)
+                     })
+            {
+                if (wanted is not null && wanted != mine?.Flight)
+                    ShowGroupFlights(await api.AddFlightAsync(TripId, new AddFlightRequest
+                        { Direction = direction, FlightNumber = wanted.FlightNumber, Date = wanted.Date, Time = wanted.Time }, cancellationToken));
+                else if (wanted is null && mine is not null)
+                    ShowGroupFlights(await api.RemoveFlightAsync(TripId, mine.Id, cancellationToken));
+            }
             IsEditingFlights = false;
             FlightsMessage = !HasFlights ? "Flights removed."
-                : HasItinerary ? "Saved. Plan the trip again so the first and last days fit your flights."
-                : "Saved. The plan will start after you land and end before you leave.";
+                : HasItinerary ? "Saved. Plan the trip again so the first and last days fit the flights."
+                : "Saved. The plan will start after everyone lands and end before the first person leaves.";
         }
         catch (UnauthorizedSessionException) { }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -174,24 +209,59 @@ public partial class TripViewModel
         finally { IsSavingFlights = false; }
     }
 
+    // Loads everyone's flights with the trip. A bonus like the weather: if it fails the card just lists none.
+    private async Task LoadFlightsAsync(CancellationToken cancellationToken)
+    {
+        try { ShowGroupFlights(await api.GetFlightsAsync(TripId, cancellationToken)); }
+        catch (UnauthorizedSessionException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) when (IsExpected(ex) || ex is NotSupportedException) { }
+    }
+
+    private void ShowGroupFlights(TripFlightsDto answer)
+    {
+        GroupFlights.Clear();
+        foreach (var flight in answer.Flights) GroupFlights.Add(new GroupFlightViewModel(flight));
+        OnPropertyChanged(nameof(HasGroupFlights));
+        MyOutboundFlight = answer.Flights.FirstOrDefault(f => f.IsMine && f.Direction == FlightDirection.Outbound);
+        MyReturnFlight = answer.Flights.FirstOrDefault(f => f.IsMine && f.Direction == FlightDirection.Return);
+        CanAddFlights = answer.CanAdd;
+        // The flights set the trip's arrival and departure: keep the trip in step, as Choose on a hotel sends them back.
+        if (loadedTrip is { } trip)
+        {
+            loadedTrip = trip with { ArrivalTimeLocal = answer.ArrivalTimeLocal, DepartureTimeLocal = answer.DepartureTimeLocal };
+            ShowTravelTimes(answer.ArrivalTimeLocal, answer.DepartureTimeLocal);
+        }
+        ShowFlightLabels();
+    }
+
     // Called with every trip the page shows (ShowTravelDetails).
     private void ShowFlights(TripDetailDto trip)
     {
-        OutboundFlight = trip.OutboundFlight;
-        ReturnFlight = trip.ReturnFlight;
+        // Until everyone's flights have loaded, the role decides (an editor or the owner adds flights).
+        if (GroupFlights.Count == 0) CanAddFlights = trip.Role.CanEditPlan();
         OnPropertyChanged(nameof(FindFlightsUri));
         ShowFlightLabels();
     }
 
-    // "✈ TP1234 lands 14:30" on day 1 and "✈ TP1235 leaves 18:00" on the last day.
+    // "✈ TP1234 lands 14:30" on day 1 and "✈ TP1235 leaves 18:00" on the last day, everyone's, with the name of who
+    // flies when more than one person has a flight.
     private void ShowFlightLabels()
     {
         if (loadedTrip is not { } trip) return;
+        var named = GroupFlights.Select(f => f.Flight.AddedBy).Distinct().Count() > 1;
+        string Label(GroupFlightViewModel flight)
+        {
+            var text = flight.Direction == FlightDirection.Outbound
+                ? FlightRules.OutboundLabel(trip.StartDate, flight.Flight.Flight)
+                : FlightRules.ReturnLabel(trip.EndDate, flight.Flight.Flight);
+            return named ? $"{text} ({flight.Flight.AddedBy})" : text;
+        }
         foreach (var day in Days)
         {
             var labels = new List<string>();
-            if (OutboundFlight is { } outbound && day.DayNumber == 1) labels.Add(FlightRules.OutboundLabel(trip.StartDate, outbound));
-            if (ReturnFlight is { } back && day.DayNumber == Days.Count) labels.Add(FlightRules.ReturnLabel(trip.EndDate, back));
+            if (day.DayNumber == 1) labels.AddRange(GroupFlights.Where(f => f.Direction == FlightDirection.Outbound).Select(Label));
+            if (day.DayNumber == Days.Count) labels.AddRange(GroupFlights.Where(f => f.Direction == FlightDirection.Return).Select(Label));
             day.FlightText = labels.Count == 0 ? null : string.Join("  ·  ", labels);
         }
     }
@@ -205,6 +275,15 @@ public partial class TripViewModel
 
     private static string FormatWhen(TripFlightDto flight) =>
         $"{flight.Date.ToString("ddd d MMM", CultureInfo.CurrentCulture)}, {flight.Time:HH\\:mm}";
+}
+
+/// <summary>One flight in the card's list: "✈ TP1234 · Antoine · lands Mon 4 Jan, 14:30", with Remove on your own.</summary>
+public sealed class GroupFlightViewModel(GroupFlightDto flight)
+{
+    public GroupFlightDto Flight { get; } = flight;
+    public FlightDirection Direction => Flight.Direction;
+    public bool IsMine => Flight.IsMine;
+    public string Text => FlightRules.GroupLabel(Flight);
 }
 
 public partial class TripDayViewModel

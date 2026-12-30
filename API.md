@@ -30,6 +30,10 @@ Details: [TravelPlanner/AUTHENTICATION.md](TravelPlanner/AUTHENTICATION.md).
 | `DELETE /api/trips/{id}` | owner | deletes it with its plans, expenses and friends |
 | `POST /api/trips/{id}/generate` | editor | plan the trip with AI (10 per user per hour) |
 | `GET /api/trips/{id}/stay-suggestions` | viewer | up to 3 hotels near the stops, for a trip with no place to stay |
+| `GET /api/trips/{id}/flights` | viewer | everyone's flights with who added them, and the arrival and departure times they set |
+| `POST /api/trips/{id}/flights` | editor | your flight one way (replaces yours that way); the plan starts after the last landing on day 1 and ends before the first departure on the last day |
+| `DELETE /api/trips/{id}/flights/{flightId}` | editor | removes one of your own flights |
+| `PUT /api/trips/{id}/flights` | editor | both of your flights at once, for older app versions |
 
 ## The plan
 

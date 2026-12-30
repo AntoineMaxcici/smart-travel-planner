@@ -28,6 +28,7 @@ public sealed record GroupFlightDto
     /// <summary>The signed-in user's own flight, which they can remove.</summary>
     public required bool IsMine { get; init; }
 
+    [JsonIgnore]
     public TripFlightDto Flight => new(FlightNumber, Date, Time);
 }
 
@@ -50,6 +51,8 @@ public sealed record AddFlightRequest : IValidatableObject
     public required DateOnly Date { get; init; }
     public required TimeOnly Time { get; init; }
 
+    /// <summary>The flight as it is kept: the number written the usual way, the time to the minute.</summary>
+    [JsonIgnore]
     public TripFlightDto Flight => new(FlightRules.Normalize(FlightNumber), Date, new TimeOnly(Time.Hour, Time.Minute));
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
