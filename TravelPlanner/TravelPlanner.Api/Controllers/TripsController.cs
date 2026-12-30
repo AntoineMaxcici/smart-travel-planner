@@ -532,7 +532,8 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     {
         var source = tracked ? database.Trips.FromSqlInterpolated(
             $"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} AND \"UserId\" = {OwnerId} FOR UPDATE") : MyTrips;
-        var query = source.Include(t => t.TripInterests).ThenInclude(ti => ti.Interest).Where(t => t.Id == id);
+        // Flights too: the trip shows the owner's, and new dates remove the ones that no longer fit.
+        var query = source.Include(t => t.TripInterests).ThenInclude(ti => ti.Interest).Include(t => t.Flights).Where(t => t.Id == id);
         return (tracked ? query : query.AsNoTracking()).SingleOrDefaultAsync(cancellationToken);
     }
 

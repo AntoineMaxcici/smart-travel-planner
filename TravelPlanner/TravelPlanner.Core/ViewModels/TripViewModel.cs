@@ -761,6 +761,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
         if (IsLoading) return;
+        RestoreTab();
         IsLoading = true;
         LoadError = null;
         try
@@ -769,6 +770,8 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             Header = new TripCardViewModel(ToSummary(trip), Today);
             ShowTravelDetails(trip);
             ShowItinerary(await api.GetItineraryAsync(TripId, cancellationToken));
+            FlightsLoad = LoadFlightsAsync(cancellationToken);
+            await FlightsLoad;
             StayLoad = LoadStayChoicesAsync(cancellationToken);
             ExpensesLoad = Expenses.LoadAsync(TripId, trip.StartDate, trip.EndDate, TripBudget, cancellationToken);
             FriendsLoad = Friends.LoadAsync(TripId, trip.DestinationName, trip.Role, cancellationToken);
@@ -866,11 +869,16 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         Expenses.CanEdit = CanEditPlan;
         StayAddress = string.IsNullOrWhiteSpace(trip.StayAddress) ? null : trip.StayAddress.Trim();
         OnPropertyChanged(nameof(HasStay));
-        var parts = new List<string>();
-        if (trip.ArrivalTimeLocal is { } arrive) parts.Add($"Arrive {arrive:HH\\:mm}");
-        if (trip.DepartureTimeLocal is { } leave) parts.Add($"Leave {leave:HH\\:mm}");
-        TravelTimesText = string.Join(" · ", parts);
+        ShowTravelTimes(trip.ArrivalTimeLocal, trip.DepartureTimeLocal);
         ShowFlights(trip);
+    }
+
+    private void ShowTravelTimes(TimeOnly? arrival, TimeOnly? departure)
+    {
+        var parts = new List<string>();
+        if (arrival is { } arrive) parts.Add($"Arrive {arrive:HH\\:mm}");
+        if (departure is { } leave) parts.Add($"Leave {leave:HH\\:mm}");
+        TravelTimesText = string.Join(" · ", parts);
     }
     [RelayCommand]
     private void SelectDay(TripDayViewModel? day)

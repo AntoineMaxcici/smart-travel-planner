@@ -130,23 +130,32 @@ places to visit. On phones the card comes after the stops; on wide windows it si
 
 ## Flights
 
-The Trip page has a **Flights** card beside the budget (its own block in `TripPage.xaml`, with its view model code in
-`TripViewModel.Flights.cs`):
+The Trip page's **Travel** tab has a **Flights** card (its own block in `TripPage.xaml`, with its view model code in
+`TripViewModel.Flights.cs`). On a shared trip it lists everyone's flights:
 
+- Each flight says who added it: "✈ TP1234 · Antoine · lands Mon 4 Jan, 14:30". Your own have **Remove**.
 - **Find flights** opens Google Flights with the destination and dates filled in. It's a plain link, with no API key:
   `https://www.google.com/travel/flights?q=Flights to Lisbon on 2027-01-01 through 2027-01-04`.
-- **Add my flight** asks for the outbound flight (flight number, date and the local time it **lands**) and the return
-  flight (the local time it **leaves**). An empty flight number leaves that flight out. `PUT /api/trips/{id}/flights`
-  saves both on the trip (`Trip.OutboundFlight*` and `Trip.ReturnFlight*` columns, migration `AddFlights`).
+- **Add my flight** (owner and editors; viewers only see the list) asks for your outbound flight (flight number, date
+  and the local time it **lands**) and your return flight (the local time it **leaves**). An empty flight number leaves
+  that flight out. Only what changed is sent: `POST /api/trips/{id}/flights` adds or replaces your flight one way,
+  `DELETE /api/trips/{id}/flights/{flightId}` removes one of yours. Each person has at most one flight each way, kept in
+  the `TripFlights` table (migration `AddTripFlightsTable`, which moved the earlier `Trip.OutboundFlight*` and
+  `Trip.ReturnFlight*` columns over as the owner's flights).
 - The outbound flight lands on the trip's first day or the evening before; the return flight leaves on the last day or
   just after midnight (`FlightRules`, shared by the app and the API). Flight numbers are an airline code and up to four
-  digits (`TP1234`, `U21234`); `tp 1234` is saved as `TP1234`.
-- Saving fills in the trip's **arrival and departure** times (the ones Edit trip shows), so the planner starts the
-  first day after landing and ends the last day before leaving. A flight the evening before, or after midnight, leaves
-  that day free. Removing a flight clears the time it had set, but not a time typed by hand. The current plan isn't
-  changed; the card suggests planning the trip again.
-- Day 1 shows "✈ TP1234 lands 14:30" and the last day "✈ TP1235 leaves 18:00" under the day's title.
-- If Edit trip moves the dates so a flight no longer fits, that flight is removed with the time it had set.
+  digits (`TP1234`, `U21234`); `tp 1234` is saved as `TP1234`. Your return must leave after your own outbound lands.
+- Everyone's flights fill in the trip's **arrival and departure** times (the ones Edit trip shows): the arrival is the
+  latest landing on the first day, so the plan starts once everyone is there, and the departure is the earliest
+  departure on the last day, so it ends before the first person leaves. Flights the evening before, or after midnight,
+  don't count. When the last flight one way goes, the time it had set goes too, but not a time typed by hand. The
+  current plan isn't changed; the card suggests planning the trip again.
+- Day 1 shows "✈ TP1234 lands 14:30" and the last day "✈ TP1235 leaves 18:00" under the day's title, with the name of
+  who flies when more than one person has a flight.
+- If Edit trip moves the dates so a flight no longer fits, that flight is removed, whoever added it, with the time it
+  had set. Leaving a trip, or being taken off it, removes your flights.
+- `PUT /api/trips/{id}/flights` (both of your flights at once) still works for app versions from before group flights,
+  and the trip's `OutboundFlight` and `ReturnFlight` are the owner's.
 
 ## Phones and desktops
 

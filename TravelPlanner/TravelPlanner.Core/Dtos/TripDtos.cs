@@ -120,7 +120,10 @@ public sealed record TripDetailDto
     public string? StayAddress { get; init; }
     public TimeOnly? ArrivalTimeLocal { get; init; }
     public TimeOnly? DepartureTimeLocal { get; init; }
-    /// <summary>The flight there (its landing time) and back (its departure time), when the traveller added them.</summary>
+    /// <summary>
+    /// The owner's flight there (its landing time) and back (its departure time), for app versions from before group
+    /// flights. Everyone's flights come from GET /api/trips/{id}/flights.
+    /// </summary>
     public TripFlightDto? OutboundFlight { get; init; }
     public TripFlightDto? ReturnFlight { get; init; }
 
