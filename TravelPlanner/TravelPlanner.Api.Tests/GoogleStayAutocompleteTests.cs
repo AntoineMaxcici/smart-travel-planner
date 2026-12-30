@@ -92,7 +92,7 @@ public sealed class GoogleStayAutocompleteTests
     public async Task KeepsAtMostFive()
     {
         var many = "{\"suggestions\":[" + string.Join(',', Enumerable.Range(1, 8).Select(i =>
-            $$"""{"placePrediction":{"placeId":"id{{i}}","structuredFormat":{"mainText":{"text":"Hotel {{i}}"}}}}""")) + "]}";
+            "{\"placePrediction\":{\"placeId\":\"id" + i + "\",\"structuredFormat\":{\"mainText\":{\"text\":\"Hotel " + i + "\"}}}}")) + "]}";
         var (search, _) = Create(_ => Task.FromResult(Json(many)));
         var found = await search.SuggestAsync("Hotel", null, null, 30_000);
         Assert.Equal(["id1", "id2", "id3", "id4", "id5"], found.Select(p => p.PlaceId));
