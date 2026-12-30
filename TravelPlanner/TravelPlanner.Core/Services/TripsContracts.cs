@@ -59,6 +59,36 @@ public interface ITripsApi
     /// <summary>PUT /api/trips/{id}/itinerary/days/{day}/stops/{order}: the stop's new times, cost and note, as a new version.</summary>
     Task<TripItineraryDto> EditStopAsync(int id, int dayNumber, int sortOrder, EditStopRequest request,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>GET /api/trips/{id}/expenses: what was really spent, oldest first. Null when the server can't track expenses yet.</summary>
+    Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>POST /api/trips/{id}/expenses.</summary>
+    Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>DELETE /api/trips/{id}/expenses/{expenseId}. An expense already gone counts as deleted.</summary>
+    Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>GET /api/trips/{id}/members: the owner first, then friends. Null when the server can't share trips yet.</summary>
+    Task<IReadOnlyList<TripMemberDto>?> GetMembersAsync(int id, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>POST /api/trips/{id}/invites: a code friends paste into "Join a trip" (owner only).</summary>
+    Task<TripInviteDto> CreateInviteAsync(int id, TripRole role, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>DELETE /api/trips/{id}/invites: every invite of the trip stops working; friends on it stay.</summary>
+    Task StopInvitesAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>PUT /api/trips/{id}/members/{userId}: editor or viewer (owner only).</summary>
+    Task<TripMemberDto> ChangeMemberRoleAsync(int id, string userId, TripRole role, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>DELETE /api/trips/{id}/members/{userId}: the owner takes a friend off; "me" leaves the trip.</summary>
+    Task RemoveMemberAsync(int id, string userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>POST /api/trip-invites/accept: joins the trip of an invite code or link.</summary>
+    Task<JoinedTripDto> AcceptInviteAsync(string code, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>POST …/stops/{order}/move: one place earlier (-1) or later (+1) in its day, as a new version.</summary>
+    Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>POST …/days/{day}/stops: a stop of the traveller's own, found on Google Places, as a new version.</summary>
+    Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
     /// <summary>
     /// POST /api/trips/{id}/itinerary/days/{day}/replan: plans that day again with AI and the optional wishes, as a new
     /// version. Takes as long as planning. Failures throw <see cref="TripsApiException"/> and leave the plan unchanged.

@@ -28,6 +28,13 @@ public interface IShareService
 {
     /// <returns>False when sharing isn't available on this device.</returns>
     Task<bool> ShareTextAsync(string title, string text);
+
+    /// <summary>
+    /// Saves <paramref name="content"/> as a file and opens it with the app that handles its type (a .ics opens the
+    /// calendar), or the share sheet where no app opens it.
+    /// </summary>
+    /// <returns>False when neither is available on this device.</returns>
+    Task<bool> OpenFileAsync(string title, string fileName, string contentType, string content);
 }
 
 /// <summary>Native dialogs. The MAUI project implements it with Shell's alerts.</summary>

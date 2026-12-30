@@ -28,6 +28,9 @@ public class Trip
     public string? ReturnFlightNumber { get; set; }
     public DateOnly? ReturnFlightDate { get; set; }
     public TimeOnly? ReturnFlightTime { get; set; }
+
+    /// <summary>Places the traveller wants to go ("Pastéis de Belém"); the planner puts each one on a day.</summary>
+    public List<string> MustSeePlaces { get; set; } = new();
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
@@ -35,4 +38,7 @@ public class Trip
 
     public List<GenerationRun> GenerationRuns { get; set; } = new();
     public List<Itinerary> Itineraries { get; set; } = new();
+    public List<TripExpense> Expenses { get; set; } = new();
+    public List<TripMember> Members { get; set; } = new();
+    public List<TripInvite> Invites { get; set; } = new();
 }

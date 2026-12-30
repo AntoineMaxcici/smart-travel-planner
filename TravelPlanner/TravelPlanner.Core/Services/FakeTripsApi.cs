@@ -199,6 +199,7 @@ public sealed class FakeTripsApi : ITripsApi
             trips.Remove(trip);
             itineraries.Remove(id);
             versions.Remove(id);
+            expenses.Remove(id);
         }
     }
 
@@ -392,6 +393,211 @@ public sealed class FakeTripsApi : ITripsApi
             if (stops.All(s => s.StartTimeLocal is not null))
                 stops = stops.OrderBy(s => s.StartTimeLocal).Select((s, i) => s with { SortOrder = i + 1 }).ToArray();
             return NewVersion(id, plan, day with { Stops = stops });
+        }
+    }
+
+    private readonly Dictionary<int, List<TripExpenseDto>> expenses = [];
+    private int nextExpenseId = 1;
+
+    public async Task<IReadOnlyList<TripExpenseDto>?> GetExpensesAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            return expenses.GetValueOrDefault(id, []).OrderBy(x => x.SpentOn).ThenBy(x => x.Id).ToArray();
+        }
+    }
+
+    public async Task<TripExpenseDto> AddExpenseAsync(int id, AddExpenseRequest request, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        var problems = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), problems, true))
+            throw new TripsApiException(problems[0].ErrorMessage ?? "Check the amount and date, then try again.");
+        lock (gate)
+        {
+            var trip = Find(id);
+            if (!AddExpenseRequest.IsAroundTrip(request.SpentOn, trip.StartDate, trip.EndDate))
+                throw new TripsApiException("Pick a date around the trip.");
+            var list = expenses.TryGetValue(id, out var existing) ? existing : expenses[id] = [];
+            if (list.Count >= AddExpenseRequest.MaximumExpensesPerTrip)
+                throw new TripsApiException($"A trip can have at most {AddExpenseRequest.MaximumExpensesPerTrip} expenses.");
+            var expense = new TripExpenseDto(nextExpenseId++, string.Join(' ', request.Description.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+                request.Amount, request.CurrencyCode, request.Category, request.SpentOn);
+            list.Add(expense);
+            return expense;
+        }
+    }
+
+    public async Task DeleteExpenseAsync(int id, int expenseId, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            expenses.GetValueOrDefault(id)?.RemoveAll(x => x.Id == expenseId);
+        }
+    }
+
+    // Planning with friends, offline: the signed-in traveller owns every trip here, so invites only bring them back to it.
+    public const string FakeUserId = "fake-you";
+    private readonly Dictionary<int, List<TripMemberDto>> members = [];
+    private readonly Dictionary<string, (int TripId, TripRole Role)> invites = [];
+
+    /// <summary>For tests and screenshots: shows the trip as one a friend shared, with this role.</summary>
+    public void ShareAs(int id, TripRole role, string ownerName)
+    {
+        lock (gate)
+        {
+            var index = trips.FindIndex(t => t.Id == id);
+            if (index < 0) throw new TripsApiException("Trip not found.");
+            trips[index] = trips[index] with { Role = role, OwnerName = role == TripRole.Owner ? null : ownerName };
+        }
+    }
+
+    public async Task<IReadOnlyList<TripMemberDto>?> GetMembersAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            var you = new TripMemberDto(FakeUserId, "You", trip.Role, true);
+            var owner = trip.Role == TripRole.Owner ? you : new TripMemberDto("fake-owner", trip.OwnerName ?? "Your friend", TripRole.Owner, false);
+            var list = new List<TripMemberDto> { owner };
+            if (trip.Role != TripRole.Owner) list.Add(you);
+            list.AddRange(members.GetValueOrDefault(id, []));
+            return list;
+        }
+    }
+
+    /// <summary>For tests: a friend on the trip, as if they had joined with an invite.</summary>
+    public void AddMember(int id, TripMemberDto member)
+    {
+        lock (gate)
+        {
+            Find(id);
+            (members.TryGetValue(id, out var list) ? list : members[id] = []).Add(member);
+        }
+    }
+
+    public async Task<TripInviteDto> CreateInviteAsync(int id, TripRole role, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            if (Find(id).Role != TripRole.Owner) throw new TripsApiException("Only the trip's owner can do this.");
+            const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            var code = TripSharing.ReadCode(System.Security.Cryptography.RandomNumberGenerator.GetString(alphabet, 16))!;
+            invites[code] = (id, role);
+            return new TripInviteDto(code, role, clock.GetUtcNow().UtcDateTime + TripSharing.InviteLifetime);
+        }
+    }
+
+    public async Task StopInvitesAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+            foreach (var code in invites.Where(i => i.Value.TripId == id).Select(i => i.Key).ToArray()) invites.Remove(code);
+    }
+
+    public async Task<TripMemberDto> ChangeMemberRoleAsync(int id, string userId, TripRole role, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var list = members.GetValueOrDefault(id) ?? [];
+            var index = list.FindIndex(m => m.UserId == userId);
+            if (index < 0) throw new TripsApiException("This friend isn't on the trip any more.");
+            return list[index] = list[index] with { Role = role };
+        }
+    }
+
+    public async Task RemoveMemberAsync(int id, string userId, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            if (userId is "me" or FakeUserId)
+            {
+                // Leaving a shared trip: it's gone from the list.
+                if (Find(id).Role == TripRole.Owner) throw new TripsApiException("The owner can't leave their own trip. Delete it instead.");
+                trips.RemoveAll(t => t.Id == id);
+                return;
+            }
+            members.GetValueOrDefault(id)?.RemoveAll(m => m.UserId == userId);
+        }
+    }
+
+    public async Task<JoinedTripDto> AcceptInviteAsync(string code, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        if (TripSharing.ReadCode(code) is not { } read)
+            throw new TripsApiException("That doesn't look like an invite code. It has 16 letters and numbers.");
+        lock (gate)
+        {
+            if (!invites.TryGetValue(read, out var invite) || trips.All(t => t.Id != invite.TripId))
+                throw new TripsApiException("This invite isn't valid any more. Ask your friend for a new one.");
+            var trip = Find(invite.TripId);
+            return new JoinedTripDto(trip.Id, trip.DestinationName, trip.Role);
+        }
+    }
+
+    public async Task<TripItineraryDto> MoveStopAsync(int id, int dayNumber, int sortOrder, int offset, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber);
+            var stops = day?.Stops.OrderBy(s => s.SortOrder).ToList();
+            var from = stops?.FindIndex(s => s.SortOrder == sortOrder) ?? -1;
+            if (day is null || from < 0) throw new TripsApiException("This stop isn't in the plan any more.");
+            var to = from + offset;
+            if (offset is not (-1 or 1) || to < 0 || to >= stops!.Count)
+                throw new TripsApiException(offset < 0 ? "This is already the first stop of the day." : "This is already the last stop of the day.");
+            // Each position keeps its time and part of the day; the stops swap places.
+            var (a, b) = (stops[from], stops[to]);
+            stops[from] = b with { SortOrder = a.SortOrder, TimeSlot = a.TimeSlot, StartTimeLocal = a.StartTimeLocal, EndTimeLocal = a.EndTimeLocal };
+            stops[to] = a with { SortOrder = b.SortOrder, TimeSlot = b.TimeSlot, StartTimeLocal = b.StartTimeLocal, EndTimeLocal = b.EndTimeLocal };
+            return NewVersion(id, plan, day with { Stops = stops });
+        }
+    }
+
+    public async Task<TripItineraryDto> AddStopAsync(int id, int dayNumber, AddStopRequest request, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        var problems = new List<ValidationResult>();
+        if (!Validator.TryValidateObject(request, new ValidationContext(request), problems, true))
+            throw new TripsApiException(problems[0].ErrorMessage ?? "Check the stop, then try again.");
+        lock (gate)
+        {
+            Find(id);
+            var plan = itineraries.GetValueOrDefault(id) ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
+            var day = plan.Days.FirstOrDefault(d => d.DayNumber == dayNumber) ?? throw new TripsApiException("This day isn't in the plan any more.");
+            if (day.Stops.Count >= AddStopRequest.MaximumStopsPerDay)
+                throw new TripsApiException($"A day can have at most {AddStopRequest.MaximumStopsPerDay} stops.");
+            var start = request.StartTimeLocal;
+            var end = request.EndTimeLocal ?? start?.AddHours(1);
+            var stops = day.Stops.OrderBy(s => s.SortOrder).ToList();
+            var added = new ItineraryStopDto
+            {
+                SortOrder = 0, DisplayName = string.Join(' ', request.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+                TimeSlot = start is { } at
+                    ? at.Hour < 12 ? ItineraryTimeSlot.Morning : at.Hour < 18 ? ItineraryTimeSlot.Afternoon : ItineraryTimeSlot.Evening
+                    : stops.LastOrDefault()?.TimeSlot ?? ItineraryTimeSlot.Afternoon,
+                StartTimeLocal = start, EndTimeLocal = start is null ? null : end, Category = null, ShortDescription = null,
+                DisplayAddress = null, DisplayLatitude = null, DisplayLongitude = null, EstimatedCost = request.EstimatedCost,
+                CurrencyCode = request.EstimatedCost is > 0 ? stops.Select(s => s.CurrencyCode).FirstOrDefault(c => c is not null) : null,
+                EstimatedVisitMinutes = 60, TravelMinutesFromPrevious = null,
+                UserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim()
+            };
+            var index = start is { } time
+                ? stops.FindLastIndex(s => s.StartTimeLocal is { } other ? other <= time : s.TimeSlot <= added.TimeSlot) + 1
+                : stops.Count;
+            stops.Insert(index, added);
+            return NewVersion(id, plan, day with { Stops = stops.Select((s, i) => s with { SortOrder = i + 1 }).ToArray() });
         }
     }
 
@@ -594,6 +800,7 @@ public sealed class FakeTripsApi : ITripsApi
         StayAddress = request.StayAddress,
         ArrivalTimeLocal = request.ArrivalTimeLocal,
         DepartureTimeLocal = request.DepartureTimeLocal,
+        MustSeePlaces = StayRules.CleanPlaces(request.MustSeePlaces),
         CreatedAtUtc = createdAtUtc,
         UpdatedAtUtc = updatedAtUtc
     };
@@ -608,7 +815,9 @@ public sealed class FakeTripsApi : ITripsApi
         BudgetLevel = trip.BudgetLevel,
         Status = trip.Status,
         Interests = trip.Interests.Select(i => i.Name).ToList(),
-        UpdatedAtUtc = trip.UpdatedAtUtc
+        UpdatedAtUtc = trip.UpdatedAtUtc,
+        Role = trip.Role,
+        OwnerName = trip.OwnerName
     };
 
     private Task PauseAsync(CancellationToken cancellationToken) =>
