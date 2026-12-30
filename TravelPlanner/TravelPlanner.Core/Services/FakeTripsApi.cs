@@ -163,30 +163,138 @@ public sealed class FakeTripsApi : ITripsApi
                 throw new TripsApiException(FlightRules.InvalidNumberMessage);
             if (FlightRules.Check(existing.StartDate, existing.EndDate, outbound, back) is { } problem)
                 throw new TripsApiException(problem);
-            // Like the API: the flights set the arrival and departure; removing one clears the time it had set.
-            var oldArrival = FlightRules.ArrivalTime(existing.StartDate, existing.OutboundFlight);
-            var oldDeparture = FlightRules.DepartureTime(existing.EndDate, existing.ReturnFlight);
-            var saved = existing with
+            foreach (var (direction, flight) in new[] { (FlightDirection.Outbound, outbound), (FlightDirection.Return, back) })
             {
-                OutboundFlight = outbound,
-                ReturnFlight = back,
-                ArrivalTimeLocal = outbound is not null ? FlightRules.ArrivalTime(existing.StartDate, outbound)
-                    : existing.ArrivalTimeLocal == oldArrival ? null : existing.ArrivalTimeLocal,
-                DepartureTimeLocal = back is not null ? FlightRules.DepartureTime(existing.EndDate, back)
-                    : existing.DepartureTimeLocal == oldDeparture ? null : existing.DepartureTimeLocal,
-                UpdatedAtUtc = clock.GetUtcNow().UtcDateTime
-            };
-            trips[trips.IndexOf(existing)] = saved;
-            return saved;
+                if (flight is not null) PutFlight(id, MyName, true, direction, flight);
+                else if (FlightsOf(id).FirstOrDefault(f => f.IsMine && f.Direction == direction) is { } old) DropFlight(id, old);
+            }
+            return Find(id);
         }
     }
 
-    // Editing the trip keeps its flights, unless the new dates leave one outside the trip.
-    private static TripDetailDto KeepFittingFlights(TripDetailDto saved, TripDetailDto existing) => saved with
+    // Everyone's flights, like the API: one each way per person, and the trip's arrival is the latest landing on the
+    // first day and its departure the earliest departure on the last day.
+    private readonly Dictionary<int, List<GroupFlightDto>> flights = [];
+    private int nextFlightId = 1;
+    private const string MyName = "You";
+
+    public async Task<TripFlightsDto> GetFlightsAsync(int id, CancellationToken cancellationToken = default)
     {
-        OutboundFlight = existing.OutboundFlight is { } o && FlightRules.FitsOutbound(saved.StartDate, o) ? o : null,
-        ReturnFlight = existing.ReturnFlight is { } r && FlightRules.FitsReturn(saved.EndDate, r) ? r : null
+        await PauseAsync(cancellationToken);
+        lock (gate) return FlightsAnswer(Find(id));
+    }
+
+    public async Task<TripFlightsDto> AddFlightAsync(int id, AddFlightRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            if (!trip.Role.CanEditPlan()) throw new TripsApiException("You can view this trip but not change it. Ask its owner for edit rights.");
+            if (trip.Status == TripStatusDto.Generating) throw new TripsApiException("Wait for planning to finish before changing your flights.");
+            if (!FlightRules.IsValidNumber(request.FlightNumber)) throw new TripsApiException(FlightRules.InvalidNumberMessage);
+            var flight = request.Flight;
+            var other = FlightsOf(id).FirstOrDefault(f => f.IsMine && f.Direction != request.Direction)?.Flight;
+            var problem = request.Direction == FlightDirection.Outbound
+                ? FlightRules.Check(trip.StartDate, trip.EndDate, flight, other)
+                : FlightRules.Check(trip.StartDate, trip.EndDate, other, flight);
+            if (problem is not null) throw new TripsApiException(problem);
+            PutFlight(id, MyName, true, request.Direction, flight);
+            return FlightsAnswer(Find(id));
+        }
+    }
+
+    public async Task<TripFlightsDto> RemoveFlightAsync(int id, int flightId, CancellationToken cancellationToken = default)
+    {
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var trip = Find(id);
+            if (trip.Status == TripStatusDto.Generating) throw new TripsApiException("Wait for planning to finish before changing your flights.");
+            var flight = FlightsOf(id).FirstOrDefault(f => f.Id == flightId)
+                ?? throw new TripsApiException("This flight isn't on the trip any more.");
+            if (!flight.IsMine) throw new TripsApiException("You can only remove your own flights.");
+            DropFlight(id, flight);
+            return FlightsAnswer(Find(id));
+        }
+    }
+
+    /// <summary>A friend's flight on a trip, as if they had added it: sample data and tests.</summary>
+    public void AddFriendFlight(int tripId, string name, FlightDirection direction, TripFlightDto flight)
+    {
+        lock (gate) PutFlight(tripId, name, false, direction, flight);
+    }
+
+    private List<GroupFlightDto> FlightsOf(int tripId) =>
+        flights.TryGetValue(tripId, out var list) ? list : flights[tripId] = [];
+
+    private TripFlightsDto FlightsAnswer(TripDetailDto trip) => new()
+    {
+        Flights = FlightsOf(trip.Id).OrderBy(f => f.Direction).ThenBy(f => f.Date).ThenBy(f => f.Time).ThenBy(f => f.Id).ToArray(),
+        ArrivalTimeLocal = trip.ArrivalTimeLocal,
+        DepartureTimeLocal = trip.DepartureTimeLocal,
+        CanAdd = trip.Role.CanEditPlan()
     };
+
+    private void PutFlight(int tripId, string name, bool mine, FlightDirection direction, TripFlightDto flight) =>
+        ChangeFlights(tripId, direction, list =>
+        {
+            var old = list.FindIndex(f => f.AddedBy == name && f.IsMine == mine && f.Direction == direction);
+            var row = new GroupFlightDto
+            {
+                Id = old >= 0 ? list[old].Id : nextFlightId++, Direction = direction, FlightNumber = FlightRules.Normalize(flight.FlightNumber),
+                Date = flight.Date, Time = new TimeOnly(flight.Time.Hour, flight.Time.Minute), AddedBy = name, IsMine = mine
+            };
+            if (old >= 0) list[old] = row;
+            else list.Add(row);
+        });
+
+    private void DropFlight(int tripId, GroupFlightDto flight) =>
+        ChangeFlights(tripId, flight.Direction, list => list.RemoveAll(f => f.Id == flight.Id));
+
+    // Only the way that changed is touched: while anyone flies that way the flights decide its time; when the last
+    // flight that way goes, the time it had set goes with it and a time typed by hand stays.
+    private void ChangeFlights(int tripId, FlightDirection direction, Action<List<GroupFlightDto>> change)
+    {
+        var trip = Find(tripId);
+        var list = FlightsOf(tripId);
+        var before = TimeFrom(trip, list, direction);
+        change(list);
+        var current = direction == FlightDirection.Outbound ? trip.ArrivalTimeLocal : trip.DepartureTimeLocal;
+        var updated = list.Any(f => f.Direction == direction) ? TimeFrom(trip, list, direction)
+            : before is not null && current == before ? null : current;
+        var changed = direction == FlightDirection.Outbound ? trip with { ArrivalTimeLocal = updated } : trip with { DepartureTimeLocal = updated };
+        trips[trips.IndexOf(trip)] = WithOwnerFlights(changed with { UpdatedAtUtc = clock.GetUtcNow().UtcDateTime });
+    }
+
+    private static TimeOnly? TimeFrom(TripDetailDto trip, IEnumerable<GroupFlightDto> list, FlightDirection direction)
+    {
+        var way = list.Where(f => f.Direction == direction).Select(f => f.Flight);
+        return direction == FlightDirection.Outbound
+            ? FlightRules.GroupArrivalTime(trip.StartDate, way)
+            : FlightRules.GroupDepartureTime(trip.EndDate, way);
+    }
+
+    // The trip shows the traveller's own flights, as the API shows the owner's.
+    private TripDetailDto WithOwnerFlights(TripDetailDto trip) => trip with
+    {
+        OutboundFlight = FlightsOf(trip.Id).FirstOrDefault(f => f.IsMine && f.Direction == FlightDirection.Outbound)?.Flight,
+        ReturnFlight = FlightsOf(trip.Id).FirstOrDefault(f => f.IsMine && f.Direction == FlightDirection.Return)?.Flight
+    };
+
+    // Editing the trip keeps its flights, unless the new dates leave one outside the trip; a time only it had set goes.
+    private TripDetailDto KeepFittingFlights(TripDetailDto saved, TripDetailDto existing)
+    {
+        var list = FlightsOf(saved.Id);
+        var gone = list.Where(f => !FlightRules.Fits(saved.StartDate, saved.EndDate, f.Direction, f.Flight)).ToList();
+        list.RemoveAll(gone.Contains);
+        if (gone.Any(f => f.Direction == FlightDirection.Outbound && f.Time == saved.ArrivalTimeLocal))
+            saved = saved with { ArrivalTimeLocal = TimeFrom(saved, list, FlightDirection.Outbound) };
+        if (gone.Any(f => f.Direction == FlightDirection.Return && f.Time == saved.DepartureTimeLocal))
+            saved = saved with { DepartureTimeLocal = TimeFrom(saved, list, FlightDirection.Return) };
+        return WithOwnerFlights(saved);
+    }
 
     public async Task DeleteTripAsync(int id, CancellationToken cancellationToken = default)
     {

@@ -28,6 +28,18 @@ public interface ITripsApi
     /// </summary>
     Task<TripDetailDto> SaveFlightsAsync(int id, TripFlightsRequest request, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+    /// <summary>GET /api/trips/{id}/flights: everyone's flights, with who added each one.</summary>
+    Task<TripFlightsDto> GetFlightsAsync(int id, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>
+    /// POST /api/trips/{id}/flights: the signed-in user's flight one way, replacing their earlier one that way. The trip's
+    /// arrival and departure follow everyone's flights; the plan changes only when the trip is planned again.
+    /// </summary>
+    Task<TripFlightsDto> AddFlightAsync(int id, AddFlightRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>DELETE /api/trips/{id}/flights/{flightId}: removes one of the signed-in user's own flights.</summary>
+    Task<TripFlightsDto> RemoveFlightAsync(int id, int flightId, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default);
     /// <summary>
     /// POST /api/interests: adds an interest of the user's own (the + button), or returns the existing one with that name.
