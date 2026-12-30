@@ -17,5 +17,9 @@ public static class RateLimitPolicies
     public const string ItineraryGeneration = "ItineraryGeneration";
     /// <summary>POST /api/auth/forgot-password and /api/auth/reset-password. Configured under RateLimiting:PasswordReset.</summary>
     public const string PasswordReset = "PasswordReset";
-    public static readonly string[] All = [Register, EmailConfirmation, ItineraryGeneration, PasswordReset];
+    /// <summary>GET /api/places/stays, asked as the traveller types. Counted per signed-in user. Configured under RateLimiting:PlaceSuggestions.</summary>
+    public const string PlaceSuggestions = "PlaceSuggestions";
+    public static readonly string[] All = [Register, EmailConfirmation, ItineraryGeneration, PasswordReset, PlaceSuggestions];
+    /// <summary>The policies counted per signed-in user rather than per IP address.</summary>
+    public static readonly string[] PerUser = [ItineraryGeneration, PlaceSuggestions];
 }

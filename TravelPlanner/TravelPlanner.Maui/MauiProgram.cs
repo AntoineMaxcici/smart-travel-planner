@@ -103,6 +103,8 @@ public static class MauiProgram
             new HttpClient { Timeout = TimeSpan.FromSeconds(8) }, services.GetRequiredService<TimeProvider>()));
         // "Where to?" suggestions as you type, from Open-Meteo's place search (no key).
         builder.Services.AddSingleton<IDestinationSearch>(new OpenMeteoDestinationSearch(new HttpClient { Timeout = TimeSpan.FromSeconds(6) }));
+        // "Where are you staying?" suggestions as you type: hotels from the API (which asks Google), through the signed-in client.
+        builder.Services.AddSingleton<IStaySearch>(services => new ApiStaySearch(services.GetRequiredService<HttpClient>()));
         builder.Services.AddSingleton(new TripMapAddress(new Uri(ApiSettings.BaseAddress, "trip-map")));
         builder.Services.AddSingleton(new TripInviteAddress(new Uri(ApiSettings.BaseAddress, "join/")));
         builder.Services.AddTransient<TripMapViewModel>();

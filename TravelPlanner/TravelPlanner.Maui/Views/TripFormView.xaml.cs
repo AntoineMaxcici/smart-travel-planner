@@ -39,6 +39,13 @@ public partial class TripFormView : ContentView
         if (!DestinationEntry.IsFocused) form?.ClearSuggestionsCommand.Execute(null);
     }
 
+    // The same for "Where are you staying?".
+    private async void OnStayUnfocused(object? sender, FocusEventArgs e)
+    {
+        await Task.Delay(250);
+        if (!StayEntry.IsFocused) form?.ClearStaySuggestionsCommand.Execute(null);
+    }
+
     // Tab in "Where to?" takes the first suggestion instead of moving on (Windows; phones have no Tab key).
     private void OnDestinationHandlerChanged(object? sender, EventArgs e)
     {

@@ -9,8 +9,8 @@ namespace TravelPlanner.Core.ViewModels;
 /// Trip page. If planning fails, Retry plans the same trip again.
 /// </summary>
 public partial class NewTripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock,
-        IDestinationSearch? destinationSearch = null)
-    : TripFormViewModel(api, navigation, clock, destinationSearch)
+        IDestinationSearch? destinationSearch = null, IStaySearch? staySearch = null)
+    : TripFormViewModel(api, navigation, clock, destinationSearch, staySearch)
 {
     [ObservableProperty, NotifyPropertyChangedFor(nameof(BusyText))]
     private bool isGenerating;

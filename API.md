@@ -34,6 +34,7 @@ Details: [TravelPlanner/AUTHENTICATION.md](TravelPlanner/AUTHENTICATION.md).
 | `PUT /api/trips/{id}/flights` | editor | both of your flights at once, for older app versions |
 | `POST /api/trips/{id}/generate` | editor | plan the trip with AI (10 per user per hour) |
 | `GET /api/trips/{id}/stay-suggestions` | viewer | up to 3 hotels near the stops, for a trip with no place to stay |
+| `GET /api/places/stays?q=&destination=` | you | up to 5 hotels matching what is typed (3 letters or more), near the destination, for "Where are you staying?" (60 per user per 5 minutes) |
 
 ## The plan
 

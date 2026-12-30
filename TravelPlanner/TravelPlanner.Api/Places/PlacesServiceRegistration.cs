@@ -24,8 +24,13 @@ public static class PlacesServiceRegistration
                 client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<GooglePlacesOptions>>().Value.RequestTimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders(["X-Goog-Api-Key"]);
+        services.AddHttpClient<IStayAutocomplete, GoogleStayAutocomplete>((provider, client) =>
+                client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<GooglePlacesOptions>>().Value.RequestTimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders(["X-Goog-Api-Key"]);
         services.AddMemoryCache();
         services.AddScoped<StaySuggestions>();
+        services.AddScoped<StayPlaces>();
         services.AddScoped<StopLookup>();
         services.AddScoped<IPlacesEnricher, PlacesEnricher>();
 

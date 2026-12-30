@@ -54,6 +54,20 @@ otherwise. Point Azure App Service's health check or an uptime monitor at it.
 and `PlacesEnrichmentTests` (the generate endpoint against PostgreSQL with a fake AI and fake Places search,
 including fallbacks, place reuse across revisions and the health endpoint). None of them call Google.
 
+## Hotel suggestions while typing
+
+`GET /api/places/stays?q=&destination=` (signed in) answers the "Where are you staying?" field on New trip and Edit trip
+with up to five places to stay: Places Autocomplete (New) limited to `lodging`, biased to a 30 km circle around the
+destination. The app waits 300 ms after the last key press and taps fill in "name, address".
+
+- Fewer than 3 letters, no key, a refused key (the same 15-minute pause as the stop lookups) or Google unreachable:
+  an empty list, and the field still takes any address typed by hand.
+- The destination's centre comes from one Text Search and is kept for 30 days (an unknown destination for an hour);
+  answers are kept for 6 hours per text and destination.
+- Only the prediction's id and text are asked for (`GoogleStayAutocomplete.FieldMask`).
+- Limited to 60 requests per user per 5 minutes (`RateLimiting:PlaceSuggestions`).
+- Tests: `GoogleStayAutocompleteTests` (request shape and parsing) and `StayPlacesTests` (the endpoint, caching and fallbacks).
+
 ## Stop photos (Wikipedia)
 
 After Places, `WikipediaPhotoFinder` looks for a free photo of each new stop: the lead image of the English Wikipedia

@@ -14,8 +14,8 @@ namespace TravelPlanner.Core.ViewModels;
 /// </list>
 /// </summary>
 public partial class EditTripViewModel(ITripsApi api, INavigationService navigation, TimeProvider clock,
-        IDestinationSearch? destinationSearch = null)
-    : TripFormViewModel(api, navigation, clock, destinationSearch)
+        IDestinationSearch? destinationSearch = null, IStaySearch? staySearch = null)
+    : TripFormViewModel(api, navigation, clock, destinationSearch, staySearch)
 {
     private DateOnly originalStart;
     private int[] originalInterestIds = [];
@@ -82,7 +82,7 @@ public partial class EditTripViewModel(ITripsApi api, INavigationService navigat
             StartDate = trip.StartDate.ToDateTime(TimeOnly.MinValue);
             EndDate = trip.EndDate.ToDateTime(TimeOnly.MinValue);
             SelectedBudget = BudgetOptions.FirstOrDefault(option => option.Level == trip.BudgetLevel) ?? BudgetOptions[1];
-            StayAddress = trip.StayAddress ?? "";
+            ShowStay(trip.StayAddress ?? "");
             ArrivalChoice = ToChoice(trip.ArrivalTimeLocal);
             DepartureChoice = ToChoice(trip.DepartureTimeLocal);
             ShowMustSeePlaces(trip.MustSeePlaces);
