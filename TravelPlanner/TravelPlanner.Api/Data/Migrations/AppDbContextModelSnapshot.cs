@@ -728,26 +728,6 @@ namespace TravelPlanner.Api.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
-                    b.Property<DateOnly?>("OutboundFlightDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("OutboundFlightNumber")
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)");
-
-                    b.Property<TimeOnly?>("OutboundFlightTime")
-                        .HasColumnType("time without time zone");
-
-                    b.Property<DateOnly?>("ReturnFlightDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("ReturnFlightNumber")
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)");
-
-                    b.Property<TimeOnly?>("ReturnFlightTime")
-                        .HasColumnType("time without time zone");
-
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 
@@ -821,6 +801,47 @@ namespace TravelPlanner.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_TripExpenses_Amount_Positive", "\"Amount\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripFlight", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("FlightNumber")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<TimeOnly>("Time")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TripId", "UserId", "Direction")
+                        .IsUnique();
+
+                    b.ToTable("TripFlights");
                 });
 
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripInterest", b =>
@@ -1080,6 +1101,25 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.Navigation("Trip");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripFlight", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
+                        .WithMany("Flights")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TravelPlanner.Api.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripInterest", b =>
                 {
                     b.HasOne("TravelPlanner.Api.Data.Entities.Interest", "Interest")
@@ -1178,6 +1218,8 @@ namespace TravelPlanner.Api.Data.Migrations
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.Trip", b =>
                 {
                     b.Navigation("Expenses");
+
+                    b.Navigation("Flights");
 
                     b.Navigation("GenerationRuns");
 
