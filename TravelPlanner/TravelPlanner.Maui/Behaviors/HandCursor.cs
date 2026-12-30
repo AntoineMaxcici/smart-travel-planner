@@ -45,6 +45,23 @@ public static class HandCursor
         }
     }
 
+    /// <summary>
+    /// Every Button and ImageButton in the app shows the hand cursor, whether or not its XAML sets IsEnabled
+    /// (called once from MauiProgram). Tapped cards and other views still set the attached property.
+    /// </summary>
+    public static void ForAllButtons()
+    {
+#if WINDOWS
+        static void Hand(Microsoft.UI.Xaml.UIElement view)
+        {
+            if (ProtectedCursorProperty is not null)
+                ProtectedCursorProperty.SetValue(view, InputSystemCursor.Create(InputSystemCursorShape.Hand));
+        }
+        Microsoft.Maui.Handlers.ButtonHandler.Mapper.AppendToMapping("HandCursor", (handler, _) => Hand(handler.PlatformView));
+        Microsoft.Maui.Handlers.ImageButtonHandler.Mapper.AppendToMapping("HandCursor", (handler, _) => Hand(handler.PlatformView));
+#endif
+    }
+
     private static void Apply(VisualElement element)
     {
 #if WINDOWS

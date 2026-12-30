@@ -1314,13 +1314,18 @@
                         <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" BindingContext="{Binding Friends}" x:DataType="vm:TripFriendsViewModel"
                                 IsVisible="{Binding IsAvailable}" AutomationId="FriendsTile">
                             <VerticalStackLayout Spacing="10">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                                     <Path Data="M6,7.5 A2.75,2.75 0 1 1 6,2 A2.75,2.75 0 1 1 6,7.5 Z M1,14 C1,10.5 3,9 6,9 C9,9 11,10.5 11,14 M11,2.3 A2.6,2.6 0 0 1 11,7.3 M13,9.4 C14.4,10 15,11.5 15,14"
                                           Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" VerticalOptions="Center" />
                                     <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
                                         <Label Text="Friends" Style="{StaticResource TvActionTitle}" />
                                         <Label Text="{Binding SummaryText}" Style="{StaticResource TvActionHint}" />
                                     </VerticalStackLayout>
+                                    <!-- Checks at once who is on the trip and their flights (the page also checks every 20 seconds) -->
+                                    <Button Grid.Column="2" Text="↻ Refresh" Style="{StaticResource TvGhostButton}" VerticalOptions="Center"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=RefreshPeopleCommand, x:DataType=vm:TripViewModel}"
+                                            ToolTipProperties.Text="Check for friends who joined and new flights" AutomationId="RefreshFriendsButton"
+                                            SemanticProperties.Hint="Checks again who is on the trip and their flights" behaviors:HandCursor.IsEnabled="True" />
                                 </Grid>
                                 <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Members}">
                                     <BindableLayout.ItemTemplate>
