@@ -35,11 +35,11 @@
                                     SemanticProperties.Hint="Shows these stops on the map">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="BackgroundColor" Value="White" />
-                                        <Setter Property="Stroke" Value="#DEE2F0" />
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+                                        <Setter Property="Stroke" Value="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" />
                                         <Style.Triggers>
                                             <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
-                                                <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}" />
                                                 <Setter Property="Stroke" Value="{StaticResource TourvexTeal}" />
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -54,7 +54,7 @@
                                     <Border WidthRequest="12" HeightRequest="12" StrokeThickness="0" StrokeShape="RoundRectangle 6"
                                             IsVisible="{Binding HasColor}" VerticalOptions="Center" Loaded="OnDayDotLoaded" />
                                     <Label Text="{Binding Label}" FontFamily="BarlowCondensedMedium" FontSize="18"
-                                           TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" VerticalOptions="Center" />
                                 </HorizontalStackLayout>
                             </Border>
                         </DataTemplate>

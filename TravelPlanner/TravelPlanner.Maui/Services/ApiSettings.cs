@@ -5,9 +5,30 @@ public static class ApiSettings
     /// <summary>Change to true to run the app with FakeTripsApi's sample trips instead of calling the API.</summary>
     public const bool UseFakeTripsByDefault = false;
 
-    /// <summary>True when the app should use sample trips: set TRAVELPLANNER_FAKE_TRIPS=1, or UseFakeTripsByDefault.</summary>
+    /// <summary>True when the app should use sample trips: set TRAVELPLANNER_FAKE_TRIPS=1, or UseFakeTripsByDefault, or demo mode.</summary>
     public static bool UseFakeTrips =>
-        UseFakeTripsByDefault || Environment.GetEnvironmentVariable("TRAVELPLANNER_FAKE_TRIPS") == "1";
+        UseFakeTripsByDefault || Environment.GetEnvironmentVariable("TRAVELPLANNER_FAKE_TRIPS") == "1" || UseDemo;
+
+    /// <summary>The file that turns demo mode on in a Debug build, in the app's data folder (FileSystem.AppDataDirectory).</summary>
+    public const string DemoFlagFile = "triply-demo";
+
+    /// <summary>
+    /// Demo mode: signed in as a sample traveller with the sample trips, without the API (DemoServices.cs). For
+    /// screenshots of every page (.github/scripts/screenshot-tour-*) and trying the app without an account. Set
+    /// TRAVELPLANNER_DEMO=1, or in a Debug build create the file <see cref="DemoFlagFile"/> in the app's data folder
+    /// (Android: <c>adb shell run-as com.companyname.travelplanner.maui touch files/triply-demo</c>).
+    /// </summary>
+    public static bool UseDemo { get; } = Environment.GetEnvironmentVariable("TRAVELPLANNER_DEMO") == "1" || DemoFlagFileExists();
+
+    private static bool DemoFlagFileExists()
+    {
+#if DEBUG
+        try { return File.Exists(Path.Combine(FileSystem.AppDataDirectory, DemoFlagFile)); }
+        catch (Exception) { return false; }
+#else
+        return false;
+#endif
+    }
 
     /// <summary>With sample trips: how many generations fail first (TRAVELPLANNER_FAKE_FAIL_GENERATIONS), to try Retry.</summary>
     public static int FakeFailedGenerations =>

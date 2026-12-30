@@ -157,6 +157,26 @@ The Trip page's **Travel** tab has a **Flights** card (its own block in `TripPag
 - `PUT /api/trips/{id}/flights` (both of your flights at once) still works for app versions from before group flights,
   and the trip's `OutboundFlight` and `ReturnFlight` are the owner's.
 
+## Light and dark
+
+**Settings > Appearance** chooses the app's colours: **System** (the default: light or dark like the device), **Light**
+or **Dark**. The choice is kept on the device (`IAppPreferences`, key `appearance`), applied at once to every page
+(`Application.UserAppTheme`, through `IAppearanceService`) and again when the app starts (`App.xaml.cs`).
+
+- Every page colour is an `AppThemeBinding` pair: the template's light colours, and their dark side in `Colors.xaml`
+  (`TourvexNavyDark`, `SurfaceDark`, `LineDark` and so on). The navy hero, the teal buttons and the photos look the same
+  in both.
+- Controls built in code (`PillField`, the sign-in card in `AuthLayout`) take their colours from `ThemeColors`.
+- New pages should use the `Tv…` styles, or an `AppThemeBinding` with a `…Dark` colour, never a single fixed colour
+  for text, cards or lines.
+
+## Demo mode and screenshots
+
+`TRAVELPLANNER_DEMO=1` (or, in a Debug build, a file named `triply-demo` in the app's data folder) starts the app signed
+in as a sample traveller with the sample trips and no API (`DemoServices.cs`). Nothing is sent or kept. The
+**Screenshots** workflow (Actions > Screenshots > Run workflow) uses it to visit every page on Windows and on an Android
+emulator and saves a screenshot of each, light and dark (`.github/scripts/screenshot-tour-*`).
+
 ## Phones and desktops
 
 Pages use one column on narrow screens and two on wide ones:

@@ -6,11 +6,11 @@ using TravelPlanner.Core.Services;
 namespace TravelPlanner.Core.ViewModels;
 
 /// <summary>
-/// Settings, opened from the gear on My Trips: the display name and preferred currency, changing the password, and
-/// deleting the account (with the password, after a confirmation).
+/// Settings, opened from the gear on My Trips: the display name and preferred currency, the app's appearance (light or
+/// dark), changing the password, and deleting the account (with the password, after a confirmation).
 /// </summary>
 public partial class SettingsViewModel(IAccountApi api, ISessionService session, INavigationService navigation,
-    IDialogService dialogs, IAppPreferences? preferences = null) : ObservableObject
+    IDialogService dialogs, IAppPreferences? preferences = null, IAppearanceService? appearanceService = null) : ObservableObject
 {
     public IReadOnlyList<CurrencyInfo> Currencies { get; } = Dtos.Currencies.Supported;
 

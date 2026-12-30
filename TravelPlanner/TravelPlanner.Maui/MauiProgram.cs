@@ -61,7 +61,9 @@ public static class MauiProgram
             // well over 20 seconds while it starts again, so sign-in allows 60 like the trips client.
             BaseAddress = ApiSettings.BaseAddress, Timeout = TimeSpan.FromSeconds(60)
         }));
-        builder.Services.AddSingleton<ISessionService, SessionService>();
+        // Demo mode: a sample traveller already signed in, and no account calls (ApiSettings.UseDemo).
+        if (ApiSettings.UseDemo) builder.Services.AddSingleton<ISessionService, DemoSessionService>();
+        else builder.Services.AddSingleton<ISessionService, SessionService>();
         // Generating an itinerary can take the API up to 45 seconds (Gemini, one retry, Google Places), so allow 60.
         builder.Services.AddSingleton(services => new HttpClient(new BearerTokenHandler(
             services.GetRequiredService<ISessionService>(), ApiSettings.BaseAddress)
@@ -79,7 +81,8 @@ public static class MauiProgram
             }
             : new TripsApi(services.GetRequiredService<HttpClient>()));
         // Settings: the signed-in user's own account, through the authenticated client.
-        builder.Services.AddSingleton<IAccountApi>(services => new AccountApi(services.GetRequiredService<HttpClient>()));
+        builder.Services.AddSingleton<IAccountApi>(services => ApiSettings.UseDemo
+            ? new DemoAccountApi() : new AccountApi(services.GetRequiredService<HttpClient>()));
         builder.Services.AddSingleton<INavigationService, ShellNavigationService>();
         builder.Services.AddSingleton<IDialogService, ShellDialogService>();
         builder.Services.AddSingleton<IUrlLauncher, MauiUrlLauncher>();
@@ -99,6 +102,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IReminderScheduler, MauiReminderScheduler>();
         // Prices in the traveller's own currency too (no key; cached, see OpenExchangeRates).
         builder.Services.AddSingleton<IAppPreferences, MauiPreferences>();
+        builder.Services.AddSingleton<IAppearanceService, MauiAppearanceService>();
         builder.Services.AddSingleton<ICurrencyRates>(services => new OpenExchangeRates(
             new HttpClient { Timeout = TimeSpan.FromSeconds(8) }, services.GetRequiredService<TimeProvider>()));
         // "Where to?" suggestions as you type, from Open-Meteo's place search (no key).

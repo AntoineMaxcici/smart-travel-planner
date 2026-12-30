@@ -29,7 +29,7 @@
                     </controls:PillField>
                     <!-- Suggestions as you type: tap one, or Tab / Enter for the first -->
                     <Border IsVisible="{Binding HasSuggestions}" StrokeShape="RoundRectangle 18" StrokeThickness="1"
-                            Stroke="#DEE2F0" BackgroundColor="White" Padding="6" AutomationId="DestinationSuggestions">
+                            Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="6" AutomationId="DestinationSuggestions">
                         <VerticalStackLayout Spacing="0" BindableLayout.ItemsSource="{Binding Suggestions}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="services:DestinationSuggestion">
@@ -42,7 +42,7 @@
                                                     <VisualState x:Name="Normal" />
                                                     <VisualState x:Name="PointerOver">
                                                         <VisualState.Setters>
-                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}" />
                                                         </VisualState.Setters>
                                                     </VisualState>
                                                 </VisualStateGroup>
@@ -60,9 +60,9 @@
                                                 <Label.FormattedText>
                                                     <FormattedString>
                                                         <Span Text="{Binding Name}" FontFamily="BarlowSemiSemibold" FontSize="15"
-                                                              TextColor="{StaticResource TourvexNavy}" />
+                                                              TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                         <Span Text="   " />
-                                                        <Span Text="{Binding DetailText}" FontSize="13" TextColor="{StaticResource TourvexBody}" />
+                                                        <Span Text="{Binding DetailText}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
                                                     </FormattedString>
                                                 </Label.FormattedText>
                                             </Label>
@@ -83,8 +83,8 @@
                 <VerticalStackLayout Spacing="10">
                     <Grid ColumnDefinitions="*,Auto">
                         <Label Text="When?" Style="{StaticResource TvEyebrow}" VerticalOptions="Center" />
-                        <Border Grid.Column="1" Style="{StaticResource TvPill}" BackgroundColor="{StaticResource TourvexSunsetSoft}">
-                            <Label Text="{Binding DurationText}" TextColor="#B45309" FontSize="12" FontFamily="BarlowSemiSemibold" />
+                        <Border Grid.Column="1" Style="{StaticResource TvPill}" BackgroundColor="{AppThemeBinding Light={StaticResource TourvexSunsetSoft}, Dark={StaticResource TourvexSunsetSoftDark}}">
+                            <Label Text="{Binding DurationText}" TextColor="{AppThemeBinding Light=#B45309, Dark={StaticResource AmberTextDark}}" FontSize="12" FontFamily="BarlowSemiSemibold" />
                         </Border>
                     </Grid>
                     <!-- Stacked: the pill inputs are too wide to sit side by side on phones. -->
@@ -130,7 +130,7 @@
                     </controls:PillField>
                     <!-- Hotels near the destination as you type: a tap fills in the name and address -->
                     <Border IsVisible="{Binding HasStaySuggestions}" StrokeShape="RoundRectangle 18" StrokeThickness="1"
-                            Stroke="#DEE2F0" BackgroundColor="White" Padding="6" AutomationId="StaySuggestions">
+                            Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="6" AutomationId="StaySuggestions">
                         <VerticalStackLayout Spacing="0" BindableLayout.ItemsSource="{Binding StaySuggestions}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="services:StaySuggestion">
@@ -143,7 +143,7 @@
                                                     <VisualState x:Name="Normal" />
                                                     <VisualState x:Name="PointerOver">
                                                         <VisualState.Setters>
-                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}" />
                                                         </VisualState.Setters>
                                                     </VisualState>
                                                 </VisualStateGroup>
@@ -160,9 +160,9 @@
                                                   Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" VerticalOptions="Center" />
                                             <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
                                                 <Label Text="{Binding Name}" FontFamily="BarlowSemiSemibold" FontSize="15"
-                                                       TextColor="{StaticResource TourvexNavy}" LineBreakMode="TailTruncation" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" LineBreakMode="TailTruncation" />
                                                 <Label Text="{Binding Address}" IsVisible="{Binding HasAddress}" FontSize="13"
-                                                       TextColor="{StaticResource TourvexBody}" LineBreakMode="TailTruncation" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" LineBreakMode="TailTruncation" />
                                             </VerticalStackLayout>
                                         </Grid>
                                     </Border>
@@ -228,7 +228,7 @@
                                     </Border.GestureRecognizers>
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="BackgroundColor" Value="White" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
                                             <Style.Triggers>
                                                 <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
                                                     <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
@@ -242,7 +242,7 @@
                                         <Label Text="{Binding Name}" FontSize="14" FontFamily="BarlowSemiSemibold" VerticalOptions="Center">
                                             <Label.Style>
                                                 <Style TargetType="Label">
-                                                    <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
                                                     <Style.Triggers>
                                                         <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
                                                             <Setter Property="TextColor" Value="White" />
@@ -258,7 +258,7 @@
                     </FlexLayout>
                     <!-- + : an interest of your own, kept for your next trips too -->
                     <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" StrokeDashArray="4,3"
-                            Stroke="{StaticResource TourvexTeal}" BackgroundColor="White" Padding="14,8"
+                            Stroke="{StaticResource TourvexTeal}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,8"
                             HorizontalOptions="Start" Margin="0,-4,0,0" behaviors:HandCursor.IsEnabled="True"
                             IsVisible="{Binding ShowAddInterestButton}" IsEnabled="{Binding CanEdit}"
                             AutomationId="AddInterestButton" SemanticProperties.Description="Add your own interest">
@@ -266,12 +266,12 @@
                             <TapGestureRecognizer Command="{Binding StartAddingInterestCommand}" />
                         </Border.GestureRecognizers>
                         <Label Text="+  Add your own" FontSize="14" FontFamily="BarlowSemiSemibold"
-                               TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
+                               TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" VerticalOptions="Center" />
                     </Border>
                     <VerticalStackLayout Spacing="6" IsVisible="{Binding IsAddingInterest}" Margin="0,-4,0,0">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
-                                    BackgroundColor="White" Padding="14,0">
+                                    BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
                                 <Entry x:Name="NewInterestEntry" Text="{Binding NewInterestName}" Placeholder="e.g. Street food tours"
                                        Style="{StaticResource TvInput}" FontSize="14" MaxLength="40" HeightRequest="38"
                                        ReturnCommand="{Binding AddInterestCommand}" AutomationId="NewInterestEntry" />
@@ -322,7 +322,7 @@
                     </FlexLayout>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
-                                BackgroundColor="White" Padding="14,0">
+                                BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
                             <Entry Text="{Binding NewMustSee}" Placeholder="e.g. Pastéis de Belém" Style="{StaticResource TvInput}"
                                    FontSize="14" MaxLength="100" HeightRequest="38" IsEnabled="{Binding CanEdit}"
                                    ReturnCommand="{Binding AddMustSeeCommand}" AutomationId="NewMustSeeEntry"

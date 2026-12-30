@@ -94,12 +94,13 @@ public sealed class AuthLayout : ContentView
 
         card = new Border
         {
-            BackgroundColor = Colors.White,
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = 30 },
             Padding = new Thickness(30),
             Shadow = new Shadow { Brush = new SolidColorBrush(Color.FromArgb("#06112B")), Opacity = 0.35f, Radius = 40, Offset = new Point(0, 18) }
         };
+        // The form's card: white, or the dark theme's card colour (its labels and fields follow the theme too).
+        card.SetAppThemeColor(VisualElement.BackgroundColorProperty, Colors.White, ThemeColors.SurfaceDark);
         footerHost = new ContentView();
         left = new VerticalStackLayout { Spacing = 26, VerticalOptions = LayoutOptions.Center, Children = { text, card, footerHost } };
 

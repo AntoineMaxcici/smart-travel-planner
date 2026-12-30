@@ -31,12 +31,12 @@
     </LinearGradientBrush>
 
     <Style x:Key="TvPage" TargetType="ContentPage">
-        <Setter Property="BackgroundColor" Value="{StaticResource TourvexLight}" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexLight}, Dark={StaticResource TourvexLightDark}}" />
         <Setter Property="Shell.NavBarIsVisible" Value="False" />
     </Style>
 
     <Style x:Key="TvCard" TargetType="Border">
-        <Setter Property="BackgroundColor" Value="White" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
         <Setter Property="StrokeThickness" Value="0" />
         <Setter Property="StrokeShape" Value="RoundRectangle 24" />
     </Style>
@@ -55,15 +55,15 @@
     </Style>
 
     <Style x:Key="TvInputFrame" TargetType="Border">
-        <Setter Property="BackgroundColor" Value="{StaticResource TourvexLight}" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexLight}, Dark={StaticResource TourvexLightDark}}" />
         <Setter Property="StrokeThickness" Value="1" />
-        <Setter Property="Stroke" Value="#E4E7EE" />
+        <Setter Property="Stroke" Value="{AppThemeBinding Light=#E4E7EE, Dark={StaticResource LineDark}}" />
         <Setter Property="StrokeShape" Value="RoundRectangle 14" />
         <Setter Property="Padding" Value="12,2" />
     </Style>
 
     <Style x:Key="TvEyebrow" TargetType="Label">
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
         <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="CharacterSpacing" Value="2" />
@@ -71,35 +71,35 @@
     </Style>
 
     <Style x:Key="TvTitle" TargetType="Label">
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="FontFamily" Value="BarlowCondensedSemibold" />
         <Setter Property="FontSize" Value="26" />
     </Style>
 
     <Style x:Key="TvBody" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="LineHeight" Value="1.3" />
     </Style>
 
     <Style x:Key="TvMetaLabel" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="CharacterSpacing" Value="1" />
         <Setter Property="TextTransform" Value="Uppercase" />
     </Style>
 
     <Style x:Key="TvMetaValue" TargetType="Label">
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
         <Setter Property="FontSize" Value="14" />
     </Style>
 
     <Style x:Key="TvError" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexDanger}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" />
         <Setter Property="FontSize" Value="14" />
     </Style>
 
@@ -138,8 +138,8 @@
 
     <!-- A small field in a stop's edit panel -->
     <Style x:Key="TvStopEditBox" TargetType="Border">
-        <Setter Property="BackgroundColor" Value="White" />
-        <Setter Property="Stroke" Value="#DEE2F0" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+        <Setter Property="Stroke" Value="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" />
         <Setter Property="StrokeThickness" Value="1" />
         <Setter Property="StrokeShape" Value="RoundRectangle 12" />
         <Setter Property="Padding" Value="10,0" />
@@ -147,8 +147,8 @@
 
     <!-- Trip page action tiles: icon, title and a hint, two per row -->
     <Style x:Key="TvActionTile" TargetType="Border">
-        <Setter Property="BackgroundColor" Value="White" />
-        <Setter Property="Stroke" Value="#DEE2F0" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+        <Setter Property="Stroke" Value="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" />
         <Setter Property="StrokeThickness" Value="1" />
         <Setter Property="StrokeShape" Value="RoundRectangle 16" />
         <Setter Property="Padding" Value="14,11" />
@@ -160,19 +160,19 @@
     <Style x:Key="TvActionTitle" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
         <Setter Property="FontSize" Value="15" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="LineBreakMode" Value="TailTruncation" />
     </Style>
 
     <Style x:Key="TvActionHint" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
         <Setter Property="LineBreakMode" Value="TailTruncation" />
     </Style>
     <Style x:Key="TvGhostButton" TargetType="Button">
         <Setter Property="BackgroundColor" Value="Transparent" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
         <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="12,6" />
@@ -181,7 +181,7 @@
 
     <Style x:Key="TvInput" TargetType="Entry">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="PlaceholderColor" Value="#9AA0B8" />
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="FontSize" Value="16" />
@@ -190,7 +190,7 @@
 
     <Style x:Key="TvDatePicker" TargetType="DatePicker">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="Format" Value="ddd d MMM yyyy" />
@@ -200,7 +200,7 @@
     <!-- A stop's start or end time: a dropdown of quarter hours, with the platform's arrow -->
     <Style x:Key="TvTimeDropdown" TargetType="Picker">
         <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="MinimumHeightRequest" Value="36" />
@@ -209,7 +209,7 @@
 
     <Style x:Key="TvPicker" TargetType="Picker">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="TitleColor" Value="#9AA0B8" />
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="FontSize" Value="15" />
@@ -221,40 +221,40 @@
         <Setter Property="FontFamily" Value="BarlowCondensedMedium" />
         <Setter Property="FontSize" Value="35" />
         <Setter Property="CharacterSpacing" Value="-1" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="SemanticProperties.HeadingLevel" Value="Level2" />
     </Style>
     <Style x:Key="TvFormAccent" TargetType="Span">
         <Setter Property="FontFamily" Value="BarlowCondensedItalic" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
     </Style>
     <Style x:Key="TvFormText" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
         <Setter Property="FontSize" Value="16" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
     </Style>
     <Style x:Key="TvFieldInput" TargetType="Entry">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
         <Setter Property="FontSize" Value="17" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
-        <Setter Property="PlaceholderColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
+        <Setter Property="PlaceholderColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="MinimumHeightRequest" Value="44" />
     </Style>
     <Style x:Key="TvHint" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
         <Setter Property="Margin" Value="22,-6,0,0" />
     </Style>
     <Style x:Key="TvInfo" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowSemiRegular" />
         <Setter Property="FontSize" Value="15" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
     </Style>
     <Style x:Key="TvLinkButton" TargetType="Button">
         <Setter Property="BackgroundColor" Value="Transparent" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
         <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="Padding" Value="4,0" />
@@ -267,7 +267,7 @@
                     <VisualState x:Name="Normal" />
                     <VisualState x:Name="PointerOver">
                         <VisualState.Setters>
-                            <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                             <Setter Property="BackgroundColor" Value="Transparent" />
                         </VisualState.Setters>
                     </VisualState>
@@ -294,7 +294,7 @@
         <Setter Property="FontSize" Value="15" />
         <Setter Property="CharacterSpacing" Value="6" />
         <Setter Property="TextTransform" Value="Uppercase" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
     </Style>
     <Style x:Key="TvHeroTitle" TargetType="Label">
         <Setter Property="LineHeight" Value="1.0" />
@@ -309,11 +309,11 @@
     <Style x:Key="TvHeroAccentSpan" TargetType="Span">
         <Setter Property="FontFamily" Value="BarlowCondensedRegular" />
         <Setter Property="FontSize" Value="26" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
     </Style>
     <!-- Tour card bits: the "Duration" pill and the teal price-style value. -->
     <Style x:Key="TvDurationPill" TargetType="Border">
-        <Setter Property="BackgroundColor" Value="{StaticResource TourvexLight}" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexLight}, Dark={StaticResource TourvexLightDark}}" />
         <Setter Property="StrokeThickness" Value="0" />
         <Setter Property="StrokeShape" Value="RoundRectangle 20" />
         <Setter Property="Padding" Value="14,7" />
@@ -322,12 +322,12 @@
     <Style x:Key="TvPrice" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowCondensedMedium" />
         <Setter Property="FontSize" Value="24" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
     </Style>
     <Style x:Key="TvCardTitle" TargetType="Label">
         <Setter Property="FontFamily" Value="BarlowCondensedMedium" />
         <Setter Property="FontSize" Value="27" />
-        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
         <Setter Property="LineBreakMode" Value="TailTruncation" />
     </Style>
     <Style x:Key="TvIconPath" TargetType="Path">
@@ -339,5 +339,19 @@
         <Setter Property="WidthRequest" Value="15" />
         <Setter Property="HeightRequest" Value="15" />
         <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+    <!-- A choice among a few (Settings' Appearance): outlined teal, filled when selected by the page's DataTrigger -->
+    <Style x:Key="TvChip" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
+        <Setter Property="BorderColor" Value="{StaticResource TourvexTeal}" />
+        <Setter Property="BorderWidth" Value="1.5" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="HeightRequest" Value="36" />
+        <Setter Property="MinimumWidthRequest" Value="84" />
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Margin" Value="0,0,8,6" />
+        <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+        <Setter Property="FontSize" Value="14" />
     </Style>
 </ResourceDictionary>
