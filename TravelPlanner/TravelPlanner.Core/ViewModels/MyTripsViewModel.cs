@@ -12,8 +12,11 @@ namespace TravelPlanner.Core.ViewModels;
 /// trip's end date is before today). The API does the filtering, so trips beyond the first page are found too.
 /// </summary>
 public partial class MyTripsViewModel(ITripsApi api, ISessionService session, INavigationService navigation,
-    IDialogService dialogs, TimeProvider clock, IReminderScheduler? reminders = null) : ObservableObject
+    IDialogService dialogs, TimeProvider clock, IReminderScheduler? reminders = null, IAccountApi? account = null,
+    IAppPreferences? preferences = null) : ObservableObject
 {
+    private bool currencySynced;
+
     public const int PageSize = 20;
     private int loadedPages;
     private int totalCount;
@@ -86,11 +89,23 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
     private bool CanRun() => !IsBusy;
     private bool CanLoadMore() => !IsBusy && HasMore;
 
+    // Prices on a trip are converted into the currency this device keeps. It comes from the signed-in account, so on a
+    // shared trip each traveller sees their own (Antoine USD, Ricardo LBP), also on a new device or after switching account.
+    private async Task SyncPreferredCurrencyAsync()
+    {
+        if (account is null || preferences is null) return;
+        currencySynced = true;
+        try { preferences.SetPreferredCurrency((await account.GetAsync()).PreferredCurrency); }
+        catch (Exception ex) when (ex is AccountApiException or AuthException or HttpRequestException
+            or OperationCanceledException or UnauthorizedSessionException) { currencySynced = false; }
+    }
+
     /// <summary>Loads (or reloads) the first page. The page calls this each time it appears.</summary>
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
         if (IsBusy) { IsRefreshing = false; return; }
+        if (!currencySynced) _ = SyncPreferredCurrencyAsync();
         IsBusy = true;
         ErrorMessage = null;
         try
@@ -258,7 +273,9 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
     }
 
     /// <summary>Upcoming, Past or All; the list reloads at once.</summary>
-    [RelayCommand]
+    // Concurrent so the chips stay enabled while a list loads: on Windows a disabled Button does not repaint
+    // its selected colour. ApplyFiltersAsync already queues a reload when one is running.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task SelectFilterAsync(TripTimeFilter filter)
     {
         if (filter == SelectedFilter) return Task.CompletedTask;

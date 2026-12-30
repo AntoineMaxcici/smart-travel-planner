@@ -38,14 +38,48 @@ public partial class TripViewModel
     private string outboundFlightNumber = "";
     [ObservableProperty]
     private DateTime outboundFlightDate = DateTime.Today;
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(OutboundFlightTimeChoice))]
     private TimeSpan outboundFlightTime = DefaultFlightTime;
     [ObservableProperty]
     private string returnFlightNumber = "";
     [ObservableProperty]
     private DateTime returnFlightDate = DateTime.Today;
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ReturnFlightTimeChoice))]
     private TimeSpan returnFlightTime = DefaultFlightTime;
+
+    // The time dropdowns: "00:00" to "23:55" in 5-minute steps, plus a saved time between them (14:32). The lists are
+    // set when the form opens, not on each pick, so the dropdown never loses its selection.
+    [ObservableProperty]
+    private IReadOnlyList<string> outboundFlightTimeChoices = FlightTimeChoicesWith(DefaultFlightTime);
+    [ObservableProperty]
+    private IReadOnlyList<string> returnFlightTimeChoices = FlightTimeChoicesWith(DefaultFlightTime);
+
+    /// <summary>The outbound time as the dropdown shows it ("14:30").</summary>
+    public string OutboundFlightTimeChoice
+    {
+        get => FormatFlightTime(OutboundFlightTime);
+        set { if (TryParseFlightTime(value, out var time)) OutboundFlightTime = time; }
+    }
+
+    /// <summary>The return time as the dropdown shows it ("18:00").</summary>
+    public string ReturnFlightTimeChoice
+    {
+        get => FormatFlightTime(ReturnFlightTime);
+        set { if (TryParseFlightTime(value, out var time)) ReturnFlightTime = time; }
+    }
+
+    private static string FormatFlightTime(TimeSpan time) => TimeOnly.FromTimeSpan(time).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static bool TryParseFlightTime(string? text, out TimeSpan time)
+    {
+        var ok = TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at);
+        time = at.ToTimeSpan();
+        return ok;
+    }
+
+    private static IReadOnlyList<string> FlightTimeChoicesWith(TimeSpan time) =>
+        Enumerable.Range(0, 24 * 12).Select(i => TimeSpan.FromMinutes(i * 5)).Append(time).Distinct().Order()
+            .Select(FormatFlightTime).ToArray();
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveFlightsCommand), nameof(ClearFlightsCommand))]
     private bool isSavingFlights;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasFlightsError), nameof(ShowFlightsSummaryError))]
@@ -78,9 +112,11 @@ public partial class TripViewModel
         OutboundFlightNumber = OutboundFlight?.FlightNumber ?? "";
         OutboundFlightDate = (OutboundFlight?.Date ?? trip.StartDate).ToDateTime(TimeOnly.MinValue);
         OutboundFlightTime = OutboundFlight?.Time.ToTimeSpan() ?? DefaultFlightTime;
+        OutboundFlightTimeChoices = FlightTimeChoicesWith(OutboundFlightTime);
         ReturnFlightNumber = ReturnFlight?.FlightNumber ?? "";
         ReturnFlightDate = (ReturnFlight?.Date ?? trip.EndDate).ToDateTime(TimeOnly.MinValue);
         ReturnFlightTime = ReturnFlight?.Time.ToTimeSpan() ?? DefaultFlightTime;
+        ReturnFlightTimeChoices = FlightTimeChoicesWith(ReturnFlightTime);
         IsEditingFlights = true;
     }
 
