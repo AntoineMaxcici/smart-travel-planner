@@ -80,7 +80,7 @@ tour() {
     top; tap 'Plan'
     top; if tap 'Edit trip'; then shot "06-edit-trip-$theme"; back; fi
     # Below the day's stops on a phone: a long way down.
-    if tap 'Plan history' 16; then shot "07-plan-history-$theme"; back; fi
+    if tap 'Plan history.*|History' 16; then shot "07-plan-history-$theme"; back; fi
     back
   fi
   top; if tap 'New trip'; then shot "08-new-trip-$theme"; back; fi
