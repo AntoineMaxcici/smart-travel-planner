@@ -32,7 +32,7 @@ $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.
 function Alive { $app.Refresh(); if ($app.HasExited) { throw "The app exited (code $($app.ExitCode))." } }
 function Window { [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle) }
 # A tapped Border may only show in UI Automation under its SemanticProperties.Description, so it has a name too.
-$names = @{ TripCard = 'Lisbon'; SettingsButton = 'Settings'; OpenTripVersionsButton = 'Plan history' }
+$names = @{ LisbonCard = 'Lisbon'; SettingsButton = 'Settings'; OpenTripVersionsButton = 'Plan history' }
 function Find($automationId) {
     $window = Window
     $condition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), $automationId
@@ -81,7 +81,7 @@ function Tap($automationId) {
     Start-Sleep -Seconds 2
     return $true
 }
-function Type($automationId, $text) {
+function TypeInto($automationId, $text) {
     $e = WaitFor $automationId
     if (-not $e) { return }
     [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
@@ -94,7 +94,8 @@ function Tour($theme) {
     Write-Host "Tour: $theme"
     if (-not (WaitFor 'TripList' 60)) { throw 'My Trips never appeared.' }
     Shot "01-my-trips-$theme"
-    if (Tap 'TripCard') {
+    # Lisbon: the sample trip with a plan, so the trip page shows its tabs.
+    if (Tap 'LisbonCard') {
         WaitFor 'TripTitle' | Out-Null
         Shot "02-trip-plan-$theme"
         foreach ($tab in @(@('TravelTab', '03-trip-travel'), @('BudgetTab', '04-trip-budget'), @('FriendsTab', '05-trip-friends'))) {
@@ -113,8 +114,8 @@ function Tour($theme) {
             if (Tap 'GoToRegisterButton') { Shot "11-create-account-$theme"; Tap 'GoToLoginButton' | Out-Null }
             if (Tap 'ForgotPasswordButton') { Shot "12-forgot-password-$theme"; Tap 'ForgotBackToLoginButton' | Out-Null }
             # Any email and password sign the demo traveller in again.
-            Type 'LoginEmail' 'demo@triply.example'
-            Type 'LoginPassword' 'Demo-passw0rd'
+            TypeInto 'LoginEmail' 'demo@triply.example'
+            TypeInto 'LoginPassword' 'Demo-passw0rd'
             [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
         }
     }

@@ -67,7 +67,7 @@ back() { adb shell input keyevent KEYCODE_BACK; sleep 3; }
 tour() {
   local theme=$1
   echo "Tour: $theme"
-  waitfor 'Lisbon' 40 || { shot "00-start-$theme"; return 1; }
+  waitfor 'Sign out' 40 || { shot "00-start-$theme"; return 1; }
   top; shot "01-my-trips-$theme"
   if tap 'Lisbon'; then
     waitfor 'your day-by-day plan' 10
