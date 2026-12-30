@@ -129,7 +129,7 @@ public sealed class FakeTripsApi : ITripsApi
             if (existing.Status == TripStatusDto.Generating)
                 throw new TripsApiException("Wait for generation to finish before editing this trip.");
             Validate(request, checkPastStart: request.StartDate != existing.StartDate);
-            saved = Build(id, request, existing.Status, existing.CreatedAtUtc, clock.GetUtcNow().UtcDateTime);
+            saved = KeepFittingFlights(Build(id, request, existing.Status, existing.CreatedAtUtc, clock.GetUtcNow().UtcDateTime), existing);
             trips[trips.IndexOf(existing)] = saved;
         }
         if (!regenerate) return saved;
@@ -144,6 +144,49 @@ public sealed class FakeTripsApi : ITripsApi
             throw new TripChangesSavedException($"Your changes were saved. Regeneration failed: {ex.Message}");
         }
     }
+
+    public async Task<TripDetailDto> SaveFlightsAsync(int id, TripFlightsRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await PauseAsync(cancellationToken);
+        lock (gate)
+        {
+            var existing = Find(id);
+            if (existing.Status == TripStatusDto.Generating)
+                throw new TripsApiException("Wait for planning to finish before changing your flights.");
+            static TripFlightDto? Clean(TripFlightDto? flight) => flight is null ? null
+                : flight with { FlightNumber = FlightRules.Normalize(flight.FlightNumber), Time = new TimeOnly(flight.Time.Hour, flight.Time.Minute) };
+            var outbound = Clean(request.OutboundFlight);
+            var back = Clean(request.ReturnFlight);
+            if (outbound is not null && !FlightRules.IsValidNumber(outbound.FlightNumber)
+                || back is not null && !FlightRules.IsValidNumber(back.FlightNumber))
+                throw new TripsApiException(FlightRules.InvalidNumberMessage);
+            if (FlightRules.Check(existing.StartDate, existing.EndDate, outbound, back) is { } problem)
+                throw new TripsApiException(problem);
+            // Like the API: the flights set the arrival and departure; removing one clears the time it had set.
+            var oldArrival = FlightRules.ArrivalTime(existing.StartDate, existing.OutboundFlight);
+            var oldDeparture = FlightRules.DepartureTime(existing.EndDate, existing.ReturnFlight);
+            var saved = existing with
+            {
+                OutboundFlight = outbound,
+                ReturnFlight = back,
+                ArrivalTimeLocal = outbound is not null ? FlightRules.ArrivalTime(existing.StartDate, outbound)
+                    : existing.ArrivalTimeLocal == oldArrival ? null : existing.ArrivalTimeLocal,
+                DepartureTimeLocal = back is not null ? FlightRules.DepartureTime(existing.EndDate, back)
+                    : existing.DepartureTimeLocal == oldDeparture ? null : existing.DepartureTimeLocal,
+                UpdatedAtUtc = clock.GetUtcNow().UtcDateTime
+            };
+            trips[trips.IndexOf(existing)] = saved;
+            return saved;
+        }
+    }
+
+    // Editing the trip keeps its flights, unless the new dates leave one outside the trip.
+    private static TripDetailDto KeepFittingFlights(TripDetailDto saved, TripDetailDto existing) => saved with
+    {
+        OutboundFlight = existing.OutboundFlight is { } o && FlightRules.FitsOutbound(saved.StartDate, o) ? o : null,
+        ReturnFlight = existing.ReturnFlight is { } r && FlightRules.FitsReturn(saved.EndDate, r) ? r : null
+    };
 
     public async Task DeleteTripAsync(int id, CancellationToken cancellationToken = default)
     {

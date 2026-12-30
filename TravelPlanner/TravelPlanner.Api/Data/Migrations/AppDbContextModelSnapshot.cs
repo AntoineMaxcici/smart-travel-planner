@@ -728,6 +728,26 @@ namespace TravelPlanner.Api.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<DateOnly?>("OutboundFlightDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OutboundFlightNumber")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<TimeOnly?>("OutboundFlightTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<DateOnly?>("ReturnFlightDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReturnFlightNumber")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<TimeOnly?>("ReturnFlightTime")
+                        .HasColumnType("time without time zone");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 

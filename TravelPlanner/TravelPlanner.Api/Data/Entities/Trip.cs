@@ -20,6 +20,15 @@ public class Trip
     public TimeOnly? ArrivalTimeLocal { get; set; }
     /// <summary>Local departure time on the last day; stops end well before it.</summary>
     public TimeOnly? DepartureTimeLocal { get; set; }
+    // The traveller's flights (PUT /api/trips/{id}/flights). The outbound time is when it lands, the return time when
+    // it leaves, both local at the destination. A flight is all three columns or none (TripFlights reads and writes them).
+    public string? OutboundFlightNumber { get; set; }
+    public DateOnly? OutboundFlightDate { get; set; }
+    public TimeOnly? OutboundFlightTime { get; set; }
+    public string? ReturnFlightNumber { get; set; }
+    public DateOnly? ReturnFlightDate { get; set; }
+    public TimeOnly? ReturnFlightTime { get; set; }
+
     /// <summary>Places the traveller wants to go ("Pastéis de Belém"); the planner puts each one on a day.</summary>
     public List<string> MustSeePlaces { get; set; } = new();
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

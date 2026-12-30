@@ -120,6 +120,10 @@ public sealed record TripDetailDto
     public string? StayAddress { get; init; }
     public TimeOnly? ArrivalTimeLocal { get; init; }
     public TimeOnly? DepartureTimeLocal { get; init; }
+    /// <summary>The flight there (its landing time) and back (its departure time), when the traveller added them.</summary>
+    public TripFlightDto? OutboundFlight { get; init; }
+    public TripFlightDto? ReturnFlight { get; init; }
+
     public IReadOnlyList<string> MustSeePlaces { get; init; } = [];
     /// <summary>The signed-in traveller's part in this trip; Owner for their own trips (and from older servers).</summary>
     public TripRole Role { get; init; } = TripRole.Owner;

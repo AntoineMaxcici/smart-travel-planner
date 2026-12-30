@@ -22,6 +22,12 @@ public interface ITripsApi
     /// </summary>
     Task<TripDetailDto> SaveTripAsync(int id, TripRequest request, bool regenerate = true, CancellationToken cancellationToken = default);
     Task DeleteTripAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// PUT /api/trips/{id}/flights: saves the flight there and back (null removes one). The trip's arrival and departure
+    /// times follow them; the plan itself changes only when the trip is planned again.
+    /// </summary>
+    Task<TripDetailDto> SaveFlightsAsync(int id, TripFlightsRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     Task<IReadOnlyList<InterestDto>> GetInterestsAsync(CancellationToken cancellationToken = default);
     /// <summary>
     /// POST /api/interests: adds an interest of the user's own (the + button), or returns the existing one with that name.

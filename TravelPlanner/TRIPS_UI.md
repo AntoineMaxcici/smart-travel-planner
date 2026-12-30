@@ -128,6 +128,26 @@ Prices in more than one currency (say USD and LBP) are shown side by side ("$40 
 because amounts in different currencies can't be compared. Flights and hotels aren't included: the plan only prices the
 places to visit. On phones the card comes after the stops; on wide windows it sits in the left column above Save.
 
+## Flights
+
+The Trip page has a **Flights** card beside the budget (its own block in `TripPage.xaml`, with its view model code in
+`TripViewModel.Flights.cs`):
+
+- **Find flights** opens Google Flights with the destination and dates filled in. It's a plain link, with no API key:
+  `https://www.google.com/travel/flights?q=Flights to Lisbon on 2027-01-01 through 2027-01-04`.
+- **Add my flight** asks for the outbound flight (flight number, date and the local time it **lands**) and the return
+  flight (the local time it **leaves**). An empty flight number leaves that flight out. `PUT /api/trips/{id}/flights`
+  saves both on the trip (`Trip.OutboundFlight*` and `Trip.ReturnFlight*` columns, migration `AddFlights`).
+- The outbound flight lands on the trip's first day or the evening before; the return flight leaves on the last day or
+  just after midnight (`FlightRules`, shared by the app and the API). Flight numbers are an airline code and up to four
+  digits (`TP1234`, `U21234`); `tp 1234` is saved as `TP1234`.
+- Saving fills in the trip's **arrival and departure** times (the ones Edit trip shows), so the planner starts the
+  first day after landing and ends the last day before leaving. A flight the evening before, or after midnight, leaves
+  that day free. Removing a flight clears the time it had set, but not a time typed by hand. The current plan isn't
+  changed; the card suggests planning the trip again.
+- Day 1 shows "✈ TP1234 lands 14:30" and the last day "✈ TP1235 leaves 18:00" under the day's title.
+- If Edit trip moves the dates so a flight no longer fits, that flight is removed with the time it had set.
+
 ## Phones and desktops
 
 Pages use one column on narrow screens and two on wide ones:

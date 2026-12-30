@@ -877,6 +877,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         if (trip.ArrivalTimeLocal is { } arrive) parts.Add($"Arrive {arrive:HH\\:mm}");
         if (trip.DepartureTimeLocal is { } leave) parts.Add($"Leave {leave:HH\\:mm}");
         TravelTimesText = string.Join(" · ", parts);
+        ShowFlights(trip);
     }
     [RelayCommand]
     private void SelectDay(TripDayViewModel? day)
@@ -1083,6 +1084,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         if (value is null) { TripBudget = CostTotals.Empty; BudgetCategories = []; return; }
         foreach (var day in value.Days.OrderBy(d => d.DayNumber)) Days.Add(new TripDayViewModel(day, StayAddress));
         UpdateBudget();
+        ShowFlightLabels();
         SelectDay(Days.FirstOrDefault(d => d.DayNumber == previousDay) ?? Days.FirstOrDefault());
         WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
         ConversionLoad = ConvertPricesAsync();
