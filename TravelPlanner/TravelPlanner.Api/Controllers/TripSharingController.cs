@@ -138,8 +138,20 @@ public sealed class TripSharingController(AppDbContext database, TimeProvider cl
         var access = await TripAccess.FindAsync(database, id, UserId, cancellationToken);
         if (TripAccess.Deny(access, userId == UserId ? TripRole.Viewer : TripRole.Owner) is { } denied) return denied;
         if (userId == access!.OwnerId) return BadRequest(new ApiError("The owner can't leave their own trip. Delete it instead."));
+        await using var edit = await database.Database.BeginTransactionAsync(cancellationToken);
         var removed = await database.TripMembers.Where(m => m.TripId == id && m.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        return removed == 0 ? NotFound(new ApiError("This friend isn't on the trip any more.")) : NoContent();
+        if (removed == 0) return NotFound(new ApiError("This friend isn't on the trip any more."));
+        // Their flights go with them, and the arrival and departure times follow the flights that are left.
+        var trip = await database.Trips.FromSqlInterpolated($"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} FOR UPDATE")
+            .Include(t => t.Flights).SingleAsync(cancellationToken);
+        if (trip.Flights.Any(f => f.UserId == userId))
+        {
+            TripFlights.RemovePerson(trip, userId);
+            trip.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        await edit.CommitAsync(cancellationToken);
+        return NoContent();
     }
 
     private static string Hash(string code) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(code)));

@@ -47,7 +47,8 @@ public sealed class TripGenerationService(AppDbContext database, IItineraryGener
         {
             var found = await database.Trips.FromSqlInterpolated(
                 $"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} AND \"UserId\" = {userId} FOR UPDATE")
-                .Include(t => t.TripInterests).ThenInclude(ti => ti.Interest).SingleOrDefaultAsync(cancellationToken);
+                .Include(t => t.TripInterests).ThenInclude(ti => ti.Interest).Include(t => t.Flights)
+                .SingleOrDefaultAsync(cancellationToken);
             if (found is null) return new(404, new ApiError("Trip not found."));
             trip = found;
             if (trip.Status == TripStatus.Generating)
