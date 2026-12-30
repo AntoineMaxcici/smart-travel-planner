@@ -141,6 +141,7 @@ function Tour($theme) {
             TypeInto 'LoginEmail' 'demo@triply.example'
             TypeInto 'LoginPassword' 'Demo-passw0rd'
             [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            if (-not (WaitFor 'TripList' 15)) { Tap 'LoginButton' | Out-Null; WaitFor 'TripList' 30 | Out-Null }
         }
     }
 }
@@ -149,7 +150,11 @@ for ($i = 0; $i -lt 60 -and $app.MainWindowHandle -eq 0; $i++) { Start-Sleep -Se
 $handle = $app.MainWindowHandle
 [Win]::SetForegroundWindow($handle) | Out-Null
 [Win]::ShowWindow($handle, 9) | Out-Null; Start-Sleep -Seconds 1
-[Win]::MoveWindow($handle, 0, 0, 1400, 900, $true) | Out-Null; Start-Sleep -Seconds 3
+# As large as the runner's screen allows (wide enough for two columns): everything clicked must be on the screen.
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$width = [Math]::Min(1400, $area.Width); $height = [Math]::Min(900, $area.Height)
+Write-Host "Screen $($area.Width)x$($area.Height), window ${width}x${height}"
+[Win]::MoveWindow($handle, $area.X, $area.Y, $width, $height, $true) | Out-Null; Start-Sleep -Seconds 3
 
 Tour 'light'
 # The Appearance setting (only in builds that have it): Dark, then the same tour.
@@ -158,6 +163,6 @@ if ((WaitFor 'TripList' 30) -and (Tap 'SettingsButton') -and (WaitFor 'Appearanc
     Shot '09-settings-dark-chosen'
     Tap 'SettingsBackButton' | Out-Null
     Tour 'dark'
-} else { Write-Host 'This build has no Appearance setting: light only.' }
+} else { Write-Host 'No Appearance setting found: light only.'; Shot 'zz-no-appearance' }
 Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
 Write-Host "Screenshots: $((Get-ChildItem $out).Count)"
