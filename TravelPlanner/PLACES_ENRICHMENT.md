@@ -89,3 +89,18 @@ the author and licence the licence requires; tapping the credit opens the photo'
 - 5-second budget inside generation's 45-second deadline (`StopPhotos:LookupBudgetSeconds`); `StopPhotos:Enabled` turns it off.
 - Google Place Photos are not used: Google's terms only allow keeping place IDs, so every view would be paid for.
 - Landmarks and museums usually get a photo; most restaurants and shops have no article and keep a card without one.
+
+## Destination photos on My Trips
+
+Each trip's card on My Trips shows a photo of its destination: the lead image of the English Wikipedia article about
+the place, with the same rules as the stop photos (freely licensed only, `pilicense=free`, and only with a credit that
+could be read; the credit on the card opens the photo's page).
+
+- `GET /api/photos/destination?name=Lisbon&country=PT` (signed in) answers `{ photoUrl, credit, sourceUrl }`, or 204
+  when there is none. The article must be named like the destination ("Lisbon", "Paris, Texas", "Lisbon" for
+  "Lisbon, Portugal"); a district, a landmark or a metro line never counts.
+- Kept on the server per destination (any letter case): 30 days for a photo, a day for "none"; a failed lookup isn't
+  kept. 120 requests per user per 5 minutes (`RateLimiting:DestinationPhotos`). `StopPhotos:Enabled` turns it off too.
+- Kept on the device as well (`ApiDestinationPhotos`, same 30 days and a day), so My Trips shows the photos straight
+  away next time. Until a photo has loaded, and when there is none, the card keeps its stock picture (`trip_photo_N.jpg`).
+- Tests: `DestinationPhotoFinderTests`, `DestinationPhotoEndpointTests` (API) and `DestinationPhotosTests` (Core).

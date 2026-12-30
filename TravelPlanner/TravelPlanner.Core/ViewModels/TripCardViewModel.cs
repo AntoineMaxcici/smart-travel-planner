@@ -1,10 +1,11 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using TravelPlanner.Core.Dtos;
 
 namespace TravelPlanner.Core.ViewModels;
 
 /// <summary>One trip in the My Trips list, with the text the card shows.</summary>
-public sealed class TripCardViewModel(TripSummaryDto trip, DateOnly today)
+public sealed partial class TripCardViewModel(TripSummaryDto trip, DateOnly today) : ObservableObject
 {
     public TripSummaryDto Trip { get; } = trip;
     public int Id => Trip.Id;
@@ -19,8 +20,21 @@ public sealed class TripCardViewModel(TripSummaryDto trip, DateOnly today)
     public bool HasCountry => !string.IsNullOrEmpty(Trip.DestinationCountryCode);
     /// <summary>0–3: which of the four card colour gradients to use, so neighbouring trips look different.</summary>
     public int Palette => Math.Abs(Trip.Id % 4);
-    /// <summary>Optional card photo: Resources/Images/trip_photo_1.jpg to trip_photo_4.jpg in the MAUI project. Missing files show the gradient.</summary>
+    /// <summary>
+    /// The stock card photo, shown until (or instead of) a photo of the destination: Resources/Images/trip_photo_1.jpg
+    /// to trip_photo_4.jpg in the MAUI project. Missing files show the gradient.
+    /// </summary>
     public string PhotoFile => $"trip_photo_{Palette + 1}.jpg";
+
+    /// <summary>A free photo of the destination (My Trips loads it after the list), drawn over the stock photo.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPhoto), nameof(PhotoUrl), nameof(PhotoCredit), nameof(PhotoSourceUri))]
+    private DestinationPhotoDto? photo;
+    public bool HasPhoto => Photo is not null;
+    public string? PhotoUrl => Photo?.PhotoUrl;
+    /// <summary>"Photo: Jane Doe, CC BY-SA 4.0": the licence asks for it wherever the photo shows.</summary>
+    public string PhotoCredit => Photo?.Credit ?? "";
+    public Uri? PhotoSourceUri => Uri.TryCreate(Photo?.SourceUrl, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps
+        ? page : null;
     public int Days => Trip.EndDate.DayNumber - Trip.StartDate.DayNumber + 1;
     public string DurationText => Days == 1 ? "1 day" : $"{Days} days · {Days - 1} {(Days - 1 == 1 ? "night" : "nights")}";
 

@@ -57,8 +57,11 @@ public partial class MyTripsPage : ContentPage
         // Only stop the previous lift; cancelling everything would also freeze the entrance fade.
         card.AbortAnimation("TranslateTo");
         _ = card.TranslateTo(0, hovered ? -10 : 0, 300, Easing.CubicOut);
-        if (card is Element element && element.FindByName<Image>("CardPhoto") is { } photo)
+        if (card is not Element element) return;
+        // The stock photo and the destination photo over it zoom together.
+        foreach (var name in new[] { "CardPhoto", "CardDestinationPhoto" })
         {
+            if (element.FindByName<Image>(name) is not { } photo) continue;
             photo.AbortAnimation("ScaleTo");
             _ = photo.ScaleTo(hovered ? 1.05 : 1, 450, Easing.CubicOut);
         }

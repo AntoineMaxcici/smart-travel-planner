@@ -3,12 +3,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              xmlns:dtos="clr-namespace:TravelPlanner.Core.Dtos;assembly=TravelPlanner.Core"
              x:Class="TravelPlanner.Maui.Views.MyTripsPage"
              x:DataType="vm:MyTripsViewModel"
              Style="{StaticResource TvPage}"
              Title="My trips">
     <ContentPage.Resources>
+        <!-- Downloads destination photos naming the app, as Wikimedia asks -->
+        <controls:WikimediaImageConverter x:Key="WikimediaImage" />
         <!-- Upcoming · Past · All: outlined teal, filled when selected -->
         <Style x:Key="TripFilterChip" TargetType="Button">
             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
@@ -241,6 +244,22 @@
                                         </Grid.Style>
                                         <Image x:Name="CardPhoto" Source="{Binding PhotoFile}" Aspect="AspectFill"
                                                InputTransparent="True" SemanticProperties.Description="" />
+                                        <!-- A free photo of the destination over the stock one, once it has loaded; its licence needs the credit -->
+                                        <Image x:Name="CardDestinationPhoto" Source="{Binding PhotoUrl, Converter={StaticResource WikimediaImage}}" Aspect="AspectFill"
+                                               IsVisible="{Binding HasPhoto}" InputTransparent="True" AutomationId="TripCardDestinationPhoto"
+                                               SemanticProperties.Description="{Binding Destination, StringFormat='Photo of {0}'}" />
+                                        <Border IsVisible="{Binding HasPhoto}" StrokeThickness="0" StrokeShape="RoundRectangle 10" BackgroundColor="#73000000"
+                                                Padding="8,3" Margin="12,0,12,10" HorizontalOptions="Start" VerticalOptions="End" MaximumWidthRequest="300"
+                                                behaviors:HandCursor.IsEnabled="True" ToolTipProperties.Text="Open the photo's page on Wikipedia"
+                                                AutomationId="TripCardPhotoCredit">
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=OpenPhotoSourceCommand, x:DataType=vm:MyTripsViewModel}"
+                                                    CommandParameter="{Binding .}" />
+                                            </Border.GestureRecognizers>
+                                            <Label Text="{Binding PhotoCredit}" TextColor="White" FontFamily="BarlowSemiRegular" FontSize="10"
+                                                   LineBreakMode="TailTruncation" />
+                                        </Border>
                                         <!-- Status badge, where the template shows its orange rating -->
                                         <Border Style="{StaticResource TvPill}" BackgroundColor="{StaticResource TourvexSunset}"
                                                 HorizontalOptions="Start" VerticalOptions="Start" Margin="16" Padding="12,5">

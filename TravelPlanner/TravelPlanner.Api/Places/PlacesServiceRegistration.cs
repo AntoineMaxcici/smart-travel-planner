@@ -45,6 +45,10 @@ public static class PlacesServiceRegistration
             .ValidateOnStart();
         services.AddHttpClient<IStopPhotoFinder, WikipediaPhotoFinder>(client => client.Timeout = TimeSpan.FromSeconds(5))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        // The same Wikipedia lookup for a destination's photo on My Trips, kept per destination (DestinationPhotos).
+        services.AddHttpClient<IDestinationPhotoFinder, WikipediaPhotoFinder>(client => client.Timeout = TimeSpan.FromSeconds(5))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<DestinationPhotos>();
         return services;
     }
 }
