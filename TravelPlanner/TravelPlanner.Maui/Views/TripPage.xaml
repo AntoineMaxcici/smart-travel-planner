@@ -11,6 +11,20 @@
     <ContentPage.Resources>
         <!-- Downloads stop photos naming the app, as Wikimedia asks -->
         <controls:WikimediaImageConverter x:Key="WikimediaImage" />
+        <!-- The trip tabs: outlined teal, filled when selected (the same look as the chips on My Trips) -->
+        <Style x:Key="TripTabButton" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="White" />
+            <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+            <Setter Property="BorderColor" Value="{StaticResource TourvexTeal}" />
+            <Setter Property="BorderWidth" Value="1.5" />
+            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="HeightRequest" Value="38" />
+            <Setter Property="MinimumHeightRequest" Value="38" />
+            <Setter Property="MinimumWidthRequest" Value="84" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
     </ContentPage.Resources>
     <!-- Icon paths are written out (same as Controls/TvIcons.cs): Path.Data needs a literal string for its converter. -->
     <ScrollView>
@@ -129,10 +143,57 @@
                     </VerticalStackLayout>
                 </Border>
 
-                <!-- The itinerary. Phones: days, summary, stops, budget, Save. From 900 wide: days, summary, budget and
-                     Save on the left, the stop cards on the right. -->
-                <controls:AdaptiveColumns IsVisible="{Binding ShowContent}" Breakpoint="900" FirstColumnRatio="0.36"
-                                          ColumnSpacing="28" RowSpacing="18">
+                <!-- The itinerary, in four tabs. Phones: one column. From 900 wide: two columns per tab. -->
+                <VerticalStackLayout IsVisible="{Binding ShowContent}" Spacing="18">
+                <!-- Tabs, one per job, the itinerary first. The selected one is filled, like the chips on My Trips. -->
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" AutomationId="TripTabs">
+                    <HorizontalStackLayout Spacing="8">
+                        <Button Text="Plan" Style="{StaticResource TripTabButton}" AutomationId="PlanTab"
+                                Command="{Binding SelectTabCommand}" CommandParameter="{x:Static vm:TripTab.Plan}"
+                                SemanticProperties.Hint="Days, stops and the map" behaviors:HandCursor.IsEnabled="True">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsPlanTab}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Text="Travel" Style="{StaticResource TripTabButton}" AutomationId="TravelTab"
+                                Command="{Binding SelectTabCommand}" CommandParameter="{x:Static vm:TripTab.Travel}"
+                                SemanticProperties.Hint="Flights and where you're staying" behaviors:HandCursor.IsEnabled="True">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsTravelTab}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Text="Budget" Style="{StaticResource TripTabButton}" AutomationId="BudgetTab"
+                                Command="{Binding SelectTabCommand}" CommandParameter="{x:Static vm:TripTab.Budget}"
+                                SemanticProperties.Hint="Budget and expenses" behaviors:HandCursor.IsEnabled="True">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsBudgetTab}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                        <Button Text="Friends" Style="{StaticResource TripTabButton}" AutomationId="FriendsTab"
+                                Command="{Binding SelectTabCommand}" CommandParameter="{x:Static vm:TripTab.Friends}"
+                                SemanticProperties.Hint="Friends on the trip, invites and reminders" behaviors:HandCursor.IsEnabled="True">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsFriendsTab}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                    <Setter Property="TextColor" Value="White" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+                    </HorizontalStackLayout>
+                </ScrollView>
+
+                <!-- Plan: day buttons, the selected day and the map tiles on the left; the stop cards on the right -->
+                <controls:AdaptiveColumns IsVisible="{Binding IsPlanTab}" Breakpoint="900" FirstColumnRatio="0.36"
+                                          ColumnSpacing="28" RowSpacing="18" AutomationId="PlanTabContent">
 
                     <!-- Day buttons -->
                     <ScrollView x:Name="DayScroller" Orientation="Horizontal" HorizontalScrollBarVisibility="Never"
@@ -692,8 +753,242 @@
                         </Border>
                     </VerticalStackLayout>
 
+                    <!-- Trip actions: four compact tiles, two per row, under the budget so they don't push it down -->
+                    <VerticalStackLayout Spacing="10" controls:AdaptiveColumns.Column="0" AutomationId="TripActions">
+                        <FlexLayout Wrap="Wrap" JustifyContent="SpaceBetween" AlignContent="Start">
+                            <!-- The selected day's route in Google Maps (the first part, when the day is split) -->
+                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" IsVisible="{Binding SelectedDay.HasDirections}"
+                                    AutomationId="OpenDirectionsButton" SemanticProperties.Description="Directions for this day"
+                                    SemanticProperties.Hint="Opens this day's route in Google Maps">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenDirectionsCommand}"
+                                                          CommandParameter="{Binding SelectedDay.FirstDirections}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M8,1.5 L14,14.5 L8,11 L2,14.5 Z" Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Directions" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="{Binding SelectedDay.Label, StringFormat='{0} route'}" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                            <!-- Every stop of the trip on one map -->
+                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="OpenTripMapButton"
+                                    SemanticProperties.Description="See all stops on a map">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenTripMapCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z" Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Map" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="All stops" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                            <!-- The plan as text, through the device's share sheet -->
+                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="ShareTripButton"
+                                    SemanticProperties.Description="Share this plan"
+                                    SemanticProperties.Hint="Sends the plan as text by email, messages or another app">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding ShareCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M10,1.5 L14.5,6 L10,10.5 M14.5,6 L7,6 A5,5 0 0 0 2,11 L2,14.5" Style="{StaticResource TvIconPath}"
+                                          WidthRequest="18" HeightRequest="18" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Share" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="Send the plan" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                            <!-- The plan as a .ics file: one calendar event per stop -->
+                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="AddToCalendarButton"
+                                    SemanticProperties.Description="Add this trip to your calendar"
+                                    SemanticProperties.Hint="Opens the plan in your calendar app, one event per stop">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding AddToCalendarCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M2.5,3.5 L13.5,3.5 L13.5,14.5 L2.5,14.5 Z M2.5,7 L13.5,7 M5.5,1.5 L5.5,5 M10.5,1.5 L10.5,5 M6,10.5 L8,12.5 L11,9"
+                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Calendar" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="Add every stop" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                            <!-- Earlier versions of the plan, which can be restored (full width: the fifth tile) -->
+                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="OpenTripVersionsButton"
+                                    FlexLayout.Basis="100%"
+                                    SemanticProperties.Description="Plan history" SemanticProperties.Hint="Shows earlier versions of this plan">
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenVersionsCommand}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10" Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="History" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="Earlier versions" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                        </FlexLayout>
+                        <!-- A long day is split into several Google Maps routes: the other parts -->
+                        <VerticalStackLayout IsVisible="{Binding SelectedDay.HasMoreDirections}" Spacing="2">
+                            <Label Text="This day is split into parts for Google Maps. The other parts:" Style="{StaticResource TvBody}" FontSize="13" />
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding SelectedDay.MoreDirections}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DirectionLeg">
+                                        <Button Text="{Binding Label}" Style="{StaticResource TvGhostButton}" HorizontalOptions="Start"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenDirectionsCommand, x:DataType=vm:TripViewModel}"
+                                                CommandParameter="{Binding .}" behaviors:HandCursor.IsEnabled="True" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                        <Label IsVisible="{Binding SelectedDay.RouteTooLong}" Style="{StaticResource TvBody}" FontSize="13"
+                               Text="This day's route is too long for Google Maps. Open each stop separately." />
+                    </VerticalStackLayout>
+
+                    <!-- The plan is AI-made: a reminder at the end. Saving is the button in the header. -->
+                    <Label Text="AI suggestions: check opening hours, prices and bookings before you go."
+                           Style="{StaticResource TvBody}" FontSize="13" controls:AdaptiveColumns.Column="0" Margin="4,0" />
+                </controls:AdaptiveColumns>
+
+                <!-- Travel: flights; where you're staying and hotel suggestions -->
+                <controls:AdaptiveColumns IsVisible="{Binding IsTravelTab}" Breakpoint="900" FirstColumnRatio="0.36"
+                                          ColumnSpacing="28" RowSpacing="18" AutomationId="TravelTabContent">
+
+                    <!-- Flights (its own block): find flights on Google Flights, and add the flight there and back.
+                         Saved flights set the arrival and departure times the planner works around. -->
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripFlights">
+                        <Border.Shadow>
+                            <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                        </Border.Shadow>
+                        <VerticalStackLayout Spacing="12">
+                            <Label Text="Flights" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+
+                            <!-- Saved flights, or a hint -->
+                            <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowFlightSummary}">
+                                <Label Text="{Binding OutboundFlightText, StringFormat='✈  {0}'}" IsVisible="{Binding HasOutboundFlight}"
+                                       Style="{StaticResource TvMetaValue}" AutomationId="OutboundFlightText" />
+                                <Label Text="{Binding ReturnFlightText, StringFormat='✈  {0}'}" IsVisible="{Binding HasReturnFlight}"
+                                       Style="{StaticResource TvMetaValue}" AutomationId="ReturnFlightText" />
+                                <Label Text="Add your flights and the plan will start after you land and end before you leave."
+                                       Style="{StaticResource TvBody}" FontSize="14">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding HasFlights}" Value="True">
+                                            <Setter Property="IsVisible" Value="False" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                                <FlexLayout Wrap="Wrap" AlignItems="Center" Margin="0,4,0,0">
+                                    <Button Text="Find flights" Command="{Binding FindFlightsCommand}" Style="{StaticResource TvGhostButton}"
+                                            Margin="0,0,10,6" AutomationId="FindFlightsButton" behaviors:HandCursor.IsEnabled="True"
+                                            SemanticProperties.Hint="Opens Google Flights for this trip's destination and dates" />
+                                    <Button Text="{Binding FlightsButtonText}" Command="{Binding EditFlightsCommand}"
+                                            Style="{StaticResource TvGhostButton}" Margin="0,0,10,6" AutomationId="AddFlightButton"
+                                            behaviors:HandCursor.IsEnabled="True" />
+                                    <Button Text="Remove flights" Command="{Binding ClearFlightsCommand}" IsVisible="{Binding HasFlights}"
+                                            Style="{StaticResource TvLinkButton}" TextColor="{StaticResource TourvexDanger}" FontSize="14"
+                                            Margin="0,0,0,6" AutomationId="RemoveFlightsButton" behaviors:HandCursor.IsEnabled="True" />
+                                </FlexLayout>
+                            </VerticalStackLayout>
+
+                            <!-- Add or change: outbound (when it lands) and return (when it leaves). An empty number leaves it out. -->
+                            <VerticalStackLayout Spacing="10" IsVisible="{Binding IsEditingFlights}">
+                                <Label Text="Outbound: when it lands" Style="{StaticResource TvMetaLabel}" />
+                                <controls:PillField Icon="{x:Static controls:TvIcons.Tag}">
+                                    <Entry Text="{Binding OutboundFlightNumber}" Placeholder="Flight number, e.g. TP1234" MaxLength="10"
+                                           Keyboard="Text" Style="{StaticResource TvFieldInput}" AutomationId="OutboundFlightNumberEntry"
+                                           SemanticProperties.Description="Outbound flight number" />
+                                </controls:PillField>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <controls:PillField Icon="{x:Static controls:TvIcons.Calendar}">
+                                        <DatePicker Date="{Binding OutboundFlightDate}" Style="{StaticResource TvDatePicker}"
+                                                    AutomationId="OutboundFlightDatePicker" SemanticProperties.Description="Outbound landing date" />
+                                    </controls:PillField>
+                                    <controls:PillField Grid.Column="1" Icon="{x:Static controls:TvIcons.Clock}">
+                                        <!-- A dropdown like the stop times: the Windows TimePicker is too wide for half a row and shows only the hour -->
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding OutboundFlightTimeChoices}" SelectedItem="{Binding OutboundFlightTimeChoice}"
+                                                    Style="{StaticResource TvTimeDropdown}" FontFamily="BarlowSemiRegular"
+                                                    VerticalOptions="Center" AutomationId="OutboundFlightTimePicker"
+                                                    SemanticProperties.Description="Outbound landing time" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" Margin="0,0,4,0" />
+                                        </Grid>
+                                    </controls:PillField>
+                                </Grid>
+
+                                <Label Text="Return: when it leaves" Style="{StaticResource TvMetaLabel}" Margin="0,6,0,0" />
+                                <controls:PillField Icon="{x:Static controls:TvIcons.Tag}">
+                                    <Entry Text="{Binding ReturnFlightNumber}" Placeholder="Flight number, e.g. TP1235" MaxLength="10"
+                                           Keyboard="Text" Style="{StaticResource TvFieldInput}" AutomationId="ReturnFlightNumberEntry"
+                                           SemanticProperties.Description="Return flight number" />
+                                </controls:PillField>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <controls:PillField Icon="{x:Static controls:TvIcons.Calendar}">
+                                        <DatePicker Date="{Binding ReturnFlightDate}" Style="{StaticResource TvDatePicker}"
+                                                    AutomationId="ReturnFlightDatePicker" SemanticProperties.Description="Return departure date" />
+                                    </controls:PillField>
+                                    <controls:PillField Grid.Column="1" Icon="{x:Static controls:TvIcons.Clock}">
+                                        <!-- A dropdown like the stop times: the Windows TimePicker is too wide for half a row and shows only the hour -->
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding ReturnFlightTimeChoices}" SelectedItem="{Binding ReturnFlightTimeChoice}"
+                                                    Style="{StaticResource TvTimeDropdown}" FontFamily="BarlowSemiRegular"
+                                                    VerticalOptions="Center" AutomationId="ReturnFlightTimePicker"
+                                                    SemanticProperties.Description="Return departure time" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" Margin="0,0,4,0" />
+                                        </Grid>
+                                    </controls:PillField>
+                                </Grid>
+                                <Label Text="Times are local at your destination." Style="{StaticResource TvBody}" FontSize="13" />
+                                <Label Text="{Binding FlightsError}" IsVisible="{Binding HasFlightsError}" Style="{StaticResource TvError}"
+                                       AutomationId="FlightsError" />
+                                <HorizontalStackLayout Spacing="16">
+                                    <controls:ArrowButton Text="Save flights" Command="{Binding SaveFlightsCommand}"
+                                                          IsBusy="{Binding IsSavingFlights}" AutomationId="SaveFlightsButton" />
+                                    <Button Text="Cancel" Command="{Binding CancelFlightsCommand}" Style="{StaticResource TvLinkButton}"
+                                            VerticalOptions="Center" AutomationId="CancelFlightsButton" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+
+                            <!-- Errors from Find flights or Remove flights (the form shows its own) -->
+                            <Label Text="{Binding FlightsError}" IsVisible="{Binding ShowFlightsSummaryError}" Style="{StaticResource TvError}" />
+                            <Label Text="{Binding FlightsMessage}" IsVisible="{Binding HasFlightsMessage}"
+                                   TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                   AutomationId="FlightsMessage" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Where you're staying: the address and times from Edit trip, or a hint to add them -->
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1" AutomationId="TripStay">
+                        <Border.Shadow>
+                            <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
+                        </Border.Shadow>
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="Where you're staying" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                            <Label Text="{Binding StayAddress}" IsVisible="{Binding HasStay}" Style="{StaticResource TvMetaValue}"
+                                   LineBreakMode="WordWrap" AutomationId="TripStayAddress" />
+                            <Label Text="No place to stay yet. Add your hotel or address on Edit trip, and the plan starts and ends there."
+                                   Style="{StaticResource TvBody}" FontSize="14" AutomationId="TripNoStay">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding HasStay}" Value="True">
+                                        <Setter Property="IsVisible" Value="False" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Text="{Binding TravelTimesText}" IsVisible="{Binding HasTravelDetails}" Style="{StaticResource TvBody}" FontSize="14" />
+                            <Button Text="Change on Edit trip" Command="{Binding EditCommand}" Style="{StaticResource TvLinkButton}" FontSize="14"
+                                    HorizontalOptions="Start" behaviors:HandCursor.IsEnabled="True" AutomationId="TripStayEditButton" />
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- Where to stay: three hotels near the plan's stops, for a trip with no place to stay yet -->
-                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="StayChoices"
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1" AutomationId="StayChoices"
                             IsVisible="{Binding HasStayChoices}">
                         <Border.Shadow>
                             <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
@@ -746,6 +1041,12 @@
                         </VerticalStackLayout>
                     </Border>
 
+                </controls:AdaptiveColumns>
+
+                <!-- Budget: budget per day; what you spent -->
+                <controls:AdaptiveColumns IsVisible="{Binding IsBudgetTab}" Breakpoint="900" FirstColumnRatio="0.36"
+                                          ColumnSpacing="28" RowSpacing="18" AutomationId="BudgetTabContent">
+
                     <!-- Budget per day: the costs already stored on each stop, added up. Tap a day to open it. -->
                     <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripBudget">
                         <Border.Shadow>
@@ -776,7 +1077,7 @@
                                                 </Border.Triggers>
                                                 <Border.GestureRecognizers>
                                                     <TapGestureRecognizer
-                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=SelectDayCommand, x:DataType=vm:TripViewModel}"
+                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenDayCommand, x:DataType=vm:TripViewModel}"
                                                         CommandParameter="{Binding .}" />
                                                 </Border.GestureRecognizers>
                                                 <VerticalStackLayout Spacing="6">
@@ -845,7 +1146,7 @@
                     </Border>
 
                     <!-- What you spent: expenses logged on the trip, next to the plan's estimate -->
-                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripExpenses"
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1" AutomationId="TripExpenses"
                             BindingContext="{Binding Expenses}" x:DataType="vm:TripExpensesViewModel" IsVisible="{Binding IsAvailable}">
                         <Border.Shadow>
                             <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
@@ -991,219 +1292,14 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- Flights (its own block): find flights on Google Flights, and add the flight there and back.
-                         Saved flights set the arrival and departure times the planner works around. -->
-                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" AutomationId="TripFlights">
-                        <Border.Shadow>
-                            <Shadow Brush="#0F2454" Opacity="0.08" Radius="18" Offset="0,8" />
-                        </Border.Shadow>
-                        <VerticalStackLayout Spacing="12">
-                            <Label Text="Flights" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                </controls:AdaptiveColumns>
 
-                            <!-- Saved flights, or a hint -->
-                            <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowFlightSummary}">
-                                <Label Text="{Binding OutboundFlightText, StringFormat='✈  {0}'}" IsVisible="{Binding HasOutboundFlight}"
-                                       Style="{StaticResource TvMetaValue}" AutomationId="OutboundFlightText" />
-                                <Label Text="{Binding ReturnFlightText, StringFormat='✈  {0}'}" IsVisible="{Binding HasReturnFlight}"
-                                       Style="{StaticResource TvMetaValue}" AutomationId="ReturnFlightText" />
-                                <Label Text="Add your flights and the plan will start after you land and end before you leave."
-                                       Style="{StaticResource TvBody}" FontSize="14">
-                                    <Label.Triggers>
-                                        <DataTrigger TargetType="Label" Binding="{Binding HasFlights}" Value="True">
-                                            <Setter Property="IsVisible" Value="False" />
-                                        </DataTrigger>
-                                    </Label.Triggers>
-                                </Label>
-                                <FlexLayout Wrap="Wrap" AlignItems="Center" Margin="0,4,0,0">
-                                    <Button Text="Find flights" Command="{Binding FindFlightsCommand}" Style="{StaticResource TvGhostButton}"
-                                            Margin="0,0,10,6" AutomationId="FindFlightsButton" behaviors:HandCursor.IsEnabled="True"
-                                            SemanticProperties.Hint="Opens Google Flights for this trip's destination and dates" />
-                                    <Button Text="{Binding FlightsButtonText}" Command="{Binding EditFlightsCommand}"
-                                            Style="{StaticResource TvGhostButton}" Margin="0,0,10,6" AutomationId="AddFlightButton"
-                                            behaviors:HandCursor.IsEnabled="True" />
-                                    <Button Text="Remove flights" Command="{Binding ClearFlightsCommand}" IsVisible="{Binding HasFlights}"
-                                            Style="{StaticResource TvLinkButton}" TextColor="{StaticResource TourvexDanger}" FontSize="14"
-                                            Margin="0,0,0,6" AutomationId="RemoveFlightsButton" behaviors:HandCursor.IsEnabled="True" />
-                                </FlexLayout>
-                            </VerticalStackLayout>
+                <!-- Friends: who is on the trip and invites; reminders -->
+                <controls:AdaptiveColumns IsVisible="{Binding IsFriendsTab}" Breakpoint="900" FirstColumnRatio="0.36"
+                                          ColumnSpacing="28" RowSpacing="18" AutomationId="FriendsTabContent">
 
-                            <!-- Add or change: outbound (when it lands) and return (when it leaves). An empty number leaves it out. -->
-                            <VerticalStackLayout Spacing="10" IsVisible="{Binding IsEditingFlights}">
-                                <Label Text="Outbound: when it lands" Style="{StaticResource TvMetaLabel}" />
-                                <controls:PillField Icon="{x:Static controls:TvIcons.Tag}">
-                                    <Entry Text="{Binding OutboundFlightNumber}" Placeholder="Flight number, e.g. TP1234" MaxLength="10"
-                                           Keyboard="Text" Style="{StaticResource TvFieldInput}" AutomationId="OutboundFlightNumberEntry"
-                                           SemanticProperties.Description="Outbound flight number" />
-                                </controls:PillField>
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                    <controls:PillField Icon="{x:Static controls:TvIcons.Calendar}">
-                                        <DatePicker Date="{Binding OutboundFlightDate}" Style="{StaticResource TvDatePicker}"
-                                                    AutomationId="OutboundFlightDatePicker" SemanticProperties.Description="Outbound landing date" />
-                                    </controls:PillField>
-                                    <controls:PillField Grid.Column="1" Icon="{x:Static controls:TvIcons.Clock}">
-                                        <!-- A dropdown like the stop times: the Windows TimePicker is too wide for half a row and shows only the hour -->
-                                        <Grid>
-                                            <Picker ItemsSource="{Binding OutboundFlightTimeChoices}" SelectedItem="{Binding OutboundFlightTimeChoice}"
-                                                    Style="{StaticResource TvTimeDropdown}" FontFamily="BarlowSemiRegular"
-                                                    VerticalOptions="Center" AutomationId="OutboundFlightTimePicker"
-                                                    SemanticProperties.Description="Outbound landing time" />
-                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
-                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" Margin="0,0,4,0" />
-                                        </Grid>
-                                    </controls:PillField>
-                                </Grid>
-
-                                <Label Text="Return: when it leaves" Style="{StaticResource TvMetaLabel}" Margin="0,6,0,0" />
-                                <controls:PillField Icon="{x:Static controls:TvIcons.Tag}">
-                                    <Entry Text="{Binding ReturnFlightNumber}" Placeholder="Flight number, e.g. TP1235" MaxLength="10"
-                                           Keyboard="Text" Style="{StaticResource TvFieldInput}" AutomationId="ReturnFlightNumberEntry"
-                                           SemanticProperties.Description="Return flight number" />
-                                </controls:PillField>
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                    <controls:PillField Icon="{x:Static controls:TvIcons.Calendar}">
-                                        <DatePicker Date="{Binding ReturnFlightDate}" Style="{StaticResource TvDatePicker}"
-                                                    AutomationId="ReturnFlightDatePicker" SemanticProperties.Description="Return departure date" />
-                                    </controls:PillField>
-                                    <controls:PillField Grid.Column="1" Icon="{x:Static controls:TvIcons.Clock}">
-                                        <!-- A dropdown like the stop times: the Windows TimePicker is too wide for half a row and shows only the hour -->
-                                        <Grid>
-                                            <Picker ItemsSource="{Binding ReturnFlightTimeChoices}" SelectedItem="{Binding ReturnFlightTimeChoice}"
-                                                    Style="{StaticResource TvTimeDropdown}" FontFamily="BarlowSemiRegular"
-                                                    VerticalOptions="Center" AutomationId="ReturnFlightTimePicker"
-                                                    SemanticProperties.Description="Return departure time" />
-                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
-                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" Margin="0,0,4,0" />
-                                        </Grid>
-                                    </controls:PillField>
-                                </Grid>
-                                <Label Text="Times are local at your destination." Style="{StaticResource TvBody}" FontSize="13" />
-                                <Label Text="{Binding FlightsError}" IsVisible="{Binding HasFlightsError}" Style="{StaticResource TvError}"
-                                       AutomationId="FlightsError" />
-                                <HorizontalStackLayout Spacing="16">
-                                    <controls:ArrowButton Text="Save flights" Command="{Binding SaveFlightsCommand}"
-                                                          IsBusy="{Binding IsSavingFlights}" AutomationId="SaveFlightsButton" />
-                                    <Button Text="Cancel" Command="{Binding CancelFlightsCommand}" Style="{StaticResource TvLinkButton}"
-                                            VerticalOptions="Center" AutomationId="CancelFlightsButton" />
-                                </HorizontalStackLayout>
-                            </VerticalStackLayout>
-
-                            <!-- Errors from Find flights or Remove flights (the form shows its own) -->
-                            <Label Text="{Binding FlightsError}" IsVisible="{Binding ShowFlightsSummaryError}" Style="{StaticResource TvError}" />
-                            <Label Text="{Binding FlightsMessage}" IsVisible="{Binding HasFlightsMessage}"
-                                   TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                   AutomationId="FlightsMessage" />
-                        </VerticalStackLayout>
-                    </Border>
-
-                    <!-- Trip actions: four compact tiles, two per row, under the budget so they don't push it down -->
-                    <VerticalStackLayout Spacing="10" controls:AdaptiveColumns.Column="0" AutomationId="TripActions">
-                        <FlexLayout Wrap="Wrap" JustifyContent="SpaceBetween" AlignContent="Start">
-                            <!-- The selected day's route in Google Maps (the first part, when the day is split) -->
-                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" IsVisible="{Binding SelectedDay.HasDirections}"
-                                    AutomationId="OpenDirectionsButton" SemanticProperties.Description="Directions for this day"
-                                    SemanticProperties.Hint="Opens this day's route in Google Maps">
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding OpenDirectionsCommand}"
-                                                          CommandParameter="{Binding SelectedDay.FirstDirections}" />
-                                </Border.GestureRecognizers>
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                    <Path Data="M8,1.5 L14,14.5 L8,11 L2,14.5 Z" Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
-                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                        <Label Text="Directions" Style="{StaticResource TvActionTitle}" />
-                                        <Label Text="{Binding SelectedDay.Label, StringFormat='{0} route'}" Style="{StaticResource TvActionHint}" />
-                                    </VerticalStackLayout>
-                                </Grid>
-                            </Border>
-                            <!-- Every stop of the trip on one map -->
-                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="OpenTripMapButton"
-                                    SemanticProperties.Description="See all stops on a map">
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding OpenTripMapCommand}" />
-                                </Border.GestureRecognizers>
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                    <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z" Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
-                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                        <Label Text="Map" Style="{StaticResource TvActionTitle}" />
-                                        <Label Text="All stops" Style="{StaticResource TvActionHint}" />
-                                    </VerticalStackLayout>
-                                </Grid>
-                            </Border>
-                            <!-- The plan as text, through the device's share sheet -->
-                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="ShareTripButton"
-                                    SemanticProperties.Description="Share this plan"
-                                    SemanticProperties.Hint="Sends the plan as text by email, messages or another app">
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding ShareCommand}" />
-                                </Border.GestureRecognizers>
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                    <Path Data="M10,1.5 L14.5,6 L10,10.5 M14.5,6 L7,6 A5,5 0 0 0 2,11 L2,14.5" Style="{StaticResource TvIconPath}"
-                                          WidthRequest="18" HeightRequest="18" />
-                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                        <Label Text="Share" Style="{StaticResource TvActionTitle}" />
-                                        <Label Text="Send the plan" Style="{StaticResource TvActionHint}" />
-                                    </VerticalStackLayout>
-                                </Grid>
-                            </Border>
-                            <!-- The plan as a .ics file: one calendar event per stop -->
-                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="AddToCalendarButton"
-                                    SemanticProperties.Description="Add this trip to your calendar"
-                                    SemanticProperties.Hint="Opens the plan in your calendar app, one event per stop">
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding AddToCalendarCommand}" />
-                                </Border.GestureRecognizers>
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                    <Path Data="M2.5,3.5 L13.5,3.5 L13.5,14.5 L2.5,14.5 Z M2.5,7 L13.5,7 M5.5,1.5 L5.5,5 M10.5,1.5 L10.5,5 M6,10.5 L8,12.5 L11,9"
-                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
-                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                        <Label Text="Calendar" Style="{StaticResource TvActionTitle}" />
-                                        <Label Text="Add every stop" Style="{StaticResource TvActionHint}" />
-                                    </VerticalStackLayout>
-                                </Grid>
-                            </Border>
-                            <!-- Earlier versions of the plan, which can be restored (full width: the fifth tile) -->
-                            <Border Style="{StaticResource TvActionTile}" behaviors:HandCursor.IsEnabled="True" AutomationId="OpenTripVersionsButton"
-                                    FlexLayout.Basis="100%"
-                                    SemanticProperties.Description="Plan history" SemanticProperties.Hint="Shows earlier versions of this plan">
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer Command="{Binding OpenVersionsCommand}" />
-                                </Border.GestureRecognizers>
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                    <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10" Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" />
-                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                        <Label Text="History" Style="{StaticResource TvActionTitle}" />
-                                        <Label Text="Earlier versions" Style="{StaticResource TvActionHint}" />
-                                    </VerticalStackLayout>
-                                </Grid>
-                            </Border>
-                        </FlexLayout>
-                        <!-- Reminders before each stop: off until turned on for this trip -->
-                        <Border Style="{StaticResource TvActionTile}" FlexLayout.Basis="100%" IsVisible="{Binding CanRemind}" AutomationId="ReminderTile">
-                            <VerticalStackLayout Spacing="6">
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                    <Path Data="M8,1.5 A4.5,4.5 0 0 1 12.5,6 L12.5,10 L14,12 L2,12 L3.5,10 L3.5,6 A4.5,4.5 0 0 1 8,1.5 Z M6.5,13.5 A1.5,1.5 0 0 0 9.5,13.5"
-                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" VerticalOptions="Center" />
-                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                        <Label Text="Reminders" Style="{StaticResource TvActionTitle}" />
-                                        <Label Text="A notification before each stop" Style="{StaticResource TvActionHint}" />
-                                    </VerticalStackLayout>
-                                    <Switch Grid.Column="2" IsToggled="{Binding RemindersOn}" OnColor="{StaticResource TourvexTealSoft}"
-                                            ThumbColor="{StaticResource TourvexTeal}" VerticalOptions="Center" AutomationId="RemindersSwitch"
-                                            SemanticProperties.Description="Remind me before each stop" />
-                                </Grid>
-                                <Border Style="{StaticResource TvStopEditBox}" IsVisible="{Binding RemindersOn}" HorizontalOptions="Start" WidthRequest="200">
-                                    <Grid>
-                                        <Picker ItemsSource="{Binding ReminderLeadChoices}" SelectedItem="{Binding ReminderLeadChoice}"
-                                                Style="{StaticResource TvTimeDropdown}" AutomationId="ReminderLeadPicker"
-                                                SemanticProperties.Description="How long before each stop" />
-                                        <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
-                                              HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
-                                    </Grid>
-                                </Border>
-                                <Label Text="{Binding ReminderStatusText}" IsVisible="{Binding HasReminderStatus}" Style="{StaticResource TvBody}" FontSize="13" />
-                            </VerticalStackLayout>
-                        </Border>
                         <!-- Planning with friends: who is on the trip, invites (owner), and leaving (friends) -->
-                        <Border Style="{StaticResource TvActionTile}" BindingContext="{Binding Friends}" x:DataType="vm:TripFriendsViewModel"
+                        <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" BindingContext="{Binding Friends}" x:DataType="vm:TripFriendsViewModel"
                                 IsVisible="{Binding IsAvailable}" AutomationId="FriendsTile">
                             <VerticalStackLayout Spacing="10">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -1279,27 +1375,34 @@
                                         HorizontalOptions="Start" behaviors:HandCursor.IsEnabled="True" AutomationId="LeaveTripButton" />
                             </VerticalStackLayout>
                         </Border>
-                        <!-- A long day is split into several Google Maps routes: the other parts -->
-                        <VerticalStackLayout IsVisible="{Binding SelectedDay.HasMoreDirections}" Spacing="2">
-                            <Label Text="This day is split into parts for Google Maps. The other parts:" Style="{StaticResource TvBody}" FontSize="13" />
-                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding SelectedDay.MoreDirections}">
-                                <BindableLayout.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:DirectionLeg">
-                                        <Button Text="{Binding Label}" Style="{StaticResource TvGhostButton}" HorizontalOptions="Start"
-                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenDirectionsCommand, x:DataType=vm:TripViewModel}"
-                                                CommandParameter="{Binding .}" behaviors:HandCursor.IsEnabled="True" />
-                                    </DataTemplate>
-                                </BindableLayout.ItemTemplate>
+                        <!-- Reminders before each stop: off until turned on for this trip -->
+                        <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1" IsVisible="{Binding CanRemind}" AutomationId="ReminderTile">
+                            <VerticalStackLayout Spacing="6">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                    <Path Data="M8,1.5 A4.5,4.5 0 0 1 12.5,6 L12.5,10 L14,12 L2,12 L3.5,10 L3.5,6 A4.5,4.5 0 0 1 8,1.5 Z M6.5,13.5 A1.5,1.5 0 0 0 9.5,13.5"
+                                          Style="{StaticResource TvIconPath}" WidthRequest="18" HeightRequest="18" VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                        <Label Text="Reminders" Style="{StaticResource TvActionTitle}" />
+                                        <Label Text="A notification before each stop" Style="{StaticResource TvActionHint}" />
+                                    </VerticalStackLayout>
+                                    <Switch Grid.Column="2" IsToggled="{Binding RemindersOn}" OnColor="{StaticResource TourvexTealSoft}"
+                                            ThumbColor="{StaticResource TourvexTeal}" VerticalOptions="Center" AutomationId="RemindersSwitch"
+                                            SemanticProperties.Description="Remind me before each stop" />
+                                </Grid>
+                                <Border Style="{StaticResource TvStopEditBox}" IsVisible="{Binding RemindersOn}" HorizontalOptions="Start" WidthRequest="200">
+                                    <Grid>
+                                        <Picker ItemsSource="{Binding ReminderLeadChoices}" SelectedItem="{Binding ReminderLeadChoice}"
+                                                Style="{StaticResource TvTimeDropdown}" AutomationId="ReminderLeadPicker"
+                                                SemanticProperties.Description="How long before each stop" />
+                                        <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                              HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" />
+                                    </Grid>
+                                </Border>
+                                <Label Text="{Binding ReminderStatusText}" IsVisible="{Binding HasReminderStatus}" Style="{StaticResource TvBody}" FontSize="13" />
                             </VerticalStackLayout>
-                        </VerticalStackLayout>
-                        <Label IsVisible="{Binding SelectedDay.RouteTooLong}" Style="{StaticResource TvBody}" FontSize="13"
-                               Text="This day's route is too long for Google Maps. Open each stop separately." />
-                    </VerticalStackLayout>
-
-                    <!-- The plan is AI-made: a reminder at the end. Saving is the button in the header. -->
-                    <Label Text="AI suggestions: check opening hours, prices and bookings before you go."
-                           Style="{StaticResource TvBody}" FontSize="13" controls:AdaptiveColumns.Column="0" Margin="4,0" />
+                        </Border>
                 </controls:AdaptiveColumns>
+                </VerticalStackLayout>
             </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>

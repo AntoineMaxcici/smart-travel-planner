@@ -768,6 +768,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
         if (IsLoading) return;
+        RestoreTab();
         IsLoading = true;
         LoadError = null;
         try
