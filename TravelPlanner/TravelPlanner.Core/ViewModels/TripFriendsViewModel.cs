@@ -111,6 +111,22 @@ public sealed partial class TripFriendsViewModel(ITripsApi api, INavigationServi
         }
     }
 
+    /// <summary>
+    /// Checks again who is on the trip, quietly (the trip page does this every few seconds while it's open, and the
+    /// Refresh button on the card). Any failure, such as being offline, keeps the list as it is and shows nothing.
+    /// </summary>
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        if (tripId <= 0 || !IsAvailable || IsBusy) return;
+        try
+        {
+            var loaded = await api.GetMembersAsync(tripId, cancellationToken);
+            if (loaded is not null && !IsBusy) Show(loaded);
+        }
+        catch (Exception ex) when (ex is UnauthorizedSessionException or OperationCanceledException or NotSupportedException
+                                       || TripViewModel.IsExpected(ex)) { }
+    }
+
     private void Show(IEnumerable<TripMemberDto> members)
     {
         Members.Clear();
