@@ -72,13 +72,26 @@ function TapOnce($automationId) {
         # far below has no position yet (NaN), so that means scroll down too.
         $w = (Window).Current.BoundingRectangle
         $visible = $false
-        for ($i = 0; $i -lt 12; $i++) {
+        # The page's scroll view, found from the element: scrolled by UI Automation, or by the wheel if it has none.
+        $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+        $scroller = $null; $parent = $walker.GetParent($e)
+        while ($parent) {
+            $pattern = $null
+            if ($parent.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$pattern) -and $pattern.Current.VerticallyScrollable) { $scroller = $pattern; break }
+            $parent = $walker.GetParent($parent)
+        }
+        for ($i = 0; $i -lt 30; $i++) {
             $r = $e.Current.BoundingRectangle
             $known = -not ([double]::IsNaN($r.Y) -or [double]::IsInfinity($r.Y) -or $r.Height -le 0)
             if ($known -and $r.Y + $r.Height / 2 -lt $w.Y + $w.Height - 20 -and $r.Y -gt $w.Y + 40) { $visible = $true; break }
             $up = $known -and $r.Y -le $w.Y + 40
-            [Win]::Wheel([int]($w.X + $w.Width / 2), [int]($w.Y + $w.Height / 2), $(if ($up) { 3 } else { -3 }))
-            Start-Sleep -Milliseconds 600
+            if ($scroller) {
+                $step = if ($up) { [System.Windows.Automation.ScrollAmount]::SmallDecrement } else { [System.Windows.Automation.ScrollAmount]::SmallIncrement }
+                try { $scroller.ScrollVertical($step) } catch { break }
+            } else {
+                [Win]::Wheel([int]($w.X + $w.Width / 2), [int]($w.Y + $w.Height / 2), $(if ($up) { 3 } else { -3 }))
+            }
+            Start-Sleep -Milliseconds 400
             $e = Find $automationId
             if (-not $e) { return $false }
         }
