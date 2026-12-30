@@ -165,8 +165,12 @@ internal sealed class StubTripsApi(FakeTripsApi? inner = null) : ITripsApi
     /// <summary>Acts like a server from before trip sharing.</summary>
     public bool SharingUnsupported { get; set; }
     public List<string> RemovedMembers { get; } = [];
+    /// <summary>Thrown by GetMembersAsync only, like being offline when the people are checked again.</summary>
+    public Exception? MembersError { get; set; }
+
     public Task<IReadOnlyList<TripMemberDto>?> GetMembersAsync(int id, CancellationToken cancellationToken = default) =>
-        SharingUnsupported ? Task.FromResult<IReadOnlyList<TripMemberDto>?>(null) : Inner.GetMembersAsync(id, cancellationToken);
+        MembersError is not null ? Task.FromException<IReadOnlyList<TripMemberDto>?>(MembersError)
+        : SharingUnsupported ? Task.FromResult<IReadOnlyList<TripMemberDto>?>(null) : Inner.GetMembersAsync(id, cancellationToken);
     public async Task<TripInviteDto> CreateInviteAsync(int id, TripRole role, CancellationToken cancellationToken = default)
     {
         await BeforeAsync();
