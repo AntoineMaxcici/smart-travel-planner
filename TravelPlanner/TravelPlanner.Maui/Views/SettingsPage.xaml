@@ -60,13 +60,13 @@
                             <VerticalStackLayout Spacing="4">
                                 <Label Text="Preferred currency" Style="{StaticResource TvMetaLabel}" />
                                 <controls:PillField Icon="{x:Static controls:TvIcons.Wallet}">
-                                    <Picker Title="Choose a currency" ItemsSource="{Binding Currencies}"
+                                    <Picker Title="{OnPlatform Default='Choose a currency', WinUI=''}" ItemsSource="{Binding Currencies}"
                                             SelectedItem="{Binding SelectedCurrency}"
                                             ItemDisplayBinding="{Binding DisplayText, x:DataType=dtos:CurrencyInfo}"
                                             Style="{StaticResource TvPicker}" AutomationId="CurrencyPicker"
                                             SemanticProperties.Description="Preferred currency" />
                                 </controls:PillField>
-                                <Label Text="Saved on your account. Prices aren't converted yet." Style="{StaticResource TvBody}" FontSize="13" />
+                                <Label Text="Saved on your account. Trip prices also show in this currency, on any device you sign in on." Style="{StaticResource TvBody}" FontSize="13" />
                             </VerticalStackLayout>
                             <Label Text="{Binding ProfileError}" IsVisible="{Binding HasProfileError}" Style="{StaticResource TvError}" />
                             <HorizontalStackLayout Spacing="16">

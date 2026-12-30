@@ -10,7 +10,7 @@ namespace TravelPlanner.Core.ViewModels;
 /// deleting the account (with the password, after a confirmation).
 /// </summary>
 public partial class SettingsViewModel(IAccountApi api, ISessionService session, INavigationService navigation,
-    IDialogService dialogs) : ObservableObject
+    IDialogService dialogs, IAppPreferences? preferences = null) : ObservableObject
 {
     public IReadOnlyList<CurrencyInfo> Currencies { get; } = Dtos.Currencies.Supported;
 
@@ -198,6 +198,8 @@ public partial class SettingsViewModel(IAccountApi api, ISessionService session,
         Email = settings.Email;
         DisplayName = settings.DisplayName ?? "";
         SelectedCurrency = Currencies.FirstOrDefault(c => c.Code == settings.PreferredCurrency);
+        // The trip page converts prices into this device's copy of the currency, so it follows the account's.
+        preferences?.SetPreferredCurrency(settings.PreferredCurrency);
         OnPropertyChanged(nameof(HasProfileChanges));
         SaveProfileCommand.NotifyCanExecuteChanged();
     }

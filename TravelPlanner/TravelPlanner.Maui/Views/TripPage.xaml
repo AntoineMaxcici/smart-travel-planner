@@ -454,7 +454,7 @@
                                                     </Style>
                                                 </Label.Style>
                                             </Label>
-                                            <!-- Name, category and address, with the place's photo beside them when Wikipedia has one -->
+                                            <!-- Name, category, address, hours, description, note and Maps link stacked on the left; the photo on the right, beside them -->
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                                                 <VerticalStackLayout Spacing="8" VerticalOptions="Start">
                                                     <Label Text="{Binding Name}" Style="{StaticResource TvCardTitle}" FontSize="24"
@@ -471,12 +471,75 @@
                                                               VerticalOptions="Start" Margin="0,3,0,0" />
                                                         <Label Grid.Column="1" Text="{Binding Address}" Style="{StaticResource TvBody}" FontSize="14" />
                                                     </Grid>
+                                                    <!-- Opening hours on the day of the visit, from Google Places -->
+                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" IsVisible="{Binding HasOpeningHours}">
+                                                        <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10"
+                                                              Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13"
+                                                              VerticalOptions="Start" Margin="0,3,0,0" />
+                                                        <Label Grid.Column="1" Text="{Binding OpeningHoursText}" Style="{StaticResource TvBody}"
+                                                               FontSize="14" AutomationId="StopOpeningHours">
+                                                            <Label.Triggers>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding IsClosedOnTheDay}" Value="True">
+                                                                    <Setter Property="TextColor" Value="{StaticResource TourvexSunset}" />
+                                                                    <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
+                                                                </DataTrigger>
+                                                            </Label.Triggers>
+                                                        </Label>
+                                                    </Grid>
+                                                    <!-- Planned outside the opening hours: say so, and offer to move it -->
+                                                    <Border IsVisible="{Binding HasHoursWarning}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                                            BackgroundColor="{StaticResource TourvexSunsetSoft}" Padding="12,8" AutomationId="StopHoursWarning">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                            <Path Data="M8,1.5 L15,14.5 L1,14.5 Z M8,6 L8,10 M8,12.2 L8,12.4" Style="{StaticResource TvIconPath}"
+                                                                  Stroke="{StaticResource TourvexSunset}" WidthRequest="14" HeightRequest="14" VerticalOptions="Center" />
+                                                            <Label Grid.Column="1" Text="{Binding HoursWarning}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                                   TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                                            <Button Grid.Column="2" Text="{Binding HoursFixText}" IsVisible="{Binding HasHoursFix}"
+                                                                    IsEnabled="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=CanEditPlan, x:DataType=vm:TripViewModel}"
+                                                                    BackgroundColor="White" TextColor="{StaticResource TourvexTeal}" BorderColor="{StaticResource TourvexTeal}"
+                                                                    BorderWidth="1.5" CornerRadius="16" HeightRequest="32" Padding="14,0"
+                                                                    FontFamily="BarlowSemiSemibold" FontSize="13" AutomationId="StopHoursFix"
+                                                                    behaviors:HandCursor.IsEnabled="True"
+                                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=FixStopHoursCommand, x:DataType=vm:TripViewModel}"
+                                                                    CommandParameter="{Binding .}" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <!-- Description -->
+                                                    <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
+                                                           Style="{StaticResource TvBody}" FontSize="15" />
+                                                    <!-- The traveller's own note -->
+                                                    <Border IsVisible="{Binding HasUserNote}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                                            BackgroundColor="{StaticResource TourvexTealSoft}" Padding="12,8" AutomationId="StopUserNote">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                            <Path Data="M10.5,2.5 L13.5,5.5 L5.5,13.5 L2,14 L2.5,10.5 Z M9,4 L12,7" Style="{StaticResource TvIconPath}"
+                                                                  WidthRequest="12" HeightRequest="12" VerticalOptions="Start" Margin="0,3,0,0" />
+                                                            <Label Grid.Column="1" Text="{Binding UserNote}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                                   TextColor="{StaticResource TourvexNavy}" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <!-- Map: the place's Google Maps link, opened with Launcher.OpenAsync -->
+                                                    <Border Style="{StaticResource TvDurationPill}" Margin="0,2,0,0"
+                                                            behaviors:HandCursor.IsEnabled="True"
+                                                            SemanticProperties.Description="{Binding Name, StringFormat='Open {0} in Google Maps'}"
+                                                            ToolTipProperties.Text="Open in Google Maps">
+                                                        <Border.GestureRecognizers>
+                                                            <TapGestureRecognizer
+                                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenMapCommand, x:DataType=vm:TripViewModel}"
+                                                                CommandParameter="{Binding .}" />
+                                                        </Border.GestureRecognizers>
+                                                        <HorizontalStackLayout Spacing="7">
+                                                            <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z"
+                                                                  Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
+                                                            <Label Text="Open in Google Maps" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                                                   TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
+                                                        </HorizontalStackLayout>
+                                                    </Border>
                                                 </VerticalStackLayout>
                                                 <!-- Free Wikipedia photo; its licence needs the credit, which opens the photo's page -->
-                                                <VerticalStackLayout Grid.Column="1" Spacing="4" IsVisible="{Binding HasPhoto}"
-                                                                     WidthRequest="{OnIdiom Default=180, Phone=112}" AutomationId="StopPhoto">
+                                                <VerticalStackLayout Grid.Column="1" Spacing="4" IsVisible="{Binding HasPhoto}" VerticalOptions="Start"
+                                                                     WidthRequest="{OnIdiom Default=260, Phone=132}" AutomationId="StopPhoto">
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="#EEF1F7"
-                                                            HeightRequest="{OnIdiom Default=124, Phone=84}">
+                                                            HeightRequest="{OnIdiom Default=176, Phone=96}">
                                                         <Image Source="{Binding PhotoUrl, Converter={StaticResource WikimediaImage}}" Aspect="AspectFill"
                                                                SemanticProperties.Description="{Binding Name, StringFormat='Photo of {0}'}" />
                                                     </Border>
@@ -491,52 +554,6 @@
                                                     </Label>
                                                 </VerticalStackLayout>
                                             </Grid>
-                                            <!-- Opening hours on the day of the visit, from Google Places -->
-                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" IsVisible="{Binding HasOpeningHours}">
-                                                <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 Z M8,4 L8,8 L11,10"
-                                                      Style="{StaticResource TvIconPath}" WidthRequest="13" HeightRequest="13"
-                                                      VerticalOptions="Start" Margin="0,3,0,0" />
-                                                <Label Grid.Column="1" Text="{Binding OpeningHoursText}" Style="{StaticResource TvBody}"
-                                                       FontSize="14" AutomationId="StopOpeningHours">
-                                                    <Label.Triggers>
-                                                        <DataTrigger TargetType="Label" Binding="{Binding IsClosedOnTheDay}" Value="True">
-                                                            <Setter Property="TextColor" Value="{StaticResource TourvexSunset}" />
-                                                            <Setter Property="FontFamily" Value="BarlowSemiSemibold" />
-                                                        </DataTrigger>
-                                                    </Label.Triggers>
-                                                </Label>
-                                            </Grid>
-                                            <!-- Planned outside the opening hours: say so, and offer to move it -->
-                                            <Border IsVisible="{Binding HasHoursWarning}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                                    BackgroundColor="{StaticResource TourvexSunsetSoft}" Padding="12,8" AutomationId="StopHoursWarning">
-                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                                    <Path Data="M8,1.5 L15,14.5 L1,14.5 Z M8,6 L8,10 M8,12.2 L8,12.4" Style="{StaticResource TvIconPath}"
-                                                          Stroke="{StaticResource TourvexSunset}" WidthRequest="14" HeightRequest="14" VerticalOptions="Center" />
-                                                    <Label Grid.Column="1" Text="{Binding HoursWarning}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                           TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
-                                                    <Button Grid.Column="2" Text="{Binding HoursFixText}" IsVisible="{Binding HasHoursFix}"
-                                                            IsEnabled="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=CanEditPlan, x:DataType=vm:TripViewModel}"
-                                                            BackgroundColor="White" TextColor="{StaticResource TourvexTeal}" BorderColor="{StaticResource TourvexTeal}"
-                                                            BorderWidth="1.5" CornerRadius="16" HeightRequest="32" Padding="14,0"
-                                                            FontFamily="BarlowSemiSemibold" FontSize="13" AutomationId="StopHoursFix"
-                                                            behaviors:HandCursor.IsEnabled="True"
-                                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=FixStopHoursCommand, x:DataType=vm:TripViewModel}"
-                                                            CommandParameter="{Binding .}" />
-                                                </Grid>
-                                            </Border>
-                                            <!-- Description -->
-                                            <Label Text="{Binding Description}" IsVisible="{Binding HasDescription}"
-                                                   Style="{StaticResource TvBody}" FontSize="15" />
-                                            <!-- The traveller's own note -->
-                                            <Border IsVisible="{Binding HasUserNote}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                                    BackgroundColor="{StaticResource TourvexTealSoft}" Padding="12,8" AutomationId="StopUserNote">
-                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                    <Path Data="M10.5,2.5 L13.5,5.5 L5.5,13.5 L2,14 L2.5,10.5 Z M9,4 L12,7" Style="{StaticResource TvIconPath}"
-                                                          WidthRequest="12" HeightRequest="12" VerticalOptions="Start" Margin="0,3,0,0" />
-                                                    <Label Grid.Column="1" Text="{Binding UserNote}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                           TextColor="{StaticResource TourvexNavy}" />
-                                                </Grid>
-                                            </Border>
                                             <!-- Edit panel: times, cost and note -->
                                             <Border IsVisible="{Binding IsEditing}" Stroke="#DEE2F0" StrokeThickness="1"
                                                     StrokeShape="RoundRectangle 14" BackgroundColor="#F7F8FC" Padding="14,12" AutomationId="StopEditPanel">
@@ -592,23 +609,6 @@
                                                                 behaviors:HandCursor.IsEnabled="True" />
                                                     </HorizontalStackLayout>
                                                 </VerticalStackLayout>
-                                            </Border>
-                                            <!-- Map: the place's Google Maps link, opened with Launcher.OpenAsync -->
-                                            <Border Style="{StaticResource TvDurationPill}" Margin="0,2,0,0"
-                                                    behaviors:HandCursor.IsEnabled="True"
-                                                    SemanticProperties.Description="{Binding Name, StringFormat='Open {0} in Google Maps'}"
-                                                    ToolTipProperties.Text="Open in Google Maps">
-                                                <Border.GestureRecognizers>
-                                                    <TapGestureRecognizer
-                                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=OpenMapCommand, x:DataType=vm:TripViewModel}"
-                                                        CommandParameter="{Binding .}" />
-                                                </Border.GestureRecognizers>
-                                                <HorizontalStackLayout Spacing="7">
-                                                    <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z"
-                                                          Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
-                                                    <Label Text="Open in Google Maps" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                           TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
-                                                </HorizontalStackLayout>
                                             </Border>
                                             <!-- Cost -->
                                             <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,4,0,0" />
@@ -1041,9 +1041,15 @@
                                                     AutomationId="OutboundFlightDatePicker" SemanticProperties.Description="Outbound landing date" />
                                     </controls:PillField>
                                     <controls:PillField Grid.Column="1" Icon="{x:Static controls:TvIcons.Clock}">
-                                        <TimePicker Time="{Binding OutboundFlightTime}" Format="HH:mm" TextColor="{StaticResource TourvexNavy}"
-                                                    FontFamily="BarlowSemiRegular" FontSize="15" AutomationId="OutboundFlightTimePicker"
+                                        <!-- A dropdown like the stop times: the Windows TimePicker is too wide for half a row and shows only the hour -->
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding OutboundFlightTimeChoices}" SelectedItem="{Binding OutboundFlightTimeChoice}"
+                                                    Style="{StaticResource TvTimeDropdown}" FontFamily="BarlowSemiRegular"
+                                                    VerticalOptions="Center" AutomationId="OutboundFlightTimePicker"
                                                     SemanticProperties.Description="Outbound landing time" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" Margin="0,0,4,0" />
+                                        </Grid>
                                     </controls:PillField>
                                 </Grid>
 
@@ -1059,9 +1065,15 @@
                                                     AutomationId="ReturnFlightDatePicker" SemanticProperties.Description="Return departure date" />
                                     </controls:PillField>
                                     <controls:PillField Grid.Column="1" Icon="{x:Static controls:TvIcons.Clock}">
-                                        <TimePicker Time="{Binding ReturnFlightTime}" Format="HH:mm" TextColor="{StaticResource TourvexNavy}"
-                                                    FontFamily="BarlowSemiRegular" FontSize="15" AutomationId="ReturnFlightTimePicker"
+                                        <!-- A dropdown like the stop times: the Windows TimePicker is too wide for half a row and shows only the hour -->
+                                        <Grid>
+                                            <Picker ItemsSource="{Binding ReturnFlightTimeChoices}" SelectedItem="{Binding ReturnFlightTimeChoice}"
+                                                    Style="{StaticResource TvTimeDropdown}" FontFamily="BarlowSemiRegular"
+                                                    VerticalOptions="Center" AutomationId="ReturnFlightTimePicker"
                                                     SemanticProperties.Description="Return departure time" />
+                                            <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" StrokeThickness="2" WidthRequest="14" HeightRequest="14"
+                                                  HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True" Margin="0,0,4,0" />
+                                        </Grid>
                                     </controls:PillField>
                                 </Grid>
                                 <Label Text="Times are local at your destination." Style="{StaticResource TvBody}" FontSize="13" />
