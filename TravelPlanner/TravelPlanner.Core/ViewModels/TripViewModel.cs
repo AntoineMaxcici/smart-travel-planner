@@ -27,6 +27,26 @@ public sealed partial class StopCardViewModel(ItineraryStopDto stop, DateOnly? d
     public Uri? PhotoSourceUri => Uri.TryCreate(Stop.PhotoSourceUrl, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps
                                   && page.Host.EndsWith("wikipedia.org", StringComparison.Ordinal) ? page : null;
 
+    /// <summary>
+    /// Realistic days: how to get here from the previous stop, from both places' real positions:
+    /// "12 min walk · 0.9 km" or "About 25 min by public transport · 6.1 km". Empty for the day's first stop.
+    /// </summary>
+    public string TravelText { get; internal set; } = "";
+    public bool HasTravelText => TravelText.Length > 0;
+
+    /// <summary>Group votes on this stop: how many want it, how many don't, and the signed-in person's own vote.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VoteText), nameof(HasVotes))]
+    private int votesUp;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VoteText), nameof(HasVotes))]
+    private int votesDown;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsVotedUp), nameof(IsVotedDown))]
+    private int myVote;
+    public bool IsVotedUp => MyVote > 0;
+    public bool IsVotedDown => MyVote < 0;
+    public bool HasVotes => VotesUp + VotesDown > 0;
+    /// <summary>"👍 2 · 👎 1".</summary>
+    public string VoteText => $"👍 {VotesUp} · 👎 {VotesDown}";
+
     public string SlotWeatherText => SlotWeather?.Text ?? "";
     public bool HasSlotWeather => SlotWeather is not null;
     public bool SlotRainLikely => SlotWeather?.RainLikely == true;
@@ -208,6 +228,9 @@ public partial class TripDayViewModel(ItineraryDayDto day, string? stay = null) 
         {
             cards[i].CanMoveUp = i > 0;
             cards[i].CanMoveDown = i < cards.Length - 1;
+            if (i == 0) continue;
+            cards[i].TravelText = TravelEstimate.Between(cards[i - 1].Stop, cards[i].Stop)?.Label
+                ?? (cards[i].Stop.TravelMinutesFromPrevious is > 0 and var minutes ? $"About {minutes} min from the previous stop" : "");
         }
         return cards;
     }
@@ -449,6 +472,8 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         IsReplanOpen = false;
         OnPropertyChanged(nameof(CanReplanSelectedDay));
         OnPropertyChanged(nameof(ShowReplanButton));
+        OnPropertyChanged(nameof(IsSelectedDayToday));
+        OnPropertyChanged(nameof(CanLiveReplan));
     }
 
     private bool CanChangePlan() => CanEditPlan && HasItinerary && !IsChangingPlan && !IsGenerating && !IsSaving;
@@ -552,6 +577,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         ReplanNote = "";
         ReplanError = null;
         PlanChangeError = null;
+        ResetLiveReplan();
         IsReplanOpen = true;
     }
 
@@ -570,12 +596,14 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         ReplanError = null;
         var note = string.IsNullOrWhiteSpace(ReplanNote) ? null : ReplanNote.Trim();
         if (note?.Length > ReplanDayRequest.MaximumNoteLength) note = note[..ReplanDayRequest.MaximumNoteLength];
+        var request = LiveReplanRequest(day, note);
         isReplanningDay = true;
         try
         {
-            await ChangePlanAsync(before, $"{day.Label} was planned again.", async () =>
+            var done = request.FromTimeLocal is not null ? $"The rest of {day.Label} was planned again." : $"{day.Label} was planned again.";
+            await ChangePlanAsync(before, done, async () =>
             {
-                await api.ReplanDayAsync(TripId, day.DayNumber, note, cancellationToken);
+                await api.ReplanDayAsync(TripId, day.DayNumber, request, cancellationToken);
                 return await api.GetItineraryAsync(TripId, cancellationToken)
                     ?? throw new TripsApiException("This trip has no itinerary yet. Generate one first.");
             }, cancellationToken);
@@ -775,6 +803,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
             StayLoad = LoadStayChoicesAsync(cancellationToken);
             ExpensesLoad = Expenses.LoadAsync(TripId, trip.StartDate, trip.EndDate, TripBudget, cancellationToken);
             FriendsLoad = Friends.LoadAsync(TripId, trip.DestinationName, trip.Role, cancellationToken);
+            GroupLoad = LoadGroupAsync(cancellationToken);
         }
         catch (UnauthorizedSessionException) { /* The session ended; the app is returning to sign-in. */ }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { /* The page closed. */ }
@@ -1090,6 +1119,7 @@ public partial class TripViewModel(ITripsApi api, INavigationService navigation,
         WeatherLoad = LoadWeatherAsync(value, value.PlannedDestination ?? Header?.Destination);
         ConversionLoad = ConvertPricesAsync();
         ReminderUpdate = UpdateRemindersAsync(askPermission: false);
+        ShowVotes();
     }
 
     // "Remind me before each stop": off until the traveller turns it on for this trip.

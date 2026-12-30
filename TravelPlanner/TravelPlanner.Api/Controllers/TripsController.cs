@@ -38,12 +38,43 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
 
     [HttpPost("{id:int}/generate")]
     [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
-    public async Task<IActionResult> Generate(int id, [FromServices] TripGenerationService generation,
+    public async Task<IActionResult> Generate(int id, [FromServices] BackgroundGeneration generation,
         CancellationToken cancellationToken)
     {
         if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
-        var result = await generation.GenerateAsync(id, OwnerId, cancellationToken);
-        return StatusCode(result.StatusCode, result.Body);
+        var owner = OwnerId;
+        var result = await generation.RunAsync((service, token) => service.GenerateAsync(id, owner, token), cancellationToken);
+        return result is null ? StillPlanning() : StatusCode(result.StatusCode, result.Body);
+    }
+
+    // 202: the plan is still being made in the background (see BackgroundGeneration); ask GET .../generation.
+    private ObjectResult StillPlanning() => StatusCode(StatusCodes.Status202Accepted, new ApiError(BackgroundGeneration.StillPlanningMessage));
+
+    // The latest planning of this trip: 202 while it runs, 200 with the plan when it worked, or its error.
+    [HttpGet("{id:int}/generation")]
+    public async Task<IActionResult> LatestGeneration(int id, CancellationToken cancellationToken)
+    {
+        if (await DenyAsync(id, TripRole.Viewer, cancellationToken) is { } denied) return denied;
+        await RecoverInterruptedAsync(cancellationToken);
+        var run = await database.GenerationRuns.AsNoTracking().Where(r => r.TripId == id).OrderByDescending(r => r.Id)
+            .Select(r => new { r.Id, r.Status, r.ErrorCode, r.ErrorMessage }).FirstOrDefaultAsync(cancellationToken);
+        if (run is null) return NotFound(new ApiError(NoItineraryMessage));
+        if (run.Status == GenerationStatus.Pending) return StillPlanning();
+        if (run.Status == GenerationStatus.Failed)
+        {
+            var status = Enum.TryParse<GenerationFailure>(run.ErrorCode, out var failure) ? failure switch
+            {
+                GenerationFailure.Timeout => 504, GenerationFailure.InvalidResponse or GenerationFailure.Blocked => 502,
+                GenerationFailure.RateLimited => 429, _ => 503
+            } : 503;
+            return StatusCode(status, new TripGenerationErrorDto(run.Id, run.ErrorCode ?? "Unavailable",
+                run.ErrorMessage ?? InterruptedGenerations.Message));
+        }
+        var plan = await database.Itineraries.AsNoTracking().Where(i => i.TripId == id && i.IsCurrent)
+            .Include(i => i.Days).ThenInclude(d => d.Stops).ThenInclude(s => s.Place).AsSplitQuery().SingleOrDefaultAsync(cancellationToken);
+        if (plan is null) return NotFound(new ApiError(NoItineraryMessage));
+        var current = plan.ToDto();
+        return Ok(new TripGenerationDto(run.Id, current.ItineraryId, current.RevisionNumber, TripStatusDto.Ready, current.Days));
     }
 
     // Plans one day of the current plan again with AI (and the user's optional wishes), as a new version.
@@ -51,11 +82,40 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpPost("{id:int}/itinerary/days/{dayNumber:int}/replan")]
     [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
     public async Task<IActionResult> ReplanDay(int id, int dayNumber, ReplanDayRequest? request,
-        [FromServices] TripGenerationService generation, CancellationToken cancellationToken)
+        [FromServices] BackgroundGeneration generation, CancellationToken cancellationToken)
     {
         if (await DenyAsync(id, TripRole.Editor, cancellationToken) is { } denied) return denied;
-        var result = await generation.GenerateAsync(id, OwnerId, cancellationToken, replan: new DayReplan(dayNumber, request?.Note));
-        return StatusCode(result.StatusCode, result.Body);
+        var owner = OwnerId;
+        var replan = new DayReplan(dayNumber, request?.Note, request?.Reason, request?.FromTimeLocal, request?.SkipStopSortOrder);
+        var result = await generation.RunAsync((service, token) => service.GenerateAsync(id, owner, token, replan: replan), cancellationToken);
+        return result is null ? StillPlanning() : StatusCode(result.StatusCode, result.Body);
+    }
+
+    // Practical travel help for this trip (visa, packing, customs, safety, accessibility), written by AI on request.
+    // Anyone on the trip may ask; it counts against the same limit as planning.
+    [HttpPost("{id:int}/travel-help")]
+    [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
+    public async Task<IActionResult> TravelHelp(int id, TravelHelpRequest request,
+        [FromServices] TravelHelpService help, CancellationToken cancellationToken)
+    {
+        if (await DenyAsync(id, TripRole.Viewer, cancellationToken) is { } denied) return denied;
+        var trip = await database.Trips.AsNoTracking().Where(t => t.Id == id)
+            .Include(t => t.TripInterests).ThenInclude(ti => ti.Interest).Include(t => t.Flights).SingleAsync(cancellationToken);
+        try
+        {
+            return Ok(await help.GetAsync(id, trip.ToDetailDto().ToTripInput(), request, cancellationToken));
+        }
+        catch (ItineraryGenerationException error)
+        {
+            var status = error.Failure switch
+            {
+                GenerationFailure.RateLimited => StatusCodes.Status429TooManyRequests,
+                GenerationFailure.Timeout => StatusCodes.Status504GatewayTimeout,
+                GenerationFailure.InvalidResponse or GenerationFailure.Blocked => StatusCodes.Status502BadGateway,
+                _ => StatusCodes.Status503ServiceUnavailable
+            };
+            return StatusCode(status, new ApiError(error.Message));
+        }
     }
 
     // Up to three hotels near the planned stops, matching the budget, for a trip with no place to stay yet.
@@ -478,14 +538,16 @@ public sealed class TripsController(AppDbContext database, TimeProvider clock) :
     [HttpPut("{id:int}")]
     [EnableRateLimiting(RateLimitPolicies.ItineraryGeneration)]
     public async Task<ActionResult<TripDetailDto>> Save(int id, TripRequest request,
-        [FromServices] TripGenerationService generation, CancellationToken cancellationToken,
+        [FromServices] BackgroundGeneration generation, CancellationToken cancellationToken,
         [FromQuery] bool regenerate = true)
     {
         // The trip's details (destination, dates, interests, stay) are the owner's; friends change the plan.
         if (await DenyAsync(id, TripRole.Owner, cancellationToken) is { } denied) return denied;
         if (regenerate)
         {
-            var result = await generation.GenerateAsync(id, UserId, cancellationToken, request);
+            var user = UserId;
+            var result = await generation.RunAsync((service, token) => service.GenerateAsync(id, user, token, request), cancellationToken);
+            if (result is null) return StillPlanning();
             if (result.StatusCode != 200) return StatusCode(result.StatusCode, result.Body);
             return Ok(result.Trip! with { Generation = (TripGenerationDto)result.Body });
         }

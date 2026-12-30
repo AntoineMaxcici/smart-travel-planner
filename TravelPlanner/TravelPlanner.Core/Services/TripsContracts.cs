@@ -107,6 +107,23 @@ public interface ITripsApi
     /// </summary>
     Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+    /// <summary>
+    /// Live replanning: the same call with a reason (rain, a full place, running late), the time to plan from and the
+    /// stop to drop. Stops before that time stay. Servers or fakes without it plan the whole day with the note.
+    /// </summary>
+    Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, ReplanDayRequest request, CancellationToken cancellationToken = default) =>
+        ReplanDayAsync(id, dayNumber, request.Note, cancellationToken);
+    /// <summary>GET /api/trips/{id}/group: everyone's wishes and the votes on stops. Null when the server has no group planning yet.</summary>
+    Task<TripGroupDto?> GetGroupAsync(int id, CancellationToken cancellationToken = default) => Task.FromResult<TripGroupDto?>(null);
+    /// <summary>PUT /api/trips/{id}/group/preferences/me: the signed-in person's interests and budget for this trip.</summary>
+    Task<TripGroupDto> SaveGroupPreferenceAsync(int id, SaveGroupPreferenceRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>PUT /api/trips/{id}/group/votes: 1 for, -1 against, 0 takes the vote back.</summary>
+    Task<TripGroupDto> VoteStopAsync(int id, string stopName, int vote, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    /// <summary>POST /api/trips/{id}/travel-help: visa, packing, customs, safety and accessibility advice.</summary>
+    Task<TravelHelpDto> GetTravelHelpAsync(int id, TravelHelpRequest request, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>A trip request failed. The message is safe to show to the user.</summary>

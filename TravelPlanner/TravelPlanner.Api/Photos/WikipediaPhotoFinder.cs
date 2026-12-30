@@ -78,12 +78,14 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
         await Task.WhenAll(waiting.Select(FindAsync));
 
         var credits = new Dictionary<string, string>();
+        var creditsFailed = false;
         if (found.Count > 0)
         {
             try { credits = await CreditsAsync(found.Values.Select(p => p.ImageName).Distinct().ToList(), budget.Token); }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException
                                        && !cancellationToken.IsCancellationRequested)
             {
+                creditsFailed = true;
                 logger.LogDebug(ex, "Photo credits could not be read.");
             }
         }
@@ -91,6 +93,9 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
         var now = clock.GetUtcNow().UtcDateTime;
         foreach (var stop in checkedStops)
         {
+            // A photo was found but its credit couldn't be read this time (Wikipedia busy): try again on a later plan,
+            // instead of marking the stop as having no photo for good.
+            if (creditsFailed && found.ContainsKey(stop)) continue;
             // A licence-bound photo is only shown with its credit, so a photo whose credit could not be read is left out.
             if (found.TryGetValue(stop, out var page) && credits.TryGetValue(Normalize(page.ImageName), out var credit))
             {
@@ -260,9 +265,24 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
 
     private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("User-Agent", options.Value.UserAgent);
-        using var response = await http.SendAsync(request, cancellationToken);
+        HttpRequestMessage Request()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.TryAddWithoutValidation("User-Agent", options.Value.UserAgent);
+            return request;
+        }
+        using var first = Request();
+        var response = await http.SendAsync(first, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            // Wikipedia asks to slow down: wait a moment (as long as it says, up to 2 s) and try once more.
+            var wait = response.Headers.RetryAfter?.Delta is { } delta && delta <= TimeSpan.FromSeconds(2) ? delta : TimeSpan.FromMilliseconds(800);
+            response.Dispose();
+            await Task.Delay(wait, clock, cancellationToken);
+            using var again = Request();
+            response = await http.SendAsync(again, cancellationToken);
+        }
+        using var answer = response;
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);

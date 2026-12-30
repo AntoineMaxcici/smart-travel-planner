@@ -42,6 +42,20 @@ public sealed record TripInput : IValidatableObject
     [MaxLength(StayRules.MaximumMustSeePlaces)]
     public IReadOnlyList<string>? MustSeePlaces { get; init; }
 
+    /// <summary>
+    /// Group trips: what each person on the trip asked for (their interests and budget). The plan balances them.
+    /// </summary>
+    [MaxLength(TripGroupRules.MaximumPeople)]
+    public IReadOnlyList<GroupMemberInput>? Group { get; init; }
+
+    /// <summary>Stops the group voted for: keep them in the plan.</summary>
+    [MaxLength(TripGroupRules.MaximumVotedStops)]
+    public IReadOnlyList<string>? LikedStops { get; init; }
+
+    /// <summary>Stops the group voted against: leave them out.</summary>
+    [MaxLength(TripGroupRules.MaximumVotedStops)]
+    public IReadOnlyList<string>? DislikedStops { get; init; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         foreach (var error in TripRules.ValidateDates(StartDate, EndDate, TripRules.Clock(validationContext)))
@@ -49,4 +63,14 @@ public sealed record TripInput : IValidatableObject
         if (Interests is not null && Interests.Any(interest => string.IsNullOrWhiteSpace(interest) || interest.Length > 100))
             yield return new("Each interest must contain between 1 and 100 characters.", [nameof(Interests)]);
     }
+}
+
+/// <summary>One traveller's wishes for a group trip, as the planner sees them (no names or ids).</summary>
+public sealed record GroupMemberInput
+{
+    [StringLength(TripGroupRules.MaximumInterestsLength)]
+    public string? Interests { get; init; }
+
+    [EnumDataType(typeof(TripBudgetLevel))]
+    public TripBudgetLevel? BudgetLevel { get; init; }
 }

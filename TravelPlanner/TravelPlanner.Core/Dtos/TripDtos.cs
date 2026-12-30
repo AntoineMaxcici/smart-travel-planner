@@ -17,7 +17,27 @@ public sealed record ReplanDayRequest
     /// <summary>Optional wishes for the new day, such as "more relaxed" or "add a beach".</summary>
     [StringLength(MaximumNoteLength)]
     public string? Note { get; init; }
+
+    /// <summary>
+    /// Live replanning: why the rest of the day changes (rain, a full place, running late). Null plans the whole day.
+    /// </summary>
+    [EnumDataType(typeof(ReplanReason))]
+    public ReplanReason? Reason { get; init; }
+
+    /// <summary>
+    /// Live replanning: local time to plan from (usually "now"). Stops that start before it are kept as they are and
+    /// only the rest of the day is planned again.
+    /// </summary>
+    public TimeOnly? FromTimeLocal { get; init; }
+
+    /// <summary>Live replanning: the stop that is full or closed, by its number on the day, so it is replaced.</summary>
+    [Range(1, 50)]
+    public int? SkipStopSortOrder { get; init; }
 }
+
+/// <summary>Why the rest of a day is planned again while travelling.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ReplanReason>))]
+public enum ReplanReason { Rain, PlaceFull, RunningLate, Other }
 
 // PUT /api/trips/{id}/itinerary/days/{dayNumber}/stops/{sortOrder}: the traveller's own changes to one stop.
 // Times are local wall-clock times; a cost is per person, in the stop's currency (or the plan's).

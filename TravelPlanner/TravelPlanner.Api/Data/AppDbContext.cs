@@ -1,3 +1,4 @@
+using TravelPlanner.Core.Dtos;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TravelPlanner.Api.Data.Entities;
@@ -22,6 +23,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<TripMember> TripMembers => Set<TripMember>();
     public DbSet<TripInvite> TripInvites => Set<TripInvite>();
     public DbSet<TripFlight> TripFlights => Set<TripFlight>();
+    public DbSet<TripPreference> TripPreferences => Set<TripPreference>();
+    public DbSet<StopVote> StopVotes => Set<StopVote>();
 
     // The interests users pick from when creating a trip (GET /api/interests). IDs are fixed so the
     // app and tests can rely on them; add new ones with the next ID and a new migration.
@@ -86,6 +89,24 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             // Deleting the trip or the friend's account takes them off the trip
             e.HasOne(m => m.Trip).WithMany(t => t.Members).HasForeignKey(m => m.TripId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<TripPreference>(e =>
+        {
+            e.HasKey(p => new { p.TripId, p.UserId });
+            e.Property(p => p.Interests).HasMaxLength(TripGroupRules.MaximumInterestsLength);
+            e.Property(p => p.BudgetLevel).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(p => p.Trip).WithMany().HasForeignKey(p => p.TripId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<StopVote>(e =>
+        {
+            e.HasKey(v => new { v.TripId, v.UserId, v.StopName });
+            e.Property(v => v.StopName).HasMaxLength(TripGroupRules.MaximumStopNameLength);
+            e.HasOne(v => v.Trip).WithMany().HasForeignKey(v => v.TripId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.User).WithMany().HasForeignKey(v => v.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(tb => tb.HasCheckConstraint("CK_StopVotes_Vote", "\"Vote\" IN (-1, 1)"));
         });
 
         builder.Entity<TripInvite>(e =>

@@ -7,7 +7,8 @@ namespace TravelPlanner.Core.Services;
 /// </summary>
 public static class WikimediaPhotos
 {
-    public const string UserAgent = "TravelPlanner/1.0 (travel planner app)";
+    // Wikimedia asks for a way to reach the app's maker; clients without one are refused (429) much sooner.
+    public const string UserAgent = "TravelPlanner/1.0 (Triply travel planner app; https://github.com/AntoineMaxcici/smart-travel-planner)";
 
     private static readonly string[] Hosts = ["upload.wikimedia.org", "thumb.wikimedia.org"];
 

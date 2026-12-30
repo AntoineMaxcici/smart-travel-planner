@@ -63,11 +63,15 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         CancellationToken cancellationToken = default)
     {
         var path = regenerate ? $"api/trips/{id}" : $"api/trips/{id}?regenerate=false";
-        using var response = await client.PutAsJsonAsync(path, request, cancellationToken);
+        using var first = await client.PutAsJsonAsync(path, request, cancellationToken);
+        using var response = await WaitForPlanAsync(first, id, cancellationToken);
         if (regenerate && !response.IsSuccessStatusCode && await ReadGenerationErrorAsync(response, cancellationToken) is { } saved)
             throw saved;
         await EnsureSuccessAsync(response, "Your changes couldn't be saved. Please try again.", cancellationToken);
-        return await ReadAsync<TripDetailDto>(response, cancellationToken);
+        if (ReferenceEquals(response, first)) return await ReadAsync<TripDetailDto>(response, cancellationToken);
+        // Planned in the background: the answer was the plan, so fetch the saved trip to go with it.
+        var plan = await ReadAsync<TripGenerationDto>(response, cancellationToken);
+        return await GetTripAsync(id, cancellationToken) with { Generation = plan };
     }
 
     public async Task<TripDetailDto> SaveFlightsAsync(int id, TripFlightsRequest request, CancellationToken cancellationToken = default)
@@ -139,7 +143,8 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
 
     public async Task<TripGenerationDto> GenerateItineraryAsync(int id, CancellationToken cancellationToken = default)
     {
-        using var response = await client.PostAsync($"api/trips/{id}/generate", content: null, cancellationToken);
+        using var first = await client.PostAsync($"api/trips/{id}/generate", content: null, cancellationToken);
+        using var response = await WaitForPlanAsync(first, id, cancellationToken);
         if (!response.IsSuccessStatusCode && response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.NotFound))
         {
             // 400 (past dates), 409 (already generating), 429 (quota or provider limit) and 502/503/504
@@ -315,10 +320,50 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         return await ReadAsync<TripItineraryDto>(response, cancellationToken);
     }
 
-    public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default)
+    public Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, string? note, CancellationToken cancellationToken = default) =>
+        ReplanDayAsync(id, dayNumber, new ReplanDayRequest { Note = note }, cancellationToken);
+
+    public async Task<TripGroupDto?> GetGroupAsync(int id, CancellationToken cancellationToken = default)
     {
-        using var response = await client.PostAsJsonAsync($"api/trips/{id}/itinerary/days/{dayNumber}/replan",
-            new ReplanDayRequest { Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim() }, cancellationToken);
+        using var response = await client.GetAsync($"api/trips/{id}/group", cancellationToken);
+        // A server from before group planning answers 404 or 405.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return null;
+        await EnsureSuccessAsync(response, "The group's wishes couldn't be loaded.", cancellationToken);
+        return await ReadAsync<TripGroupDto>(response, cancellationToken);
+    }
+
+    public async Task<TripGroupDto> SaveGroupPreferenceAsync(int id, SaveGroupPreferenceRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PutAsJsonAsync($"api/trips/{id}/group/preferences/me", request, cancellationToken);
+        await EnsureSuccessAsync(response, "Your wishes couldn't be saved. Please try again.", cancellationToken);
+        return await ReadAsync<TripGroupDto>(response, cancellationToken);
+    }
+
+    public async Task<TripGroupDto> VoteStopAsync(int id, string stopName, int vote, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PutAsJsonAsync($"api/trips/{id}/group/votes",
+            new StopVoteRequest { StopName = stopName, Vote = vote }, cancellationToken);
+        await EnsureSuccessAsync(response, "Your vote couldn't be saved. Please try again.", cancellationToken);
+        return await ReadAsync<TripGroupDto>(response, cancellationToken);
+    }
+
+    public async Task<TravelHelpDto> GetTravelHelpAsync(int id, TravelHelpRequest request, CancellationToken cancellationToken = default)
+    {
+        using var response = await client.PostAsJsonAsync($"api/trips/{id}/travel-help", request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new TripsApiException("You've asked a lot recently. Please wait a while and try again.");
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+            throw new TripsApiException("The server doesn't support travel help yet. It needs the latest update.");
+        await EnsureSuccessAsync(response, "Travel help couldn't be loaded. Please try again.", cancellationToken);
+        return await ReadAsync<TravelHelpDto>(response, cancellationToken);
+    }
+
+    public async Task<TripGenerationDto> ReplanDayAsync(int id, int dayNumber, ReplanDayRequest request, CancellationToken cancellationToken = default)
+    {
+        request = request with { Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim() };
+        using var first = await client.PostAsJsonAsync($"api/trips/{id}/itinerary/days/{dayNumber}/replan",
+            request, cancellationToken);
+        using var response = await WaitForPlanAsync(first, id, cancellationToken);
         if (!response.IsSuccessStatusCode && response.StatusCode is not HttpStatusCode.Unauthorized)
         {
             var fallback = response.StatusCode switch
@@ -340,6 +385,34 @@ public sealed class TripsApi(HttpClient client) : ITripsApi
         using var response = await client.PostAsync($"api/trips/{id}/itineraries/{itineraryId}/restore", content: null, cancellationToken);
         await EnsureSuccessAsync(response, "This version couldn't be restored. Please try again.", cancellationToken);
         return await ReadAsync<TripItineraryDto>(response, cancellationToken);
+    }
+
+    /// <summary>How often the app asks again while the server is still planning in the background.</summary>
+    public static TimeSpan PlanCheckInterval { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>The server plans for at most about two minutes; after this the app stops waiting.</summary>
+    public static readonly TimeSpan LongestPlanWait = TimeSpan.FromMinutes(4);
+
+    // 202 means the server is still planning in the background (the AI is busy). Quietly ask again every few seconds
+    // until the plan is ready or has failed, and return that answer as if the first request had given it.
+    private async Task<HttpResponseMessage> WaitForPlanAsync(HttpResponseMessage response, int id, CancellationToken cancellationToken)
+    {
+        var started = DateTime.UtcNow;
+        var current = response;
+        while (current.StatusCode == HttpStatusCode.Accepted)
+        {
+            if (DateTime.UtcNow - started > LongestPlanWait)
+                throw new TripsApiException("Planning is taking longer than usual. Open the trip again in a minute to see the plan.");
+            await Task.Delay(PlanCheckInterval, cancellationToken);
+            try
+            {
+                var next = await client.GetAsync($"api/trips/{id}/generation", cancellationToken);
+                if (!ReferenceEquals(current, response)) current.Dispose();
+                current = next;
+            }
+            catch (HttpRequestException) { /* A dropped check: the server keeps planning, so just ask again. */ }
+        }
+        return current;
     }
 
     // 401 means the session ended: BearerTokenHandler has already signed the user out, so the app returns to login.

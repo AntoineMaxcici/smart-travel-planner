@@ -58,6 +58,9 @@ public sealed class PlacesEnricher(AppDbContext database, IPlaceSearch search, I
                     var order = 1;
                     foreach (var stop in day.Stops.OrderBy(s => s.SortOrder)) stop.SortOrder = order++;
                 }
+                // Saved now, before any reordering below: that step moves the stops up by the offset again, and those
+                // numbers could clash with the ones still saved here, which EF Core refuses as a circular dependency.
+                await database.SaveChangesAsync(cancellationToken);
                 logger.LogInformation("Took out {Count} stops closed on their day from itinerary {ItineraryId}.", removed.Count, itinerary.Id);
             }
         }

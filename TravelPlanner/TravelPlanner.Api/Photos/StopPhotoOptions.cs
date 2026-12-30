@@ -11,12 +11,12 @@ public sealed class StopPhotoOptions
     // Wikimedia asks every client to name itself in its User-Agent.
     public string UserAgent { get; set; } = TravelPlanner.Core.Services.WikimediaPhotos.UserAgent;
 
-    // Time limit for all photo lookups of one plan. Generation shares a 45-second deadline,
-    // so stops still waiting when this runs out simply have no photo.
-    public int LookupBudgetSeconds { get; set; } = 5;
+    // Time limit for all photo lookups of one plan (planning runs in the background, so there is time).
+    // Stops still waiting when this runs out simply have no photo yet, and are tried again on a later plan.
+    public int LookupBudgetSeconds { get; set; } = 12;
 
-    // How many Wikipedia searches run at the same time.
-    public int MaxConcurrentLookups { get; set; } = 4;
+    // How many Wikipedia searches run at the same time. Bursts made Wikipedia answer 429 (too many requests), so one.
+    public int MaxConcurrentLookups { get; set; } = 1;
 
     // An article named like the whole stop but further than this away is a same-named place elsewhere.
     public double MaxDistanceKm { get; set; } = 2;
