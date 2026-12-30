@@ -36,6 +36,8 @@ public static class MauiProgram
         })));
         // Scroll bars: Windows draws them in its own colours (a white line in dark mode, invisible on the white cards).
         // Brushes in the scroll viewer's own resources win over Windows' theme, so they show grey, and teal under the pointer.
+        // The hand cursor on every button (Windows), not only where the XAML asks for it.
+        Behaviors.HandCursor.ForAllButtons();
         Microsoft.Maui.Handlers.ScrollViewHandler.Mapper.AppendToMapping("TvScrollBarColors", (handler, _) =>
         {
             var grey = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x8A, 0x90, 0xA8));
