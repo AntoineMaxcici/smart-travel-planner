@@ -13,7 +13,7 @@ namespace TravelPlanner.Core.ViewModels;
 /// </summary>
 public partial class MyTripsViewModel(ITripsApi api, ISessionService session, INavigationService navigation,
     IDialogService dialogs, TimeProvider clock, IReminderScheduler? reminders = null, IAccountApi? account = null,
-    IAppPreferences? preferences = null) : ObservableObject
+    IAppPreferences? preferences = null, IDestinationPhotos? photos = null, IUrlLauncher? launcher = null) : ObservableObject
 {
     private bool currencySynced;
 
@@ -339,8 +339,41 @@ public partial class MyTripsViewModel(ITripsApi api, ISessionService session, IN
     private void Append(IEnumerable<TripSummaryDto> items, TripListQuery query)
     {
         var today = query.Today ?? TripRules.LocalToday(clock);
+        var added = new List<TripCardViewModel>();
         foreach (var item in items.Where(item => TripListFilter.Matches(item, query.Search, query.When, today)))
-            Trips.Add(new TripCardViewModel(item, today));
+        {
+            var card = new TripCardViewModel(item, today);
+            Trips.Add(card);
+            added.Add(card);
+        }
+        PhotosLoad = ShowPhotosAsync(added);
+    }
+
+    /// <summary>The destination photos loading for the cards just shown (tests wait for it).</summary>
+    public Task PhotosLoad { get; private set; } = Task.CompletedTask;
+    private const int PhotoLookupsAtOnce = 4;
+
+    // Each card gets a photo of its destination when there is one; until then, and otherwise, it keeps its stock photo.
+    private async Task ShowPhotosAsync(IReadOnlyList<TripCardViewModel> cards)
+    {
+        if (photos is null || cards.Count == 0) return;
+        using var gate = new SemaphoreSlim(PhotoLookupsAtOnce);
+        await Task.WhenAll(cards.Select(async card =>
+        {
+            await gate.WaitAsync();
+            try { card.Photo = await photos.FindAsync(card.Destination, card.CountryCode); }
+            catch (Exception) { /* A bonus: the stock photo stays. */ }
+            finally { gate.Release(); }
+        }));
+    }
+
+    /// <summary>The photo's credit on a card: opens the photo's page on Wikipedia, as its licence asks.</summary>
+    [RelayCommand]
+    private async Task OpenPhotoSourceAsync(TripCardViewModel? card)
+    {
+        if (card?.PhotoSourceUri is not { } page || launcher is null) return;
+        try { await launcher.OpenAsync(page); }
+        catch (Exception) { /* the credit stays on the card */ }
     }
 
     private void NotifyListChanged()

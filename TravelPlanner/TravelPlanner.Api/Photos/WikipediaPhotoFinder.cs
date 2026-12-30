@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using TravelPlanner.Api.Data.Entities;
+using TravelPlanner.Core.Dtos;
 using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Api.Photos;
@@ -13,6 +14,13 @@ namespace TravelPlanner.Api.Photos;
 public interface IStopPhotoFinder
 {
     Task FillAsync(IReadOnlyList<ItineraryStop> stops, string destination, CancellationToken cancellationToken = default);
+}
+
+/// <summary>A free photo of a destination itself (Lisbon, Paris), for the trip's card on My Trips.</summary>
+public interface IDestinationPhotoFinder
+{
+    /// <returns>Null when Wikipedia has no article that is clearly the place, or no freely licensed lead image.</returns>
+    Task<DestinationPhotoDto?> FindAsync(string destination, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -24,7 +32,7 @@ public interface IStopPhotoFinder
 /// Wikipedia's results are kept on the stop, so a plan is never looked up twice. A failure just means no photo.
 /// </summary>
 public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopPhotoOptions> options, TimeProvider clock,
-    ILogger<WikipediaPhotoFinder> logger) : IStopPhotoFinder
+    ILogger<WikipediaPhotoFinder> logger) : IStopPhotoFinder, IDestinationPhotoFinder
 {
     private const string Api = "https://en.wikipedia.org/w/api.php";
     private const int ThumbnailWidth = 640;
@@ -93,6 +101,40 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
             stop.PhotoCheckedAtUtc = now;
         }
         logger.LogInformation("Stop photos found for {Found} of {Total} stops.", checkedStops.Count(s => s.PhotoUrl is not null), waiting.Count);
+    }
+
+    /// <summary>
+    /// The lead image of the article about the destination: the first search result named like it ("Lisbon", or
+    /// "Paris, Texas" for that Paris). Same licence and credit rules as the stop photos: without a readable credit, no photo.
+    /// </summary>
+    public async Task<DestinationPhotoDto?> FindAsync(string destination, CancellationToken cancellationToken = default)
+    {
+        if (!options.Value.Enabled || string.IsNullOrWhiteSpace(destination)) return null;
+        var pages = await SearchAsync(destination.Trim(), cancellationToken);
+        if (PickDestinationPage(destination, pages) is not { } page) return null;
+        var credits = await CreditsAsync([page.ImageName], cancellationToken);
+        if (!credits.TryGetValue(Normalize(page.ImageName), out var credit)) return null;
+        return new DestinationPhotoDto
+        {
+            PhotoUrl = page.ThumbnailUrl, Credit = credit,
+            SourceUrl = "https://en.wikipedia.org/wiki/File:" + Uri.EscapeDataString(page.ImageName.Replace(' ', '_'))
+        };
+    }
+
+    /// <summary>
+    /// The result that is the destination: its title (without a bracketed note, "Paris (France)") has the same words as
+    /// the destination, or as its first part ("Lisbon" for "Lisbon, Portugal"). A district or a landmark is never picked.
+    /// </summary>
+    public static WikiPage? PickDestinationPage(string destination, IEnumerable<WikiPage> pages)
+    {
+        var whole = Words(destination);
+        var first = Words(destination.Split(',')[0]);
+        if (whole.Count == 0) return null;
+        return pages.FirstOrDefault(page =>
+        {
+            var title = Words(ParenthesesPattern().Replace(page.Title, " "));
+            return title.SetEquals(whole) || title.SetEquals(first);
+        });
     }
 
     public sealed record WikiPage(string Title, string ThumbnailUrl, string ImageName, double? Latitude, double? Longitude);
@@ -261,8 +303,11 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
 }
 
 /// <summary>Used when photos are switched off, and by tests.</summary>
-public sealed class NoStopPhotos : IStopPhotoFinder
+public sealed class NoStopPhotos : IStopPhotoFinder, IDestinationPhotoFinder
 {
     public Task FillAsync(IReadOnlyList<ItineraryStop> stops, string destination, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    public Task<DestinationPhotoDto?> FindAsync(string destination, CancellationToken cancellationToken = default) =>
+        Task.FromResult<DestinationPhotoDto?>(null);
 }

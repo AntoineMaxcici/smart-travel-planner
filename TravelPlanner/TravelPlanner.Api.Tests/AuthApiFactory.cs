@@ -49,6 +49,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
             ["RateLimiting:ItineraryGeneration:PermitLimit"] = "1000",
             ["RateLimiting:PasswordReset:PermitLimit"] = "1000",
             ["RateLimiting:PlaceSuggestions:PermitLimit"] = "1000",
+            ["RateLimiting:DestinationPhotos:PermitLimit"] = "1000",
             ["Logging:LogLevel:Default"] = "Warning"
         }));
         builder.ConfigureTestServices(services =>
@@ -56,6 +57,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<Program>, IAsyncLifet
             services.AddSingleton<IEmailSender>(Emails);
             // Tests never reach Wikipedia; WikipediaPhotoFinderTests cover it with canned answers.
             services.Replace(ServiceDescriptor.Transient<IStopPhotoFinder, NoStopPhotos>());
+            services.Replace(ServiceDescriptor.Transient<IDestinationPhotoFinder, NoStopPhotos>());
         });
     }
 
