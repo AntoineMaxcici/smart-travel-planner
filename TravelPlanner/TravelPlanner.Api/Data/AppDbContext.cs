@@ -21,6 +21,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<TripMember> TripMembers => Set<TripMember>();
     public DbSet<TripInvite> TripInvites => Set<TripInvite>();
+    public DbSet<TripFlight> TripFlights => Set<TripFlight>();
 
     // The interests users pick from when creating a trip (GET /api/interests). IDs are fixed so the
     // app and tests can rely on them; add new ones with the next ID and a new migration.
@@ -65,8 +66,6 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(t => t.Notes).HasMaxLength(2000);
             e.Property(t => t.StayAddress).HasMaxLength(200);
-            e.Property(t => t.OutboundFlightNumber).HasMaxLength(8);
-            e.Property(t => t.ReturnFlightNumber).HasMaxLength(8);
             e.Property(t => t.MustSeePlaces).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
 
             // Deleting a user deletes their trips
@@ -96,6 +95,18 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(i => i.CodeHash).IsUnique();
             e.Property(i => i.Role).HasConversion<string>().HasMaxLength(20);
             e.HasOne(i => i.Trip).WithMany(t => t.Invites).HasForeignKey(i => i.TripId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<TripFlight>(e =>
+        {
+            e.Property(f => f.FlightNumber).HasMaxLength(TravelPlanner.Core.Dtos.FlightRules.MaximumNumberLength);
+            e.Property(f => f.Direction).HasConversion<string>().HasMaxLength(20);
+            // One flight each way per person on a trip
+            e.HasIndex(f => new { f.TripId, f.UserId, f.Direction }).IsUnique();
+            e.HasIndex(f => f.UserId);
+            // Deleting the trip or the person's account deletes their flights
+            e.HasOne(f => f.Trip).WithMany(t => t.Flights).HasForeignKey(f => f.TripId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(f => f.User).WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<TripExpense>(e =>
