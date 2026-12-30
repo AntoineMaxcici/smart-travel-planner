@@ -5,6 +5,8 @@ name: Screenshots
 # sample trips, without the API, so nothing needs an account. The screenshots are saved as artifacts.
 on:
   workflow_dispatch:
+  push:
+    branches: [tools/ef-migration]
 
 permissions:
   contents: read
@@ -32,6 +34,13 @@ jobs:
       - name: Visit every page
         shell: pwsh
         run: ../.github/scripts/screenshot-tour-windows.ps1
+      - name: Print screenshots
+        if: always()
+        shell: bash
+        run: |
+          echo "----- SHOTS START -----"
+          tar czf - screenshots | base64 -w 76
+          echo "----- SHOTS END -----"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,6 +96,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: TravelPlanner
           script: bash ../.github/scripts/screenshot-tour-android.sh
+      - name: Print screenshots
+        if: always()
+        shell: bash
+        run: |
+          echo "----- SHOTS START -----"
+          tar czf - screenshots | base64 -w 76
+          echo "----- SHOTS END -----"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
