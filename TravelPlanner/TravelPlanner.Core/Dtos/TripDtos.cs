@@ -160,3 +160,15 @@ public sealed record PagedResult<T>
     public required int TotalCount { get; init; }
     public int TotalPages => PageSize == 0 ? 0 : (TotalCount + PageSize - 1) / PageSize;
 }
+
+// GET /api/photos/destination?name=&country=: a free photo of the destination for the trip's card, with the credit its
+// licence asks for. 204 No Content when there is none: the card keeps its stock picture.
+public sealed record DestinationPhotoDto
+{
+    /// <summary>A Wikimedia thumbnail, https (WikimediaPhotos.IsAllowed).</summary>
+    public required string PhotoUrl { get; init; }
+    /// <summary>"Photo: Jane Doe, CC BY-SA 4.0".</summary>
+    public required string Credit { get; init; }
+    /// <summary>The photo's page on Wikipedia, which the credit opens.</summary>
+    public required string SourceUrl { get; init; }
+}
