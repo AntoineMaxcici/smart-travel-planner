@@ -13,8 +13,8 @@
         <controls:WikimediaImageConverter x:Key="WikimediaImage" />
         <!-- The trip tabs: outlined teal, filled when selected (the same look as the chips on My Trips) -->
         <Style x:Key="TripTabButton" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="White" />
-            <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
             <Setter Property="BorderColor" Value="{StaticResource TourvexTeal}" />
             <Setter Property="BorderWidth" Value="1.5" />
             <Setter Property="CornerRadius" Value="18" />
@@ -49,7 +49,7 @@
                            CharacterSpacing="-1" TextColor="White" LineHeight="1.0" LineBreakMode="TailTruncation"
                            SemanticProperties.HeadingLevel="Level1" AutomationId="TripTitle" />
                     <Label Text="your day-by-day plan" FontFamily="BarlowCondensedRegular" FontSize="24"
-                           TextColor="{StaticResource TourvexTeal}" />
+                           TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
                     <!-- A friend's trip: whose it is and what you may do -->
                     <Label Text="{Binding SharedText}" IsVisible="{Binding HasSharedText}" TextColor="White" FontSize="14"
                            FontFamily="BarlowSemiSemibold" AutomationId="TripSharedText" />
@@ -206,8 +206,8 @@
                                             SemanticProperties.Hint="Shows this day's stops">
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="BackgroundColor" Value="White" />
-                                                <Setter Property="Stroke" Value="#DEE2F0" />
+                                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+                                                <Setter Property="Stroke" Value="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" />
                                                 <Style.Triggers>
                                                     <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
                                                         <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
@@ -226,7 +226,7 @@
                                                    HorizontalTextAlignment="Center">
                                                 <Label.Style>
                                                     <Style TargetType="Label">
-                                                        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                         <Style.Triggers>
                                                             <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
                                                                 <Setter Property="TextColor" Value="White" />
@@ -239,7 +239,7 @@
                                                    HorizontalTextAlignment="Center">
                                                 <Label.Style>
                                                     <Style TargetType="Label">
-                                                        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
                                                         <Style.Triggers>
                                                             <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
                                                                 <Setter Property="TextColor" Value="#D9FFFFFF" />
@@ -254,7 +254,7 @@
                                                    Margin="0,2,0,0" AutomationId="TripDayButtonWeather">
                                                 <Label.Style>
                                                     <Style TargetType="Label">
-                                                        <Setter Property="TextColor" Value="{StaticResource TourvexNavy}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                         <Style.Triggers>
                                                             <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
                                                                 <Setter Property="TextColor" Value="White" />
@@ -279,12 +279,12 @@
                                Style="{StaticResource TvCardTitle}" LineBreakMode="WordWrap" />
                         <!-- Flights card: "✈ TP1234 lands 14:30" on day 1, "✈ TP1235 leaves 18:00" on the last day -->
                         <Label Text="{Binding SelectedDay.FlightText}" IsVisible="{Binding SelectedDay.HasFlight}"
-                               TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" FontSize="15"
+                               TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" FontFamily="BarlowSemiSemibold" FontSize="15"
                                AutomationId="TripDayFlight" />
                         <HorizontalStackLayout Spacing="10">
                             <Label Text="{Binding SelectedDay.StopCountText}" Style="{StaticResource TvBody}" FontSize="14" />
                             <Label Text="{Binding SelectedDay.CostSummaryText}" Style="{StaticResource TvBody}" FontSize="14"
-                                   TextColor="{StaticResource TourvexTeal}" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
                         </HorizontalStackLayout>
                         </VerticalStackLayout>
                         <VerticalStackLayout Grid.Column="1" Spacing="3" VerticalOptions="Center" Margin="0,0,48,0">
@@ -294,12 +294,12 @@
                                 SemanticProperties.Description="{Binding SelectedDay.WeatherText}">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="BackgroundColor" Value="White" />
-                                    <Setter Property="Stroke" Value="#DEE2F0" />
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" />
                                     <Style.Triggers>
                                         <DataTrigger TargetType="Border" Binding="{Binding SelectedDay.RainLikely}" Value="True">
-                                            <Setter Property="BackgroundColor" Value="#E4F1FB" />
-                                            <Setter Property="Stroke" Value="#9CC8EA" />
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E4F1FB, Dark={StaticResource RainSoftDark}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light=#9CC8EA, Dark={StaticResource RainLineDark}}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -308,7 +308,7 @@
                                 <Label Text="{Binding SelectedDay.WeatherIcon}" FontSize="24" VerticalOptions="Center" />
                                 <VerticalStackLayout Spacing="0" VerticalOptions="Center">
                                     <Label Text="{Binding SelectedDay.WeatherSummary}" FontFamily="BarlowSemiSemibold" FontSize="16"
-                                           TextColor="{StaticResource TourvexNavy}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                     <HorizontalStackLayout Spacing="8">
                                         <Label Text="{Binding SelectedDay.WeatherTemperatureText}" Style="{StaticResource TvBody}" FontSize="14" />
                                         <Label Text="{Binding SelectedDay.WeatherRainText}" IsVisible="{Binding SelectedDay.HasWeatherRain}"
@@ -319,7 +319,7 @@
                         </Border>
                         <!-- The licence asks for credit; it stays, but quieter than the weather itself -->
                         <Label Text="Weather by Open-Meteo · CC BY 4.0" IsVisible="{Binding SelectedDay.HasWeather}"
-                               Style="{StaticResource TvBody}" FontSize="11" TextColor="#8A90A8" HorizontalOptions="End"
+                               Style="{StaticResource TvBody}" FontSize="11" TextColor="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}" HorizontalOptions="End"
                                behaviors:HandCursor.IsEnabled="True" SemanticProperties.Hint="Opens Open-Meteo's licence page">
                             <Label.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding OpenWeatherSourceCommand}" />
@@ -348,7 +348,7 @@
 
                         <!-- Replan this day with AI, with optional wishes; the other days stay as they are -->
                         <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
-                                BackgroundColor="White" Padding="16,8" HorizontalOptions="Start" Margin="0,8,0,0"
+                                BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="16,8" HorizontalOptions="Start" Margin="0,8,0,0"
                                 IsVisible="{Binding ShowReplanButton}" behaviors:HandCursor.IsEnabled="True"
                                 AutomationId="OpenReplanButton" SemanticProperties.Description="Replan this day"
                                 SemanticProperties.Hint="Plans this day again with AI; the other days stay as they are">
@@ -359,7 +359,7 @@
                                 <Path Data="M13.5,8 A5.5,5.5 0 1 1 11.9,4.1 M12.5,1.5 L12.5,4.6 L9.4,4.6" Style="{StaticResource TvIconPath}"
                                       WidthRequest="14" HeightRequest="14" />
                                 <Label Text="Replan this day" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                       TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
+                                       TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" VerticalOptions="Center" />
                             </HorizontalStackLayout>
                         </Border>
                         <Border Style="{StaticResource TvCard}" Padding="16,14" Margin="0,8,0,0" IsVisible="{Binding IsReplanOpen}"
@@ -367,7 +367,7 @@
                             <VerticalStackLayout Spacing="10">
                                 <Label Text="{Binding SelectedDay.Label, StringFormat='Replan {0}'}" Style="{StaticResource TvEyebrow}" />
                                 <Label Text="Anything you'd like different? Leave it empty for a fresh mix." Style="{StaticResource TvBody}" FontSize="13" />
-                                <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="#DEE2F0" BackgroundColor="White" Padding="14,0">
+                                <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
                                     <Entry Text="{Binding ReplanNote}" Placeholder="e.g. more relaxed, add a beach, less walking"
                                            Style="{StaticResource TvInput}" FontSize="14" MaxLength="300" HeightRequest="40"
                                            IsEnabled="{Binding IsNotChangingPlan}" ReturnCommand="{Binding ReplanDayCommand}"
@@ -424,19 +424,19 @@
                                                         VerticalOptions="Center">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
-                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger TargetType="Border" Binding="{Binding TimeSlotText}" Value="Morning">
-                                                                    <Setter Property="BackgroundColor" Value="{StaticResource TourvexSunsetSoft}" />
+                                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexSunsetSoft}, Dark={StaticResource TourvexSunsetSoftDark}}" />
                                                                 </DataTrigger>
                                                                 <DataTrigger TargetType="Border" Binding="{Binding TimeSlotText}" Value="Evening">
-                                                                    <Setter Property="BackgroundColor" Value="#E3E8F4" />
+                                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E3E8F4, Dark={StaticResource SurfaceAltDark}}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
                                                     <Label Text="{Binding TimeSlotText}" FontFamily="BarlowSemiSemibold" FontSize="13"
-                                                           TextColor="{StaticResource TourvexNavy}" />
+                                                           TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                 </Border>
                                                 <HorizontalStackLayout Grid.Column="1" Spacing="6" IsVisible="{Binding HasTimeRange}"
                                                                        VerticalOptions="Center">
@@ -459,7 +459,7 @@
                                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=MoveStopUpCommand, x:DataType=vm:TripViewModel}"
                                                                 CommandParameter="{Binding .}" />
                                                         </Border.GestureRecognizers>
-                                                        <Path Data="M3,10 L8,5 L13,10" Style="{StaticResource TvIconPath}" Stroke="#8A90A8" WidthRequest="13" HeightRequest="13" />
+                                                        <Path Data="M3,10 L8,5 L13,10" Style="{StaticResource TvIconPath}" Stroke="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}" WidthRequest="13" HeightRequest="13" />
                                                     </Border>
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="6,4" BackgroundColor="Transparent"
                                                             behaviors:HandCursor.IsEnabled="True" AutomationId="MoveStopDownButton" IsVisible="{Binding CanMoveDown}"
@@ -469,7 +469,7 @@
                                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=MoveStopDownCommand, x:DataType=vm:TripViewModel}"
                                                                 CommandParameter="{Binding .}" />
                                                         </Border.GestureRecognizers>
-                                                        <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" Stroke="#8A90A8" WidthRequest="13" HeightRequest="13" />
+                                                        <Path Data="M3,6 L8,11 L13,6" Style="{StaticResource TvIconPath}" Stroke="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}" WidthRequest="13" HeightRequest="13" />
                                                     </Border>
                                                     <!-- Edit this stop's times, cost and note -->
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="8,4" BackgroundColor="Transparent"
@@ -482,7 +482,7 @@
                                                                 CommandParameter="{Binding .}" />
                                                         </Border.GestureRecognizers>
                                                         <Path Data="M10.5,2.5 L13.5,5.5 L5.5,13.5 L2,14 L2.5,10.5 Z M9,4 L12,7" Style="{StaticResource TvIconPath}"
-                                                              Stroke="#8A90A8" WidthRequest="13" HeightRequest="13" />
+                                                              Stroke="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}" WidthRequest="13" HeightRequest="13" />
                                                     </Border>
                                                     <!-- Remove this stop (a day keeps at least one); Undo and Plan history bring it back -->
                                                     <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" Padding="8,4" BackgroundColor="Transparent"
@@ -495,7 +495,7 @@
                                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=RemoveStopCommand, x:DataType=vm:TripViewModel}"
                                                                 CommandParameter="{Binding .}" />
                                                         </Border.GestureRecognizers>
-                                                        <Path Data="M3,3 L13,13 M13,3 L3,13" Style="{StaticResource TvIconPath}" Stroke="#8A90A8"
+                                                        <Path Data="M3,3 L13,13 M13,3 L3,13" Style="{StaticResource TvIconPath}" Stroke="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}"
                                                               WidthRequest="11" HeightRequest="11" />
                                                     </Border>
                                                     </HorizontalStackLayout>
@@ -506,10 +506,10 @@
                                                    FontFamily="BarlowSemiSemibold" FontSize="13" AutomationId="StopSlotWeather">
                                                 <Label.Style>
                                                     <Style TargetType="Label">
-                                                        <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
                                                         <Style.Triggers>
                                                             <DataTrigger TargetType="Label" Binding="{Binding SlotRainLikely}" Value="True">
-                                                                <Setter Property="TextColor" Value="#1F6FB2" />
+                                                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#1F6FB2, Dark={StaticResource RainTextDark}}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -549,15 +549,15 @@
                                                     </Grid>
                                                     <!-- Planned outside the opening hours: say so, and offer to move it -->
                                                     <Border IsVisible="{Binding HasHoursWarning}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                                            BackgroundColor="{StaticResource TourvexSunsetSoft}" Padding="12,8" AutomationId="StopHoursWarning">
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource TourvexSunsetSoft}, Dark={StaticResource TourvexSunsetSoftDark}}" Padding="12,8" AutomationId="StopHoursWarning">
                                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                             <Path Data="M8,1.5 L15,14.5 L1,14.5 Z M8,6 L8,10 M8,12.2 L8,12.4" Style="{StaticResource TvIconPath}"
                                                                   Stroke="{StaticResource TourvexSunset}" WidthRequest="14" HeightRequest="14" VerticalOptions="Center" />
                                                             <Label Grid.Column="1" Text="{Binding HoursWarning}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                                   TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" VerticalOptions="Center" />
                                                             <Button Grid.Column="2" Text="{Binding HoursFixText}" IsVisible="{Binding HasHoursFix}"
                                                                     IsEnabled="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=CanEditPlan, x:DataType=vm:TripViewModel}"
-                                                                    BackgroundColor="White" TextColor="{StaticResource TourvexTeal}" BorderColor="{StaticResource TourvexTeal}"
+                                                                    BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" BorderColor="{StaticResource TourvexTeal}"
                                                                     BorderWidth="1.5" CornerRadius="16" HeightRequest="32" Padding="14,0"
                                                                     FontFamily="BarlowSemiSemibold" FontSize="13" AutomationId="StopHoursFix"
                                                                     behaviors:HandCursor.IsEnabled="True"
@@ -570,12 +570,12 @@
                                                            Style="{StaticResource TvBody}" FontSize="15" />
                                                     <!-- The traveller's own note -->
                                                     <Border IsVisible="{Binding HasUserNote}" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                                            BackgroundColor="{StaticResource TourvexTealSoft}" Padding="12,8" AutomationId="StopUserNote">
+                                                            BackgroundColor="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}" Padding="12,8" AutomationId="StopUserNote">
                                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                             <Path Data="M10.5,2.5 L13.5,5.5 L5.5,13.5 L2,14 L2.5,10.5 Z M9,4 L12,7" Style="{StaticResource TvIconPath}"
                                                                   WidthRequest="12" HeightRequest="12" VerticalOptions="Start" Margin="0,3,0,0" />
                                                             <Label Grid.Column="1" Text="{Binding UserNote}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                                   TextColor="{StaticResource TourvexNavy}" />
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                         </Grid>
                                                     </Border>
                                                     <!-- Map: the place's Google Maps link, opened with Launcher.OpenAsync -->
@@ -592,20 +592,20 @@
                                                             <Path Data="M8,15 C8,15 3,9.8 3,6.2 A5,5 0 0 1 13,6.2 C13,9.8 8,15 8,15 Z M6.4,6.2 A1.6,1.6 0 1 1 9.6,6.2 A1.6,1.6 0 1 1 6.4,6.2 Z"
                                                                   Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
                                                             <Label Text="Open in Google Maps" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                                   TextColor="{StaticResource TourvexTeal}" VerticalOptions="Center" />
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" VerticalOptions="Center" />
                                                         </HorizontalStackLayout>
                                                     </Border>
                                                 </VerticalStackLayout>
                                                 <!-- Free Wikipedia photo; its licence needs the credit, which opens the photo's page -->
                                                 <VerticalStackLayout Grid.Column="1" Spacing="4" IsVisible="{Binding HasPhoto}" VerticalOptions="Start"
                                                                      WidthRequest="{OnIdiom Default=260, Phone=132}" AutomationId="StopPhoto">
-                                                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="#EEF1F7"
+                                                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="{AppThemeBinding Light=#EEF1F7, Dark={StaticResource SurfaceAltDark}}"
                                                             HeightRequest="{OnIdiom Default=176, Phone=96}">
                                                         <Image Source="{Binding PhotoUrl, Converter={StaticResource WikimediaImage}}" Aspect="AspectFill"
                                                                SemanticProperties.Description="{Binding Name, StringFormat='Photo of {0}'}" />
                                                     </Border>
                                                     <Label Text="{Binding PhotoCredit}" FontFamily="BarlowSemiRegular" FontSize="10"
-                                                           TextColor="#8A90A8" LineBreakMode="TailTruncation" MaxLines="2"
+                                                           TextColor="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}" LineBreakMode="TailTruncation" MaxLines="2"
                                                            behaviors:HandCursor.IsEnabled="True" ToolTipProperties.Text="Open the photo's page on Wikipedia">
                                                         <Label.GestureRecognizers>
                                                             <TapGestureRecognizer
@@ -616,8 +616,8 @@
                                                 </VerticalStackLayout>
                                             </Grid>
                                             <!-- Edit panel: times, cost and note -->
-                                            <Border IsVisible="{Binding IsEditing}" Stroke="#DEE2F0" StrokeThickness="1"
-                                                    StrokeShape="RoundRectangle 14" BackgroundColor="#F7F8FC" Padding="14,12" AutomationId="StopEditPanel">
+                                            <Border IsVisible="{Binding IsEditing}" Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" StrokeThickness="1"
+                                                    StrokeShape="RoundRectangle 14" BackgroundColor="{AppThemeBinding Light=#F7F8FC, Dark={StaticResource SurfaceAltDark}}" Padding="14,12" AutomationId="StopEditPanel">
                                                 <VerticalStackLayout Spacing="10">
                                                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="4">
                                                         <Label Text="Start" Style="{StaticResource TvEyebrow}" FontSize="11" />
@@ -672,7 +672,7 @@
                                                 </VerticalStackLayout>
                                             </Border>
                                             <!-- Cost -->
-                                            <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,4,0,0" />
+                                            <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#EEF0F6, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=#EEF0F6, Dark={StaticResource LineDark}}" Margin="0,4,0,0" />
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                 <Path Data="M1.5,4.5 L14.5,4.5 L14.5,13.5 L1.5,13.5 Z M1.5,4.5 L11.5,1.5 L11.5,4.5 M11,9 L11.6,9"
                                                       Style="{StaticResource TvIconPath}" WidthRequest="14" HeightRequest="14" />
@@ -694,7 +694,7 @@
                     <!-- + Add a stop of your own to the selected day: found on Google by name -->
                     <VerticalStackLayout controls:AdaptiveColumns.Column="1" Spacing="10" AutomationId="AddStopSection">
                         <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" StrokeDashArray="4,3"
-                                Stroke="{StaticResource TourvexTeal}" BackgroundColor="White" Padding="16,10"
+                                Stroke="{StaticResource TourvexTeal}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="16,10"
                                 HorizontalOptions="Start" behaviors:HandCursor.IsEnabled="True" AutomationId="AddStopButton"
                                 SemanticProperties.Description="Add a stop to this day">
                             <Border.Triggers>
@@ -712,13 +712,13 @@
                                 <TapGestureRecognizer Command="{Binding StartAddStopCommand}" />
                             </Border.GestureRecognizers>
                             <Label Text="+  Add a place you want to go" FontSize="15" FontFamily="BarlowSemiSemibold"
-                                   TextColor="{StaticResource TourvexTeal}" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
                         </Border>
                         <Border Style="{StaticResource TvSection}" IsVisible="{Binding IsAddingStop}" AutomationId="AddStopPanel">
                             <VerticalStackLayout Spacing="10">
                                 <Label Text="{Binding SelectedDay.Label, StringFormat='Add a stop to {0}'}" Style="{StaticResource TvEyebrow}" />
                                 <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
-                                        BackgroundColor="White" Padding="14,0">
+                                        BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
                                     <Entry Text="{Binding NewStopName}" Placeholder="Place name, e.g. Pastéis de Belém" Style="{StaticResource TvInput}"
                                            FontSize="15" MaxLength="200" HeightRequest="40" ReturnCommand="{Binding AddStopCommand}"
                                            AutomationId="NewStopNameEntry" SemanticProperties.Description="Name of the place" />
@@ -735,7 +735,7 @@
                                         </Grid>
                                     </Border>
                                 </Grid>
-                                <Border StrokeShape="RoundRectangle 14" StrokeThickness="1.5" Stroke="#D5DAE6" BackgroundColor="White" Padding="12,4">
+                                <Border StrokeShape="RoundRectangle 14" StrokeThickness="1.5" Stroke="{AppThemeBinding Light=#D5DAE6, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="12,4">
                                     <Editor Text="{Binding NewStopNote}" Placeholder="Note (optional), e.g. book a table" MaxLength="300"
                                             AutoSize="TextChanges" FontSize="14" AutomationId="NewStopNoteEditor" />
                                 </Border>
@@ -878,7 +878,7 @@
                                                 <Label Text="{Binding Text}" Style="{StaticResource TvMetaValue}" VerticalOptions="Center"
                                                        LineBreakMode="WordWrap" AutomationId="GroupFlightText" />
                                                 <Button Grid.Column="1" Text="Remove" IsVisible="{Binding IsMine}" Style="{StaticResource TvLinkButton}"
-                                                        TextColor="{StaticResource TourvexDanger}" FontSize="13" VerticalOptions="Center"
+                                                        TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" FontSize="13" VerticalOptions="Center"
                                                         behaviors:HandCursor.IsEnabled="True" AutomationId="RemoveGroupFlightButton"
                                                         SemanticProperties.Description="{Binding Flight.FlightNumber, StringFormat='Remove flight {0}'}"
                                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=RemoveFlightCommand, x:DataType=vm:TripViewModel}"
@@ -903,7 +903,7 @@
                                             Style="{StaticResource TvGhostButton}" Margin="0,0,10,6" AutomationId="AddFlightButton"
                                             behaviors:HandCursor.IsEnabled="True" />
                                     <Button Text="Remove my flights" Command="{Binding ClearFlightsCommand}" IsVisible="{Binding HasFlights}"
-                                            Style="{StaticResource TvLinkButton}" TextColor="{StaticResource TourvexDanger}" FontSize="14"
+                                            Style="{StaticResource TvLinkButton}" TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" FontSize="14"
                                             Margin="0,0,0,6" AutomationId="RemoveFlightsButton" behaviors:HandCursor.IsEnabled="True" />
                                 </FlexLayout>
                             </VerticalStackLayout>
@@ -971,7 +971,7 @@
                             <!-- Errors from Find flights or Remove flights (the form shows its own) -->
                             <Label Text="{Binding FlightsError}" IsVisible="{Binding ShowFlightsSummaryError}" Style="{StaticResource TvError}" />
                             <Label Text="{Binding FlightsMessage}" IsVisible="{Binding HasFlightsMessage}"
-                                   TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                   TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" FontFamily="BarlowSemiSemibold" FontSize="14"
                                    AutomationId="FlightsMessage" />
                         </VerticalStackLayout>
                     </Border>
@@ -1015,17 +1015,17 @@
                             <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding StayChoices}">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="vm:HotelCardViewModel">
-                                        <Border StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="#E3E8F2"
-                                                BackgroundColor="White" Padding="14,12" AutomationId="StayChoice">
+                                        <Border StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="{AppThemeBinding Light=#E3E8F2, Dark={StaticResource LineDark}}"
+                                                BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,12" AutomationId="StayChoice">
                                             <VerticalStackLayout Spacing="6">
                                                 <Label Text="{Binding Name}" Style="{StaticResource TvCardTitle}" FontSize="17" LineBreakMode="WordWrap" />
                                                 <HorizontalStackLayout Spacing="10">
-                                                    <Label Text="{Binding RatingText}" IsVisible="{Binding HasRating}" TextColor="#B45309"
+                                                    <Label Text="{Binding RatingText}" IsVisible="{Binding HasRating}" TextColor="{AppThemeBinding Light=#B45309, Dark={StaticResource AmberTextDark}}"
                                                            FontFamily="BarlowSemiSemibold" FontSize="14" />
-                                                    <Label Text="{Binding PriceText}" IsVisible="{Binding HasPrice}" TextColor="{StaticResource TourvexNavy}"
+                                                    <Label Text="{Binding PriceText}" IsVisible="{Binding HasPrice}" TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}"
                                                            FontFamily="BarlowSemiSemibold" FontSize="14" />
                                                 </HorizontalStackLayout>
-                                                <Label Text="{Binding NearbyText}" TextColor="{StaticResource TourvexTeal}"
+                                                <Label Text="{Binding NearbyText}" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}"
                                                        FontFamily="BarlowSemiSemibold" FontSize="14" />
                                                 <Label Text="{Binding Address}" IsVisible="{Binding HasAddress}" Style="{StaticResource TvBody}"
                                                        FontSize="13" LineBreakMode="WordWrap" />
@@ -1036,7 +1036,7 @@
                                                             SemanticProperties.Hint="Saves this hotel and plans your days around it"
                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=ChooseStayCommand, x:DataType=vm:TripViewModel}"
                                                             CommandParameter="{Binding .}" />
-                                                    <Button Text="Google Maps" BackgroundColor="White" TextColor="{StaticResource TourvexTeal}"
+                                                    <Button Text="Google Maps" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}"
                                                             BorderColor="{StaticResource TourvexTeal}" BorderWidth="1.5"
                                                             CornerRadius="16" HeightRequest="34" Padding="16,0" FontFamily="BarlowSemiSemibold" FontSize="14"
                                                             behaviors:HandCursor.IsEnabled="True"
@@ -1084,7 +1084,7 @@
                                                     SemanticProperties.Description="{Binding Label}" SemanticProperties.Hint="Shows this day's stops">
                                                 <Border.Triggers>
                                                     <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter Property="BackgroundColor" Value="{StaticResource TourvexTealSoft}" />
+                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}" />
                                                     </DataTrigger>
                                                 </Border.Triggers>
                                                 <Border.GestureRecognizers>
@@ -1096,7 +1096,7 @@
                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                                         <VerticalStackLayout Spacing="0">
                                                             <Label Text="{Binding Label}" FontFamily="BarlowCondensedMedium" FontSize="18"
-                                                                   TextColor="{StaticResource TourvexNavy}" />
+                                                                   TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                             <Label Text="{Binding BudgetDetailText}" Style="{StaticResource TvBody}" FontSize="13" />
                                                         </VerticalStackLayout>
                                                         <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
@@ -1126,7 +1126,7 @@
                                                     <Label Text="{Binding Label}" Style="{StaticResource TvBody}" FontSize="14"
                                                            LineBreakMode="TailTruncation" />
                                                     <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                                           TextColor="{StaticResource TourvexNavy}" />
+                                                           TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
                                                 </Grid>
                                                 <ProgressBar Progress="{Binding Share}" ProgressColor="{StaticResource TourvexTeal}" HeightRequest="6" />
                                             </VerticalStackLayout>
@@ -1142,15 +1142,15 @@
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding CanConvertPrices}" AutomationId="ConvertPricesRow">
                                 <VerticalStackLayout Spacing="0" VerticalOptions="Center">
                                     <Label Text="{Binding ConvertToggleText}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                           TextColor="{StaticResource TourvexNavy}" />
-                                    <Label Text="{Binding RatesAttributionText}" FontSize="12" TextColor="{StaticResource TourvexTeal}"
+                                           TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" />
+                                    <Label Text="{Binding RatesAttributionText}" FontSize="12" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}"
                                            TextDecorations="Underline" behaviors:HandCursor.IsEnabled="True" IsVisible="{Binding ShowsConvertedPrices}">
                                         <Label.GestureRecognizers>
                                             <TapGestureRecognizer Command="{Binding OpenRatesSourceCommand}" />
                                         </Label.GestureRecognizers>
                                     </Label>
                                 </VerticalStackLayout>
-                                <Switch Grid.Column="1" IsToggled="{Binding ConvertPrices}" OnColor="{StaticResource TourvexTealSoft}"
+                                <Switch Grid.Column="1" IsToggled="{Binding ConvertPrices}" OnColor="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}"
                                         ThumbColor="{StaticResource TourvexTeal}" VerticalOptions="Center" AutomationId="ConvertPricesSwitch"
                                         SemanticProperties.Description="{Binding ConvertToggleText}" />
                             </Grid>
@@ -1168,7 +1168,7 @@
                                 <Label Text="What you spent" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2"
                                        VerticalOptions="Center" />
                                 <Border Grid.Column="1" StrokeShape="RoundRectangle 16" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
-                                        BackgroundColor="White" Padding="12,5" behaviors:HandCursor.IsEnabled="True" AutomationId="AddExpenseButton"
+                                        BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="12,5" behaviors:HandCursor.IsEnabled="True" AutomationId="AddExpenseButton"
                                         SemanticProperties.Description="Add an expense">
                                     <Border.Triggers>
                                         <DataTrigger TargetType="Border" Binding="{Binding IsAdding}" Value="True">
@@ -1181,7 +1181,7 @@
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer Command="{Binding StartAddCommand}" />
                                     </Border.GestureRecognizers>
-                                    <Label Text="+ Add" FontFamily="BarlowSemiSemibold" FontSize="14" TextColor="{StaticResource TourvexTeal}" />
+                                    <Label Text="+ Add" FontFamily="BarlowSemiSemibold" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
                                 </Border>
                             </Grid>
                             <VerticalStackLayout Spacing="4">
@@ -1189,10 +1189,10 @@
                                 <Label Text="{Binding CompareText}" IsVisible="{Binding HasCompare}" FontSize="14" FontFamily="BarlowSemiSemibold">
                                     <Label.Style>
                                         <Style TargetType="Label">
-                                            <Setter Property="TextColor" Value="{StaticResource TourvexBody}" />
+                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexBody}, Dark={StaticResource TourvexBodyDark}}" />
                                             <Style.Triggers>
                                                 <DataTrigger TargetType="Label" Binding="{Binding IsOverBudget}" Value="True">
-                                                    <Setter Property="TextColor" Value="#C2410C" />
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light=#C2410C, Dark={StaticResource TourvexDangerDark}}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1204,7 +1204,7 @@
                                             <Setter Property="ProgressColor" Value="{StaticResource TourvexTeal}" />
                                             <Style.Triggers>
                                                 <DataTrigger TargetType="ProgressBar" Binding="{Binding IsOverBudget}" Value="True">
-                                                    <Setter Property="ProgressColor" Value="#C2410C" />
+                                                    <Setter Property="ProgressColor" Value="{AppThemeBinding Light=#C2410C, Dark={StaticResource TourvexDangerDark}}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1270,12 +1270,12 @@
                                         <DataTemplate x:DataType="vm:ExpenseRowViewModel">
                                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="0,6">
                                                 <VerticalStackLayout Spacing="0">
-                                                    <Label Text="{Binding Description}" FontSize="15" TextColor="{StaticResource TourvexNavy}"
+                                                    <Label Text="{Binding Description}" FontSize="15" TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}"
                                                            LineBreakMode="TailTruncation" />
                                                     <Label Text="{Binding DetailText}" Style="{StaticResource TvBody}" FontSize="12" />
                                                 </VerticalStackLayout>
                                                 <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="BarlowSemiSemibold" FontSize="15"
-                                                       TextColor="{StaticResource TourvexNavy}" VerticalOptions="Center" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" VerticalOptions="Center" />
                                                 <Border Grid.Column="2" StrokeThickness="0" BackgroundColor="Transparent" Padding="8,4"
                                                         VerticalOptions="Center" behaviors:HandCursor.IsEnabled="True"
                                                         ToolTipProperties.Text="Delete this expense"
@@ -1286,7 +1286,7 @@
                                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripExpensesViewModel}}, Path=DeleteCommand, x:DataType=vm:TripExpensesViewModel}"
                                                             CommandParameter="{Binding .}" />
                                                     </Border.GestureRecognizers>
-                                                    <Path Data="M3,3 L11,11 M11,3 L3,11" Style="{StaticResource TvIconPath}" Stroke="#8A90A8"
+                                                    <Path Data="M3,3 L11,11 M11,3 L3,11" Style="{StaticResource TvIconPath}" Stroke="{AppThemeBinding Light=#8A90A8, Dark={StaticResource MutedDark}}"
                                                           WidthRequest="10" HeightRequest="10" />
                                                 </Border>
                                             </Grid>
@@ -1326,13 +1326,13 @@
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TripMemberViewModel">
                                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                                                <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="{StaticResource TourvexTealSoft}"
+                                                <Border StrokeThickness="0" StrokeShape="RoundRectangle 14" BackgroundColor="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}"
                                                         WidthRequest="28" HeightRequest="28" VerticalOptions="Center">
-                                                    <Label Text="{Binding Initial}" FontFamily="BarlowSemiSemibold" FontSize="13" TextColor="{StaticResource TourvexTeal}"
+                                                    <Label Text="{Binding Initial}" FontFamily="BarlowSemiSemibold" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}"
                                                            HorizontalOptions="Center" VerticalOptions="Center" />
                                                 </Border>
                                                 <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
-                                                    <Label Text="{Binding Name}" FontFamily="BarlowSemiSemibold" FontSize="14" TextColor="{StaticResource TourvexNavy}"
+                                                    <Label Text="{Binding Name}" FontFamily="BarlowSemiSemibold" FontSize="14" TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}"
                                                            LineBreakMode="TailTruncation" />
                                                     <Label Text="{Binding RoleText}" Style="{StaticResource TvBody}" FontSize="12" />
                                                 </VerticalStackLayout>
@@ -1341,7 +1341,7 @@
                                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFriendsViewModel}}, Path=ToggleRoleCommand, x:DataType=vm:TripFriendsViewModel}"
                                                         CommandParameter="{Binding .}" />
                                                 <Button Grid.Column="3" Text="Remove" IsVisible="{Binding CanManage}" Style="{StaticResource TvLinkButton}"
-                                                        TextColor="{StaticResource TourvexDanger}" FontSize="13" behaviors:HandCursor.IsEnabled="True"
+                                                        TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" FontSize="13" behaviors:HandCursor.IsEnabled="True"
                                                         AutomationId="RemoveMemberButton" SemanticProperties.Description="{Binding Name, StringFormat='Take {0} off the trip'}"
                                                         Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripFriendsViewModel}}, Path=RemoveMemberCommand, x:DataType=vm:TripFriendsViewModel}"
                                                         CommandParameter="{Binding .}" />
@@ -1375,7 +1375,7 @@
                                         <Button Text="Share again" Command="{Binding ShareInviteCommand}" Style="{StaticResource TvGhostButton}"
                                                 behaviors:HandCursor.IsEnabled="True" />
                                         <Button Text="Stop invites" Command="{Binding StopInvitesCommand}" Style="{StaticResource TvLinkButton}"
-                                                TextColor="{StaticResource TourvexDanger}" FontSize="14" behaviors:HandCursor.IsEnabled="True"
+                                                TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" FontSize="14" behaviors:HandCursor.IsEnabled="True"
                                                 SemanticProperties.Hint="Every invite of this trip stops working; friends already on it stay" />
                                     </HorizontalStackLayout>
                                 </VerticalStackLayout>
@@ -1383,7 +1383,7 @@
                                 <Label Text="{Binding Error}" IsVisible="{Binding HasError}" Style="{StaticResource TvError}" />
                                 <!-- A friend: leave the trip -->
                                 <Button Text="Leave this trip" Command="{Binding LeaveCommand}" IsVisible="{Binding IsFriend}"
-                                        Style="{StaticResource TvLinkButton}" TextColor="{StaticResource TourvexDanger}" FontSize="14"
+                                        Style="{StaticResource TvLinkButton}" TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" FontSize="14"
                                         HorizontalOptions="Start" behaviors:HandCursor.IsEnabled="True" AutomationId="LeaveTripButton" />
                             </VerticalStackLayout>
                         </Border>
@@ -1397,7 +1397,7 @@
                                         <Label Text="Reminders" Style="{StaticResource TvActionTitle}" />
                                         <Label Text="A notification before each stop" Style="{StaticResource TvActionHint}" />
                                     </VerticalStackLayout>
-                                    <Switch Grid.Column="2" IsToggled="{Binding RemindersOn}" OnColor="{StaticResource TourvexTealSoft}"
+                                    <Switch Grid.Column="2" IsToggled="{Binding RemindersOn}" OnColor="{AppThemeBinding Light={StaticResource TourvexTealSoft}, Dark={StaticResource TourvexTealSoftDark}}"
                                             ThumbColor="{StaticResource TourvexTeal}" VerticalOptions="Center" AutomationId="RemindersSwitch"
                                             SemanticProperties.Description="Remind me before each stop" />
                                 </Grid>

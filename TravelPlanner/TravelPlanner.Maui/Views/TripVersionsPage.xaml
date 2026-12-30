@@ -58,7 +58,7 @@
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
                                     <Label Text="{Binding Title}" Style="{StaticResource TvCardTitle}" FontSize="22" />
                                     <Label Grid.Row="1" Text="{Binding StateText}" FontFamily="BarlowSemiSemibold" FontSize="14"
-                                           TextColor="{StaticResource TourvexTeal}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
                                     <Label Grid.Row="2" Text="{Binding SummaryText}" Style="{StaticResource TvBody}" FontSize="14" />
                                     <Label Grid.Row="3" Text="{Binding MadeText}" Style="{StaticResource TvBody}" FontSize="13" />
                                     <Label Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding RestoreNote}" IsVisible="{Binding HasRestoreNote}"

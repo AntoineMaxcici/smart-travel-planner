@@ -102,6 +102,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IReminderScheduler, MauiReminderScheduler>();
         // Prices in the traveller's own currency too (no key; cached, see OpenExchangeRates).
         builder.Services.AddSingleton<IAppPreferences, MauiPreferences>();
+        builder.Services.AddSingleton<IAppearanceService, MauiAppearanceService>();
         builder.Services.AddSingleton<ICurrencyRates>(services => new OpenExchangeRates(
             new HttpClient { Timeout = TimeSpan.FromSeconds(8) }, services.GetRequiredService<TimeProvider>()));
         // "Where to?" suggestions as you type, from Open-Meteo's place search (no key).

@@ -24,6 +24,24 @@
     <Color x:Key="TourvexSunsetSoft">#FFF1E6</Color>
     <Color x:Key="TourvexDanger">#C2410C</Color>
 
+    <!-- The dark theme's side of the AppThemeBinding pairs (Settings > Appearance, or the device's dark mode).
+         Light stays the template's look; dark keeps the teal and the navy hero, with deep navy pages and cards. -->
+    <Color x:Key="TourvexNavyDark">#E8ECF6</Color>      <!-- headings and strong text (navy on light) -->
+    <Color x:Key="TourvexBodyDark">#A7AFC6</Color>      <!-- body text -->
+    <Color x:Key="TourvexLightDark">#0B1220</Color>     <!-- page background -->
+    <Color x:Key="SurfaceDark">#151E33</Color>          <!-- cards, sections and pills (white on light) -->
+    <Color x:Key="SurfaceAltDark">#1C2740</Color>       <!-- quiet panels: photo placeholders, soft boxes -->
+    <Color x:Key="LineDark">#2A3652</Color>             <!-- borders and dividers -->
+    <Color x:Key="MutedDark">#8E97B3</Color>            <!-- small grey text and icons -->
+    <Color x:Key="TourvexTealDarkText">#45C2DA</Color>  <!-- teal text: a little lighter, to read on dark -->
+    <Color x:Key="TourvexTealSoftDark">#103A45</Color>
+    <Color x:Key="TourvexSunsetSoftDark">#3B2517</Color>
+    <Color x:Key="TourvexDangerDark">#FF8B5C</Color>
+    <Color x:Key="AmberTextDark">#F5A25D</Color>
+    <Color x:Key="RainSoftDark">#13304A</Color>
+    <Color x:Key="RainLineDark">#2F5F86</Color>
+    <Color x:Key="RainTextDark">#6CB4F0</Color>
+
     <Color x:Key="White">White</Color>
     <Color x:Key="Black">Black</Color>
     <Color x:Key="Magenta">#D600AA</Color>

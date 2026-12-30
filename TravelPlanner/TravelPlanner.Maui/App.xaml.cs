@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using TravelPlanner.Core.Services;
 using TravelPlanner.Core.ViewModels;
+using TravelPlanner.Maui.Services;
 using TravelPlanner.Maui.Views;
 
 namespace TravelPlanner.Maui;
@@ -15,6 +16,8 @@ public partial class App : Application
     public App(ISessionService session, IServiceProvider services)
     {
         InitializeComponent();
+        // The Appearance chosen in Settings on this device (System, the default, follows the device).
+        UserAppTheme = MauiAppearanceService.ToTheme(services.GetRequiredService<IAppPreferences>().ReadAppearance());
         this.session = session;
         this.services = services;
         session.SessionChanged += OnSessionChanged;

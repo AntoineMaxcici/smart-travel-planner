@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Settings, opened from the gear on My Trips (route "settings"): name, currency, password and deleting the account. -->
+<!-- Settings, opened from the gear on My Trips (route "settings"): name, currency, appearance, password and deleting the account. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:TravelPlanner.Core.ViewModels;assembly=TravelPlanner.Core"
              xmlns:dtos="clr-namespace:TravelPlanner.Core.Dtos;assembly=TravelPlanner.Core"
              xmlns:controls="clr-namespace:TravelPlanner.Maui.Controls"
+             xmlns:services="clr-namespace:TravelPlanner.Core.Services;assembly=TravelPlanner.Core"
+             xmlns:behaviors="clr-namespace:TravelPlanner.Maui.Behaviors"
              x:Class="TravelPlanner.Maui.Views.SettingsPage"
              x:DataType="vm:SettingsViewModel"
              Style="{StaticResource TvPage}"
@@ -29,6 +31,47 @@
             </controls:PageHero>
 
             <VerticalStackLayout x:Name="Body" Padding="20,22,20,40" Spacing="18" MaximumWidthRequest="760">
+
+                <!-- Appearance: kept on this device, so it shows even before the account settings load -->
+                <Border Style="{StaticResource TvSection}" AutomationId="AppearanceSection">
+                    <VerticalStackLayout Spacing="12">
+                        <Label Text="Appearance" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                        <FlexLayout Wrap="Wrap" AlignItems="Center">
+                            <Button Text="System" Style="{StaticResource TvChip}" AutomationId="AppearanceSystem"
+                                    Command="{Binding SelectAppearanceCommand}" CommandParameter="{x:Static services:AppAppearance.System}"
+                                    SemanticProperties.Hint="Light or dark, like this device" behaviors:HandCursor.IsEnabled="True">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsSystemAppearance}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                        <Setter Property="TextColor" Value="White" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="Light" Style="{StaticResource TvChip}" AutomationId="AppearanceLight"
+                                    Command="{Binding SelectAppearanceCommand}" CommandParameter="{x:Static services:AppAppearance.Light}"
+                                    SemanticProperties.Hint="Always light" behaviors:HandCursor.IsEnabled="True">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsLightAppearance}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                        <Setter Property="TextColor" Value="White" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                            <Button Text="Dark" Style="{StaticResource TvChip}" AutomationId="AppearanceDark"
+                                    Command="{Binding SelectAppearanceCommand}" CommandParameter="{x:Static services:AppAppearance.Dark}"
+                                    SemanticProperties.Hint="Always dark" behaviors:HandCursor.IsEnabled="True">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsDarkAppearance}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                        <Setter Property="TextColor" Value="White" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                        </FlexLayout>
+                        <Label Text="System follows this device's light or dark setting. Saved on this device only."
+                               Style="{StaticResource TvBody}" FontSize="13" />
+                    </VerticalStackLayout>
+                </Border>
 
                 <ActivityIndicator IsRunning="{Binding ShowLoading}" IsVisible="{Binding ShowLoading}"
                                    Color="{StaticResource TourvexTeal}" HorizontalOptions="Center" Margin="0,40"
@@ -73,7 +116,7 @@
                                 <controls:ArrowButton Text="Save changes" Command="{Binding SaveProfileCommand}"
                                                       IsBusy="{Binding IsSavingProfile}" AutomationId="SaveProfileButton" />
                                 <Label Text="{Binding ProfileMessage}" IsVisible="{Binding HasProfileMessage}"
-                                       TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" VerticalOptions="Center" />
+                                       TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" FontFamily="BarlowSemiSemibold" VerticalOptions="Center" />
                             </HorizontalStackLayout>
                         </VerticalStackLayout>
                     </Border>
@@ -101,7 +144,7 @@
                             <Label Text="{Binding PasswordError}" IsVisible="{Binding HasPasswordError}" Style="{StaticResource TvError}"
                                    AutomationId="PasswordError" />
                             <Label Text="{Binding PasswordMessage}" IsVisible="{Binding HasPasswordMessage}"
-                                   TextColor="{StaticResource TourvexTeal}" FontFamily="BarlowSemiSemibold" />
+                                   TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" FontFamily="BarlowSemiSemibold" />
                             <controls:ArrowButton Text="Change password" Icon="{x:Static controls:TvIcons.Lock}"
                                                   Command="{Binding ChangePasswordCommand}" IsBusy="{Binding IsChangingPassword}"
                                                   AutomationId="ChangePasswordButton" />
@@ -109,9 +152,9 @@
                     </Border>
 
                     <!-- Delete account -->
-                    <Border Style="{StaticResource TvSection}" Stroke="{StaticResource TourvexDanger}" StrokeThickness="1">
+                    <Border Style="{StaticResource TvSection}" Stroke="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" StrokeThickness="1">
                         <VerticalStackLayout Spacing="12">
-                            <Label Text="Delete account" Style="{StaticResource TvEyebrow}" TextColor="{StaticResource TourvexDanger}"
+                            <Label Text="Delete account" Style="{StaticResource TvEyebrow}" TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}"
                                    SemanticProperties.HeadingLevel="Level2" />
                             <Label Text="Deletes your account, all your trips and plans, and the interests you added. This can't be undone."
                                    Style="{StaticResource TvBody}" />

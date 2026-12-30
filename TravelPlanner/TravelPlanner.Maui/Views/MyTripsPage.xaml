@@ -11,8 +11,8 @@
     <ContentPage.Resources>
         <!-- Upcoming · Past · All: outlined teal, filled when selected -->
         <Style x:Key="TripFilterChip" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="White" />
-            <Setter Property="TextColor" Value="{StaticResource TourvexTeal}" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" />
             <Setter Property="BorderColor" Value="{StaticResource TourvexTeal}" />
             <Setter Property="BorderWidth" Value="1.5" />
             <Setter Property="CornerRadius" Value="18" />
@@ -131,7 +131,7 @@
                             <!-- A friend's invite: join their trip -->
                             <!-- Outlined teal pill, the size of the hero buttons, so it reads as a real action next to the heading -->
                             <Button Grid.Column="1" Text="+  Join a friend's trip" Command="{Binding OpenJoinCommand}"
-                                    BackgroundColor="White" TextColor="{StaticResource TourvexTeal}"
+                                    BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}"
                                     BorderColor="{StaticResource TourvexTeal}" BorderWidth="1.5" CornerRadius="22"
                                     HeightRequest="44" Padding="22,0" FontFamily="BarlowSemiSemibold" FontSize="16"
                                     VerticalOptions="Center" ToolTipProperties.Text="Join a trip with an invite code"
@@ -142,7 +142,7 @@
                                 <Label Text="Join a friend's trip" Style="{StaticResource TvEyebrow}" />
                                 <Label Text="Paste the invite code or the whole link they sent you." Style="{StaticResource TvBody}" FontSize="14" />
                                 <Border StrokeShape="RoundRectangle 20" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
-                                        BackgroundColor="White" Padding="14,0">
+                                        BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
                                     <Entry Text="{Binding JoinCode}" Placeholder="ABCD-EFGH-JKMN-PQRS" Style="{StaticResource TvInput}"
                                            FontSize="15" MaxLength="300" HeightRequest="40" ReturnCommand="{Binding JoinCommand}"
                                            AutomationId="JoinCodeEntry" SemanticProperties.Description="Invite code or link" />
@@ -157,7 +157,7 @@
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
                         </Border>
-                        <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasError}" BackgroundColor="#FFF4ED">
+                        <Border Style="{StaticResource TvSection}" IsVisible="{Binding HasError}" BackgroundColor="{AppThemeBinding Light=#FFF4ED, Dark={StaticResource TourvexSunsetSoftDark}}">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                 <Label Text="{Binding ErrorMessage}" Style="{StaticResource TvError}" VerticalOptions="Center"
                                        AutomationId="TripsError" />
@@ -246,9 +246,9 @@
                                                 HorizontalOptions="Start" VerticalOptions="Start" Margin="16" Padding="12,5">
                                             <Label Text="{Binding StatusText}" TextColor="White" FontSize="13" FontFamily="BarlowSemiSemibold" />
                                         </Border>
-                                        <Border Style="{StaticResource TvPill}" BackgroundColor="White"
+                                        <Border Style="{StaticResource TvPill}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}"
                                                 HorizontalOptions="End" VerticalOptions="Start" Margin="16" Padding="12,5">
-                                            <Label Text="{Binding CountdownText}" TextColor="{StaticResource TourvexNavy}" FontSize="13"
+                                            <Label Text="{Binding CountdownText}" TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" FontSize="13"
                                                    FontFamily="BarlowSemiSemibold" />
                                         </Border>
                                     </Grid>
@@ -266,23 +266,23 @@
                                         <Label Text="{Binding InterestsText}" Style="{StaticResource TvBody}" FontSize="15"
                                                LineBreakMode="TailTruncation" />
                                         <Label Text="{Binding SharedText}" IsVisible="{Binding IsShared}" FontSize="14" FontFamily="BarlowSemiSemibold"
-                                               TextColor="{StaticResource TourvexTeal}" AutomationId="TripSharedText" />
+                                               TextColor="{AppThemeBinding Light={StaticResource TourvexTeal}, Dark={StaticResource TourvexTealDarkText}}" AutomationId="TripSharedText" />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
                                             <Border Style="{StaticResource TvDurationPill}" VerticalOptions="Center">
                                                 <HorizontalStackLayout Spacing="7">
                                                     <Path Data="M2,3.5 L14,3.5 L14,14 L2,14 Z M2,6.5 L14,6.5 M5,1.5 L5,5 M11,1.5 L11,5" Style="{StaticResource TvIconPath}"
                                                           WidthRequest="14" HeightRequest="14" />
-                                                    <Label Text="{Binding DurationText}" TextColor="{StaticResource TourvexNavy}" FontSize="14"
+                                                    <Label Text="{Binding DurationText}" TextColor="{AppThemeBinding Light={StaticResource TourvexNavy}, Dark={StaticResource TourvexNavyDark}}" FontSize="14"
                                                            FontFamily="BarlowSemiRegular" VerticalOptions="Center" />
                                                 </HorizontalStackLayout>
                                             </Border>
                                             <Label Grid.Column="2" Text="{Binding BudgetText}" Style="{StaticResource TvPrice}"
                                                    VerticalOptions="Center" />
                                         </Grid>
-                                        <BoxView HeightRequest="1" Color="#EEF0F6" BackgroundColor="#EEF0F6" Margin="0,8,0,0" />
+                                        <BoxView HeightRequest="1" Color="{AppThemeBinding Light=#EEF0F6, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=#EEF0F6, Dark={StaticResource LineDark}}" Margin="0,8,0,0" />
                                         <!-- Delete your own trip; leave a friend's -->
                                         <Button Text="{Binding RemoveText}" Style="{StaticResource TvLinkButton}" HorizontalOptions="End"
-                                                TextColor="{StaticResource TourvexDanger}" FontSize="14"
+                                                TextColor="{AppThemeBinding Light={StaticResource TourvexDanger}, Dark={StaticResource TourvexDangerDark}}" FontSize="14"
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MyTripsViewModel}}, Path=DeleteTripCommand, x:DataType=vm:MyTripsViewModel}"
                                                 CommandParameter="{Binding .}"
                                                 SemanticProperties.Description="{Binding Destination, StringFormat='Delete or leave the trip to {0}'}" />

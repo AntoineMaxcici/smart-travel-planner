@@ -10,7 +10,6 @@ namespace TravelPlanner.Maui.Controls;
 [ContentProperty(nameof(Field))]
 public sealed class PillField : ContentView
 {
-    private static readonly Color Outline = Color.FromArgb("#DEE2F0");
     private static readonly Color Active = Color.FromArgb("#2095AE");
 
     public static readonly BindableProperty FieldProperty = BindableProperty.Create(
@@ -44,7 +43,7 @@ public sealed class PillField : ContentView
         frame = new Border
         {
             BackgroundColor = Colors.Transparent,
-            Stroke = new SolidColorBrush(Outline),
+            Stroke = new SolidColorBrush(ThemeColors.Line),
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 28 },
             MinimumHeightRequest = 57,
@@ -60,7 +59,12 @@ public sealed class PillField : ContentView
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) => Field?.Focus();
         frame.GestureRecognizers.Add(tap);
+        // The outline follows the light or dark theme, also when it changes while the page is open.
+        Loaded += (_, _) => { if (Application.Current is { } app) app.RequestedThemeChanged += OnThemeChanged; UpdateOutline(); };
+        Unloaded += (_, _) => { if (Application.Current is { } app) app.RequestedThemeChanged -= OnThemeChanged; };
     }
+
+    private void OnThemeChanged(object? sender, AppThemeChangedEventArgs e) => UpdateOutline();
 
     private void OnFieldChanged(View? oldField, View? newField)
     {
@@ -88,5 +92,5 @@ public sealed class PillField : ContentView
     private void OnFocused(object? sender, FocusEventArgs e) { focused = true; UpdateOutline(); }
     private void OnUnfocused(object? sender, FocusEventArgs e) { focused = false; UpdateOutline(); }
 
-    private void UpdateOutline() => frame.Stroke = new SolidColorBrush(hovering || focused ? Active : Outline);
+    private void UpdateOutline() => frame.Stroke = new SolidColorBrush(hovering || focused ? Active : ThemeColors.Line);
 }
