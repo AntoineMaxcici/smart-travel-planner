@@ -142,6 +142,7 @@ public class Program
         builder.Services.AddPlacesEnrichment();
         builder.Services.AddTripMapPage();
         builder.Services.AddScoped<TripGenerationService>();
+        builder.Services.AddSingleton<BackgroundGeneration>();
         // GET /health for Azure App Service / uptime monitoring: 200 "Healthy" when the database answers.
         builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
         var app = builder.Build();

@@ -141,6 +141,52 @@ public sealed class PlacesEnrichmentTests(AuthApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task AClosedFirstStopAndAReorderedRestCanBothBeSaved()
+    {
+        // Seen on 30 Dec: a closed stop that wasn't the last one was taken out, the rest were renumbered, and then the
+        // day was also reordered. Saving both at once broke the unique stop order and failed the whole plan.
+        string[] closed = ["Monday: Closed", "Tuesday: Closed", "Wednesday: Closed", "Thursday: Closed", "Friday: Closed",
+            "Saturday: Closed", "Sunday: Closed"];
+        var longitudes = new Dictionary<string, double> { ["Louvre Museum"] = 2.30, ["Montmartre"] = 2.34, ["Notre-Dame"] = 2.31 };
+        var search = new FakeSearch
+        {
+            Find = (query, _) =>
+            {
+                var name = query.Text.Split(',')[0];
+                return Task.FromResult<PlaceMatch?>(name == "Eiffel Tower"
+                    ? Match("g-eiffel", name) with { OpeningHours = closed }
+                    : Match("g-" + name, name, lng: longitudes.GetValueOrDefault(name, 2.30)));
+            }
+        };
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<TravelPlanner.Core.Services.IItineraryGenerator>(new FakeItineraryGenerator
+            {
+                Generate = trip => Days(trip).Select(day => day with
+                {
+                    // Four short morning stops with room between them: 8:00, 9:00, 10:00, 11:00, half an hour each.
+                    Stops = day.Stops.Append(day.Stops[^1] with { DisplayName = day.DayNumber == 1 ? "Notre-Dame" : "Seine riverbank" })
+                        .Select((stop, index) => stop with
+                        {
+                            SortOrder = index + 1, StartTimeLocal = new TimeOnly(8 + index, 0), EndTimeLocal = new TimeOnly(8 + index, 30),
+                            TravelMinutesFromPrevious = index == 0 ? 0 : 10
+                        }).ToArray()
+                }).ToArray()
+            }));
+            services.Replace(ServiceDescriptor.Singleton<IPlaceSearch>(search));
+        }));
+        var (client, tripId) = await SignInAndCreateTrip(host);
+
+        var result = await Generate(client, tripId);
+
+        var day = result.Days[0];
+        Assert.DoesNotContain(day.Stops, s => s.DisplayName == "Eiffel Tower");
+        Assert.Equal([1, 2, 3], day.Stops.Select(s => s.SortOrder));
+        // The rest was also put in walking order: Notre-Dame (close by) before Montmartre.
+        Assert.Equal(["Louvre Museum", "Notre-Dame", "Montmartre"], day.Stops.Select(s => s.DisplayName));
+    }
+
+    [Fact]
     public async Task RefusedKeyStopsTheLookupsAndLaterTripsSkipThem()
     {
         var search = new FakeSearch { Find = (_, _) => throw new PlacesAccessDeniedException() };

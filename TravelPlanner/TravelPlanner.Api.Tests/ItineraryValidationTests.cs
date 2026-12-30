@@ -50,3 +50,33 @@ public sealed class ItineraryValidationTests
             ItineraryValidation.ValidateDays(trip with { ArrivalTimeLocal = new TimeOnly(15, 0) }, shortDays));
     }
 }
+
+public sealed class ItineraryRepairTests
+{
+    [Fact]
+    public void SmallSlipsAreFixedInsteadOfThrowingThePlanAway()
+    {
+        var trip = ItineraryTestData.Trip();
+        var day = ItineraryTestData.Days(trip)[0];
+        // Out of order and misnumbered, the second overlapping the first, a lone latitude and a cost without a currency.
+        var stops = day.Stops.ToArray();
+        var broken = day with
+        {
+            Stops =
+            [
+                stops[1] with { SortOrder = 5, StartTimeLocal = new TimeOnly(9, 30), EndTimeLocal = new TimeOnly(10, 30), DisplayLatitude = 48.8 },
+                stops[0] with { SortOrder = 5, TravelMinutesFromPrevious = 15 },
+                stops[2] with { EstimatedCost = 12, CurrencyCode = null }
+            ]
+        };
+        var fixedDays = ItineraryValidation.NormalizeTimeSlots([broken, ItineraryTestData.Days(trip)[1]]);
+        ItineraryValidation.ValidateDays(trip, fixedDays);
+        var fixedStops = fixedDays[0].Stops;
+        Assert.Equal([1, 2, 3], fixedStops.Select(s => s.SortOrder));
+        Assert.Equal(stops[0].DisplayName, fixedStops[0].DisplayName);
+        Assert.Equal(0, fixedStops[0].TravelMinutesFromPrevious);
+        Assert.Equal(new TimeOnly(10, 20), fixedStops[1].StartTimeLocal);
+        Assert.Null(fixedStops[1].DisplayLatitude);
+        Assert.Null(fixedStops[2].EstimatedCost);
+    }
+}

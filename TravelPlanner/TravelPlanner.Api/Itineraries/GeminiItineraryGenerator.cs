@@ -7,7 +7,8 @@ using TravelPlanner.Core.Services;
 
 namespace TravelPlanner.Api.Itineraries;
 
-public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiOptions> options) : IItineraryGenerator
+public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiOptions> options,
+    IOptions<BackupAiOptions>? backupOptions = null, ILogger<GeminiItineraryGenerator>? logger = null) : IItineraryGenerator
 {
     private const int MaximumResponseBytes = 1024 * 1024;
 
@@ -25,7 +26,9 @@ public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiO
         {
             try
             {
-                return await GenerateWithAsync(model, trip, settings, cancellationToken);
+                // The main model gets the full timeout; a fallback only gets a short one (a timeout there reports the busy model).
+                var timeout = busy is null ? settings.TimeoutSeconds : Math.Min(settings.TimeoutSeconds, settings.FallbackTimeoutSeconds);
+                return await GenerateWithAsync(model, trip, settings, timeout, cancellationToken);
             }
             catch (ItineraryGenerationException error) when (IsBusy(error))
             {
@@ -38,24 +41,91 @@ public sealed class GeminiItineraryGenerator(HttpClient client, IOptions<GeminiO
                 break;
             }
         }
+        // Every Gemini model is busy: ask the backup AI, if one is set up. If it fails too, report Gemini's answer.
+        if (backupOptions?.Value is { IsConfigured: true } backup)
+        {
+            try
+            {
+                logger?.LogInformation("Gemini is busy; asking the backup AI ({Model}).", backup.Model);
+                return await GenerateWithBackupAsync(trip, backup, cancellationToken);
+            }
+            catch (ItineraryGenerationException error) when (error.Failure != GenerationFailure.InvalidResponse)
+            {
+                logger?.LogInformation("The backup AI failed too ({Code}).", error.Failure);
+            }
+        }
         throw busy!;
+    }
+
+    // An OpenAI-compatible chat API (Groq by default). Same prompt, same checks and repairs afterwards.
+    private async Task<IReadOnlyList<ItineraryDayDto>> GenerateWithBackupAsync(TripInput trip, BackupAiOptions backup,
+        CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(backup.TimeoutSeconds));
+        try
+        {
+            var baseUrl = backup.BaseUrl.EndsWith('/') ? backup.BaseUrl : backup.BaseUrl + "/";
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(baseUrl), "chat/completions"));
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", backup.ApiKey);
+            request.Content = JsonContent.Create(ItineraryPrompt.CreateChatRequest(trip, backup));
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode)
+                throw new ItineraryGenerationException(response.StatusCode == HttpStatusCode.TooManyRequests
+                    ? GenerationFailure.RateLimited : GenerationFailure.Unavailable,
+                    transient: (int)response.StatusCode >= 500, reason: $"backup AI answered {(int)response.StatusCode}");
+            var payload = await ReadBoundedAsync(response.Content, deadline.Token);
+            using var envelope = JsonDocument.Parse(payload);
+            var choice = envelope.RootElement.GetProperty("choices")[0];
+            if (choice.GetProperty("finish_reason").GetString() != "stop")
+                throw new ItineraryGenerationException(GenerationFailure.InvalidResponse, reason: "backup AI answer cut off");
+            var text = choice.GetProperty("message").GetProperty("content").GetString();
+            var draft = JsonSerializer.Deserialize<ItineraryDraftDto>(text ?? "", ItineraryPrompt.LenientJsonOptions);
+            return ItineraryValidation.NormalizeTimeSlots(draft?.Days);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ItineraryGenerationException(GenerationFailure.Timeout);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException)
+        {
+            throw new ItineraryGenerationException(GenerationFailure.Unavailable, transient: true);
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException
+            or FormatException or IndexOutOfRangeException)
+        {
+            throw new ItineraryGenerationException(GenerationFailure.InvalidResponse, reason: "backup AI answer unreadable");
+        }
     }
 
     public static bool IsBusy(ItineraryGenerationException error) =>
         error.Failure == GenerationFailure.RateLimited || (error.Failure == GenerationFailure.Unavailable && error.Transient);
 
     private async Task<IReadOnlyList<ItineraryDayDto>> GenerateWithAsync(string model, TripInput trip, GeminiOptions settings,
-        CancellationToken cancellationToken)
+        int timeoutSeconds, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
-        using var request = new HttpRequestMessage(HttpMethod.Post,
-            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
-        request.Headers.Add("x-goog-api-key", settings.ApiKey);
-        request.Content = JsonContent.Create(ItineraryPrompt.CreateRequest(trip, settings));
+        deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+        HttpRequestMessage Request(bool thinking)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post,
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
+            request.Headers.Add("x-goog-api-key", settings.ApiKey);
+            request.Content = JsonContent.Create(ItineraryPrompt.CreateRequest(trip, settings, thinking));
+            return request;
+        }
         try
         {
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            using var request = Request(thinking: true);
+            var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (response.StatusCode == HttpStatusCode.BadRequest && !string.IsNullOrWhiteSpace(settings.ThinkingLevel))
+            {
+                // A model that doesn't know the thinking setting refuses the request: ask again without it.
+                response.Dispose();
+                using var plain = Request(thinking: false);
+                response = await client.SendAsync(plain, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            }
+            using var answer = response;
             if (!response.IsSuccessStatusCode)
                 throw new ItineraryGenerationException(response.StatusCode == HttpStatusCode.TooManyRequests
                     ? GenerationFailure.RateLimited : GenerationFailure.Unavailable,

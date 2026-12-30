@@ -127,8 +127,9 @@ public sealed class GeminiItineraryGeneratorTests
         Assert.Equal(transient, error.Transient);
         Assert.DoesNotContain(TestKey, error.ToString());
         Assert.DoesNotContain("private provider details", error.ToString());
-        // A busy model (429, 5xx) is tried once on the fallback model; other errors are not retried.
-        Assert.Equal(status is 429 or >= 500 ? 2 : 1, count);
+        // A busy model (429, 5xx) is tried once on the fallback model; a 400 is asked once more without the thinking
+        // setting; other errors are not retried.
+        Assert.Equal(status is 429 or >= 500 or 400 ? 2 : 1, count);
     }
 
     [Fact]
@@ -144,6 +145,56 @@ public sealed class GeminiItineraryGeneratorTests
         var days = await generator.GenerateAsync(trip);
         Assert.Equal(2, days.Count);
         Assert.Equal(["gemini-3.5-flash-lite:generateContent", "gemini-3.5-flash:generateContent"], models);
+    }
+
+    [Fact]
+    public async Task AsksForLowThinkingAndRetriesWithoutItWhenTheModelRefusesIt()
+    {
+        var trip = ItineraryTestData.Trip();
+        var bodies = new List<JsonNode>();
+        var generator = Generator(async (request, _) =>
+        {
+            bodies.Add(JsonNode.Parse(await request.Content!.ReadAsStringAsync())!);
+            return bodies.Count == 1 ? new HttpResponseMessage(HttpStatusCode.BadRequest) : Reply(ValidJson(trip));
+        });
+        Assert.Equal(2, (await generator.GenerateAsync(trip)).Count);
+        Assert.Equal("low", (string?)bodies[0]["generationConfig"]!["thinkingConfig"]!["thinkingLevel"]);
+        Assert.False(bodies[1]["generationConfig"]!.AsObject().ContainsKey("thinkingConfig"));
+    }
+
+    [Fact]
+    public async Task ASilentFallbackGivesUpEarlyAndReportsTheBusyModel()
+    {
+        // Seen on 30 Dec: the main model answers 503 and the fallback never answers. Giving up on the fallback after its
+        // short timeout reports "busy" (transient), so the generation still has time to try the main model again.
+        var calls = 0;
+        var handler = new Handler(async (_, cancellationToken) =>
+        {
+            if (++calls == 1) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("unreachable");
+        });
+        var generator = new GeminiItineraryGenerator(new HttpClient(handler),
+            Options.Create(new GeminiOptions { ApiKey = TestKey, FallbackTimeoutSeconds = 1 }));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var error = await Assert.ThrowsAsync<ItineraryGenerationException>(() => generator.GenerateAsync(ItineraryTestData.Trip()));
+        Assert.Equal(GenerationFailure.Unavailable, error.Failure);
+        Assert.True(error.Transient);
+        Assert.Equal(2, calls);
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task TheMainModelKeepsItsFullTimeout()
+    {
+        // Only fallbacks get the short timeout: a main model taking longer than it still answers.
+        var trip = ItineraryTestData.Trip();
+        var generator = new GeminiItineraryGenerator(new HttpClient(new Handler(async (_, cancellationToken) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1.5), cancellationToken);
+            return Reply(ValidJson(trip));
+        })), Options.Create(new GeminiOptions { ApiKey = TestKey, FallbackTimeoutSeconds = 1 }));
+        Assert.Equal(2, (await generator.GenerateAsync(trip)).Count);
     }
 
     [Fact]

@@ -320,8 +320,64 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         }
     }
 
+    [Fact]
+    public async Task ASlowPlanIsFinishedInTheBackgroundAndTheAppWaitsForIt()
+    {
+        var generator = new Generator { Work = async (input, token) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1.5), token);
+            return ItineraryTestData.Days(input);
+        } };
+        using var host = Host(generator, new Enricher(), backgroundWait: TimeSpan.FromMilliseconds(200));
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        using (var first = await client.PostAsync($"/api/trips/{id}/generate", null))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+            Assert.Equal(BackgroundGeneration.StillPlanningMessage, (await first.Content.ReadFromJsonAsync<ApiError>())!.Message);
+        }
+        using (var check = await client.GetAsync($"/api/trips/{id}/generation"))
+            Assert.Equal(HttpStatusCode.Accepted, check.StatusCode);
+        HttpResponseMessage done;
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while ((done = await client.GetAsync($"/api/trips/{id}/generation")).StatusCode == HttpStatusCode.Accepted && waited.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            done.Dispose();
+            await Task.Delay(100);
+        }
+        using (done)
+        {
+            Assert.Equal(HttpStatusCode.OK, done.StatusCode);
+            var plan = (await done.Content.ReadFromJsonAsync<TripGenerationDto>())!;
+            Assert.Equal(TripStatusDto.Ready, plan.Status);
+            Assert.Equal(2, plan.Days.Count);
+        }
+
+        // The app's own client hides the waiting: it just gets the plan, a little later.
+        TripsApi.PlanCheckInterval = TimeSpan.FromMilliseconds(100);
+        var plan2 = await new TripsApi(client).GenerateItineraryAsync(id);
+        Assert.Equal(2, plan2.RevisionNumber);
+        Assert.Equal(2, plan2.Days.Count);
+    }
+
+    [Fact]
+    public async Task ABackgroundFailureIsReportedWhenTheAppAsks()
+    {
+        var generator = new Generator { Work = async (_, token) =>
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(600), token);
+            throw new ItineraryGenerationException(GenerationFailure.Blocked);
+        } };
+        using var host = Host(generator, new Enricher(), backgroundWait: TimeSpan.FromMilliseconds(100));
+        using var client = await SignIn(host);
+        var id = await Create(client);
+        TripsApi.PlanCheckInterval = TimeSpan.FromMilliseconds(100);
+        var error = await Assert.ThrowsAsync<TripsApiException>(() => new TripsApi(client).GenerateItineraryAsync(id));
+        Assert.Equal(new ItineraryGenerationException(GenerationFailure.Blocked).Message, error.Message);
+    }
+
     private WebApplicationFactory<Program> Host(Generator generator, Enricher? enricher = null,
-        FakeTimeProvider? clock = null, int limit = 1000) => factory.WithWebHostBuilder(builder =>
+        FakeTimeProvider? clock = null, int limit = 1000, TimeSpan? backgroundWait = null) => factory.WithWebHostBuilder(builder =>
     {
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -332,6 +388,11 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
             services.Replace(ServiceDescriptor.Singleton<IItineraryGenerator>(generator));
             if (enricher is not null) services.Replace(ServiceDescriptor.Singleton<IPlacesEnricher>(enricher));
             if (clock is not null) services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+            if (backgroundWait is { } wait)
+                services.Replace(ServiceDescriptor.Singleton(provider => new BackgroundGeneration(
+                    provider.GetRequiredService<IServiceScopeFactory>(),
+                    provider.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>(),
+                    provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<BackgroundGeneration>>()) { Wait = wait }));
         });
     });
 
@@ -487,7 +548,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task BadJsonOrContentIsRetriedOnce(bool alwaysBad)
+    public async Task BadJsonOrContentIsRetriedQuietly(bool alwaysBad)
     {
         var generator = new Generator();
         generator.Work = (input, _) => generator.Calls == 1 || alwaysBad
@@ -497,7 +558,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         var id = await Create(client);
         using var response = await client.PostAsync($"/api/trips/{id}/generate", null);
         Assert.Equal(alwaysBad ? HttpStatusCode.BadGateway : HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(2, generator.Calls);
+        Assert.Equal(alwaysBad ? TripGenerationService.MaximumAttempts : 2, generator.Calls);
         if (alwaysBad)
         {
             var error = (await response.Content.ReadFromJsonAsync<TripGenerationErrorDto>())!;
@@ -516,7 +577,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         var id = await Create(client);
         using var response = await client.PostAsync($"/api/trips/{id}/generate", null);
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal(2, generator.Calls);
+        Assert.Equal(TripGenerationService.MaximumAttempts, generator.Calls);
         await CheckFailed(id, "InvalidResponse");
     }
 
@@ -553,7 +614,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
     }
 
     [Fact]
-    public async Task BusyGeminiTwiceInARowFailsAfterOneRetry()
+    public async Task BusyGeminiAllTheTimeFailsAfterTheLastQuietRetry()
     {
         var generator = new Generator
         {
@@ -564,7 +625,7 @@ public sealed class TripGenerationTests(AuthApiFactory factory) : IClassFixture<
         var id = await Create(client);
         using var response = await client.PostAsync($"/api/trips/{id}/generate", null);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal(2, generator.Calls);
+        Assert.Equal(TripGenerationService.MaximumAttempts, generator.Calls);
         await CheckFailed(id, "Unavailable");
     }
 

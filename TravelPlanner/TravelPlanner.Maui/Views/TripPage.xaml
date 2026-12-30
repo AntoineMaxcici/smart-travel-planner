@@ -346,6 +346,23 @@
                             <Label Text="{Binding ReplanBusyText}" Style="{StaticResource TvBody}" FontSize="14" VerticalOptions="Center" />
                         </HorizontalStackLayout>
 
+                        <!-- Live replanning (today only): plans the rest of today again from now, for the reason tapped -->
+                        <VerticalStackLayout Spacing="6" Margin="0,8,0,0" AutomationId="LiveReplanButtons"
+                                             IsVisible="{Binding ShowLiveReplanButtons}">
+                            <Label Text="Plans changed? Replan the rest of today" Style="{StaticResource TvEyebrow}" />
+                            <FlexLayout Wrap="Wrap" JustifyContent="Start">
+                                <Button Text="🌧  It's raining" Command="{Binding StartLiveReplanCommand}" CommandParameter="Rain"
+                                        Style="{StaticResource TvGhostButton}" Margin="0,0,8,8" AutomationId="LiveRainButton"
+                                        behaviors:HandCursor.IsEnabled="True" />
+                                <Button Text="🚫  A place is full" Command="{Binding StartLiveReplanCommand}" CommandParameter="PlaceFull"
+                                        Style="{StaticResource TvGhostButton}" Margin="0,0,8,8" AutomationId="LiveFullButton"
+                                        behaviors:HandCursor.IsEnabled="True" />
+                                <Button Text="⏱  Running late" Command="{Binding StartLiveReplanCommand}" CommandParameter="RunningLate"
+                                        Style="{StaticResource TvGhostButton}" Margin="0,0,8,8" AutomationId="LiveLateButton"
+                                        behaviors:HandCursor.IsEnabled="True" />
+                            </FlexLayout>
+                        </VerticalStackLayout>
+
                         <!-- Replan this day with AI, with optional wishes; the other days stay as they are -->
                         <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{StaticResource TourvexTeal}"
                                 BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="16,8" HorizontalOptions="Start" Margin="0,8,0,0"
@@ -366,6 +383,15 @@
                                 AutomationId="ReplanBox">
                             <VerticalStackLayout Spacing="10">
                                 <Label Text="{Binding SelectedDay.Label, StringFormat='Replan {0}'}" Style="{StaticResource TvEyebrow}" />
+                                <Label Text="{Binding LiveReplanTitle}" IsVisible="{Binding IsLiveReplan}" Style="{StaticResource TvCardTitle}"
+                                       FontSize="16" AutomationId="LiveReplanTitle" />
+                                <Label Text="Stops that already started stay as they are. Only the rest of today changes."
+                                       IsVisible="{Binding IsLiveReplan}" Style="{StaticResource TvBody}" FontSize="13" />
+                                <VerticalStackLayout Spacing="4" IsVisible="{Binding IsPlaceFullReason}">
+                                    <Label Text="Which place is full or closed?" Style="{StaticResource TvBody}" FontSize="13" />
+                                    <Picker ItemsSource="{Binding SelectedDay.Stops}" ItemDisplayBinding="{Binding Name, x:DataType=vm:StopCardViewModel}"
+                                            SelectedItem="{Binding SkipStop}" Style="{StaticResource TvPicker}" AutomationId="LiveSkipStopPicker" />
+                                </VerticalStackLayout>
                                 <Label Text="Anything you'd like different? Leave it empty for a fresh mix." Style="{StaticResource TvBody}" FontSize="13" />
                                 <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
                                     <Entry Text="{Binding ReplanNote}" Placeholder="e.g. more relaxed, add a beach, less walking"
@@ -515,6 +541,33 @@
                                                     </Style>
                                                 </Label.Style>
                                             </Label>
+                                            <!-- Realistic days: how to get here from the previous stop -->
+                                            <Label Text="{Binding TravelText}" IsVisible="{Binding HasTravelText}" Style="{StaticResource TvBody}"
+                                                   FontSize="13" AutomationId="StopTravelText" />
+                                            <!-- Group votes: everyone on the trip can vote for or against a stop -->
+                                            <HorizontalStackLayout Spacing="8" AutomationId="StopVotes"
+                                                                   IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=HasGroupPlanning, x:DataType=vm:TripViewModel}">
+                                                <Button Text="👍" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=VoteUpCommand, x:DataType=vm:TripViewModel}"
+                                                        CommandParameter="{Binding .}" Style="{StaticResource TvGhostButton}" Padding="12,0" HeightRequest="34"
+                                                        SemanticProperties.Description="Vote for this stop" behaviors:HandCursor.IsEnabled="True">
+                                                    <Button.Triggers>
+                                                        <DataTrigger TargetType="Button" Binding="{Binding IsVotedUp}" Value="True">
+                                                            <Setter Property="BackgroundColor" Value="{StaticResource TourvexTeal}" />
+                                                        </DataTrigger>
+                                                    </Button.Triggers>
+                                                </Button>
+                                                <Button Text="👎" Command="{Binding Source={RelativeSource AncestorType={x:Type vm:TripViewModel}}, Path=VoteDownCommand, x:DataType=vm:TripViewModel}"
+                                                        CommandParameter="{Binding .}" Style="{StaticResource TvGhostButton}" Padding="12,0" HeightRequest="34"
+                                                        SemanticProperties.Description="Vote against this stop" behaviors:HandCursor.IsEnabled="True">
+                                                    <Button.Triggers>
+                                                        <DataTrigger TargetType="Button" Binding="{Binding IsVotedDown}" Value="True">
+                                                            <Setter Property="BackgroundColor" Value="#E8A0A0" />
+                                                        </DataTrigger>
+                                                    </Button.Triggers>
+                                                </Button>
+                                                <Label Text="{Binding VoteText}" IsVisible="{Binding HasVotes}" Style="{StaticResource TvBody}"
+                                                       FontSize="13" VerticalOptions="Center" />
+                                            </HorizontalStackLayout>
                                             <!-- Name, category, address, hours, description, note and Maps link stacked on the left; the photo on the right, beside them -->
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                                                 <VerticalStackLayout Spacing="8" VerticalOptions="Start">
@@ -1053,6 +1106,74 @@
                         </VerticalStackLayout>
                     </Border>
 
+
+                    <!-- Practical travel help: visa, packing, customs, safety and accessibility, written by AI on request -->
+                    <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="1" AutomationId="TravelHelp">
+                        <VerticalStackLayout Spacing="10">
+                            <Label Text="Travel help" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                            <Label Text="Visa rules, a packing list, local customs, safety and accessibility tips for this trip."
+                                   Style="{StaticResource TvBody}" FontSize="13" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
+                                    <Entry Text="{Binding PassportCountry}" Placeholder="Passport country, e.g. LB" MaxLength="2"
+                                           Style="{StaticResource TvInput}" FontSize="14" HeightRequest="40" AutomationId="PassportEntry" />
+                                </Border>
+                                <Border Grid.Column="1" StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
+                                    <Entry Text="{Binding AccessibilityNeeds}" Placeholder="Accessibility needs (optional)" MaxLength="300"
+                                           Style="{StaticResource TvInput}" FontSize="14" HeightRequest="40" AutomationId="AccessibilityEntry" />
+                                </Border>
+                            </Grid>
+                            <HorizontalStackLayout Spacing="10">
+                                <Button Text="Get travel help" Command="{Binding LoadTravelHelpCommand}" BackgroundColor="{StaticResource TourvexTeal}"
+                                        TextColor="White" CornerRadius="19" HeightRequest="38" Padding="20,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                        AutomationId="LoadTravelHelpButton" behaviors:HandCursor.IsEnabled="True" />
+                                <ActivityIndicator IsRunning="{Binding IsLoadingTravelHelp}" IsVisible="{Binding IsLoadingTravelHelp}"
+                                                   Color="{StaticResource TourvexTeal}" WidthRequest="20" HeightRequest="20" />
+                            </HorizontalStackLayout>
+                            <Label Text="{Binding TravelHelpError}" IsVisible="{Binding HasTravelHelpError}" Style="{StaticResource TvError}" />
+                            <VerticalStackLayout Spacing="10" IsVisible="{Binding HasTravelHelp}" AutomationId="TravelHelpResult">
+                                <Label Text="Visa" Style="{StaticResource TvActionTitle}" />
+                                <Label Text="{Binding TravelHelpVisa}" Style="{StaticResource TvBody}" FontSize="14" LineBreakMode="WordWrap" />
+                            <Label Text="Packing list" Style="{StaticResource TvActionTitle}" />
+                            <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding TravelHelpPacking}" AutomationId="TravelHelpPacking">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Label Text="{Binding ., StringFormat='• {0}'}" Style="{StaticResource TvBody}" FontSize="14" LineBreakMode="WordWrap" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Text="Local customs" Style="{StaticResource TvActionTitle}" />
+                            <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding TravelHelpCustoms}" AutomationId="TravelHelpCustoms">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Label Text="{Binding ., StringFormat='• {0}'}" Style="{StaticResource TvBody}" FontSize="14" LineBreakMode="WordWrap" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Text="Safety" Style="{StaticResource TvActionTitle}" />
+                            <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding TravelHelpSafety}" AutomationId="TravelHelpSafety">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Label Text="{Binding ., StringFormat='• {0}'}" Style="{StaticResource TvBody}" FontSize="14" LineBreakMode="WordWrap" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Text="Accessibility" Style="{StaticResource TvActionTitle}" />
+                            <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding TravelHelpAccessibility}" AutomationId="TravelHelpAccessibility">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Label Text="{Binding ., StringFormat='• {0}'}" Style="{StaticResource TvBody}" FontSize="14" LineBreakMode="WordWrap" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                                <Label Text="{Binding TravelHelpEmergency}" IsVisible="{Binding HasTravelHelpEmergency}"
+                                       Style="{StaticResource TvCardTitle}" FontSize="15" />
+                                <Label Text="{Binding TravelHelpDisclaimer}" Style="{StaticResource TvBody}" FontSize="12" FontAttributes="Italic"
+                                       LineBreakMode="WordWrap" AutomationId="TravelHelpDisclaimer" />
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+
                 </controls:AdaptiveColumns>
 
                 <!-- Budget: budget per day; what you spent -->
@@ -1418,6 +1539,37 @@
                                 <Label Text="{Binding ReminderStatusText}" IsVisible="{Binding HasReminderStatus}" Style="{StaticResource TvBody}" FontSize="13" />
                             </VerticalStackLayout>
                         </Border>
+                        <!-- Group preferences: everyone sets their interests and budget; planning balances them, with the votes on stops -->
+                        <Border Style="{StaticResource TvSection}" controls:AdaptiveColumns.Column="0" IsVisible="{Binding HasGroupPlanning}"
+                                AutomationId="GroupWishes">
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="Group wishes" Style="{StaticResource TvEyebrow}" SemanticProperties.HeadingLevel="Level2" />
+                                <Label Text="Everyone on the trip says what they like and can spend, and votes 👍 or 👎 on stops in the plan. Planning and replanning find a mix that suits the whole group."
+                                       Style="{StaticResource TvBody}" FontSize="13" LineBreakMode="WordWrap" />
+                                <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding GroupPreferences}" AutomationId="GroupWishesList">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:GroupPreferenceViewModel">
+                                            <VerticalStackLayout Spacing="0">
+                                                <Label Text="{Binding Name}" Style="{StaticResource TvActionTitle}" />
+                                                <Label Text="{Binding WishesText}" Style="{StaticResource TvActionHint}" LineBreakMode="WordWrap" />
+                                            </VerticalStackLayout>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                                <Label Text="Your wishes" Style="{StaticResource TvActionTitle}" Margin="0,6,0,0" />
+                                <Border StrokeShape="RoundRectangle 18" StrokeThickness="1.5" Stroke="{AppThemeBinding Light=#DEE2F0, Dark={StaticResource LineDark}}" BackgroundColor="{AppThemeBinding Light=White, Dark={StaticResource SurfaceDark}}" Padding="14,0">
+                                    <Entry Text="{Binding MyInterests}" Placeholder="e.g. street food, football, no museums" MaxLength="300"
+                                           Style="{StaticResource TvInput}" FontSize="14" HeightRequest="40" AutomationId="MyInterestsEntry" />
+                                </Border>
+                                <Picker Title="Budget" ItemsSource="{Binding BudgetChoices}" SelectedItem="{Binding MyBudgetChoice}"
+                                        Style="{StaticResource TvPicker}" AutomationId="MyBudgetPicker" />
+                                <Button Text="Save my wishes" Command="{Binding SaveMyPreferencesCommand}" BackgroundColor="{StaticResource TourvexTeal}"
+                                        TextColor="White" CornerRadius="19" HeightRequest="38" Padding="20,0" FontFamily="BarlowSemiSemibold" FontSize="14"
+                                        HorizontalOptions="Start" AutomationId="SaveMyWishesButton" behaviors:HandCursor.IsEnabled="True" />
+                                <Label Text="{Binding GroupMessage}" IsVisible="{Binding HasGroupMessage}" Style="{StaticResource TvBody}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+
                 </controls:AdaptiveColumns>
                 </VerticalStackLayout>
             </VerticalStackLayout>

@@ -684,6 +684,34 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.StopVote", b =>
+                {
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("StopName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Vote")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TripId", "UserId", "StopName");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("StopVotes", t =>
+                        {
+                            t.HasCheckConstraint("CK_StopVotes_Vote", "\"Vote\" IN (-1, 1)");
+                        });
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.Trip", b =>
                 {
                     b.Property<int>("Id")
@@ -919,6 +947,32 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.ToTable("TripMembers");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripPreference", b =>
+                {
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BudgetLevel")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Interests")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TripId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("TripPreferences");
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.UserSavedPlace", b =>
                 {
                     b.Property<int>("Id")
@@ -1079,6 +1133,25 @@ namespace TravelPlanner.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.StopVote", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TravelPlanner.Api.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("TravelPlanner.Api.Data.Entities.Trip", b =>
                 {
                     b.HasOne("TravelPlanner.Api.Data.ApplicationUser", "User")
@@ -1154,6 +1227,25 @@ namespace TravelPlanner.Api.Data.Migrations
                 {
                     b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
                         .WithMany("Members")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TravelPlanner.Api.Data.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TravelPlanner.Api.Data.Entities.TripPreference", b =>
+                {
+                    b.HasOne("TravelPlanner.Api.Data.Entities.Trip", "Trip")
+                        .WithMany()
                         .HasForeignKey("TripId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

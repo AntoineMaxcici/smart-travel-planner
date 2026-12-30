@@ -53,6 +53,45 @@ public class WikipediaPhotoFinderTests
         new() { DisplayName = name, DisplayLatitude = lat, DisplayLongitude = lng };
 
     [Fact]
+    public async Task AStopWhoseCreditCouldNotBeReadIsTriedAgainLater()
+    {
+        // Seen on 30 Dec: Wikipedia answered the search but refused the credits request, and the stop was marked
+        // "no photo" for good. It must stay unchecked so a later plan looks it up again.
+        var wikipedia = new FakeWikipedia(url => url.Contains("generator=search") ? LouvreSearch : null);
+        var stop = Stop("Louvre Museum", 48.8606, 2.3376);
+        await Finder(wikipedia).FillAsync([stop], "Paris");
+        Assert.Null(stop.PhotoUrl);
+        Assert.Null(stop.PhotoCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task TooManyRequestsIsTriedOnceMoreAfterAMoment()
+    {
+        var refused = false;
+        var handler = new Throttled(() => { var first = !refused; refused = true; return first; },
+            url => url.Contains("generator=search") ? LouvreSearch : Credits);
+        var stop = Stop("Louvre Museum", 48.8606, 2.3376);
+        await new WikipediaPhotoFinder(new HttpClient(handler), Options.Create(new StopPhotoOptions()), TimeProvider.System,
+            NullLogger<WikipediaPhotoFinder>.Instance).FillAsync([stop], "Paris");
+        Assert.NotNull(stop.PhotoUrl);
+        Assert.Equal(3, handler.Count);
+    }
+
+    private sealed class Throttled(Func<bool> refuse, Func<string, string> answer) : HttpMessageHandler
+    {
+        public int Count;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Count);
+            if (refuse()) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(answer(Uri.UnescapeDataString(request.RequestUri!.Query)), Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    [Fact]
     public async Task ANearbyArticleNamedLikeTheStopGivesItsPhotoAndCredit()
     {
         var wikipedia = new FakeWikipedia(url => url.Contains("generator=search") ? LouvreSearch : Credits);
