@@ -17,7 +17,8 @@ public interface IStopPhotoFinder
 
 /// <summary>
 /// Free photos from Wikipedia: the lead image of the article about the stop, when that article is clearly the
-/// same place (its coordinates are close, or its title is the stop's name). Only freely licensed images are used,
+/// same place: its title is the stop's whole name, or part of it with the article right next to the stop. Anything
+/// less gets no photo, because no photo is better than a wrong one. Only freely licensed images are used,
 /// and each keeps its author and licence for the credit the card shows. Landmarks and museums usually have one;
 /// most restaurants and shops have none and keep a card without a picture.
 /// Wikipedia's results are kept on the stop, so a plan is never looked up twice. A failure just means no photo.
@@ -50,7 +51,8 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
                     var pages = await SearchAsync($"{stop.DisplayName} {destination}", budget.Token);
                     lock (found)
                     {
-                        if (PickPage(stop, destination, pages, settings.MaxDistanceKm) is { } page) found[stop] = page;
+                        if (PickPage(stop, destination, pages, settings.MaxDistanceKm, settings.PartialNameMaxDistanceMeters) is { } page)
+                            found[stop] = page;
                         checkedStops.Add(stop);
                     }
                 }
@@ -96,27 +98,29 @@ public sealed partial class WikipediaPhotoFinder(HttpClient http, IOptions<StopP
     public sealed record WikiPage(string Title, string ThumbnailUrl, string ImageName, double? Latitude, double? Longitude);
 
     /// <summary>
-    /// The first result that is clearly the stop. Its name always has to fit: fully ("National Museum of Beirut")
-    /// when either side has no coordinates, or at least partly ("Louvre" for "Louvre Museum") when the article
-    /// is within <paramref name="maxDistanceKm"/> of the stop. Nearby articles about something else
-    /// (a city district, an event) never match, however close they are.
+    /// The result that is clearly the stop, or null. First choice: an article named like the stop's whole name (or its
+    /// Google Places name) that is not a same-named place more than <paramref name="maxDistanceKm"/> away. Otherwise an
+    /// article whose title is part of the name ("Louvre" for "Louvre Museum"), only when it is within
+    /// <paramref name="partialNameMaxMeters"/> of the stop: a district or a city ("Belém" for "Pastéis de Belém") has
+    /// its coordinates at its centre, so it never passes. Nearby articles about something else never match.
     /// </summary>
-    public static WikiPage? PickPage(ItineraryStop stop, string destination, IEnumerable<WikiPage> pages, double maxDistanceKm)
+    public static WikiPage? PickPage(ItineraryStop stop, string destination, IEnumerable<WikiPage> pages, double maxDistanceKm,
+        double partialNameMaxMeters = StopPhotoOptions.DefaultPartialNameMaxDistanceMeters)
     {
-        foreach (var page in pages)
-        {
-            var hasCoordinates = stop.DisplayLatitude is not null && stop.DisplayLongitude is not null
-                                 && page.Latitude is not null && page.Longitude is not null;
-            if (!hasCoordinates)
-            {
-                if (IsNamedLike(page.Title, stop.DisplayName, destination)) return page;
-                continue;
-            }
-            var km = DistanceKm(stop.DisplayLatitude!.Value, stop.DisplayLongitude!.Value, page.Latitude!.Value, page.Longitude!.Value);
-            if (km <= maxDistanceKm && (IsNamedLike(page.Title, stop.DisplayName, destination)
-                                        || IsPartOfName(page.Title, stop.DisplayName, destination)))
+        var results = pages.ToList();
+        var names = new[] { stop.DisplayName, stop.Place?.Name }
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!).Distinct().ToList();
+
+        double? Km(WikiPage page) =>
+            stop.DisplayLatitude is { } stopLat && stop.DisplayLongitude is { } stopLng && page.Latitude is { } lat && page.Longitude is { } lng
+                ? DistanceKm(stopLat, stopLng, lat, lng) : null;
+
+        foreach (var page in results)
+            if (names.Any(name => IsNamedLike(page.Title, name, destination)) && (Km(page) is not { } km || km <= maxDistanceKm))
                 return page;
-        }
+        foreach (var page in results)
+            if (Km(page) is { } km && km * 1000 <= partialNameMaxMeters && names.Any(name => IsPartOfName(page.Title, name, destination)))
+                return page;
         return null;
     }
 

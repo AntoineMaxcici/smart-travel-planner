@@ -18,6 +18,13 @@ public sealed class StopPhotoOptions
     // How many Wikipedia searches run at the same time.
     public int MaxConcurrentLookups { get; set; } = 4;
 
-    // A Wikipedia article further than this from the stop is a different place.
+    // An article named like the whole stop but further than this away is a same-named place elsewhere.
     public double MaxDistanceKm { get; set; } = 2;
+
+    public const double DefaultPartialNameMaxDistanceMeters = 300;
+
+    // An article whose title is only part of the stop's name ("Louvre" for "Louvre Museum") must be this close: a
+    // landmark's article sits on the landmark, while a district's sits at its centre ("Belém" is about 1 km from
+    // "Pastéis de Belém", and its picture is the Belém Tower).
+    public double PartialNameMaxDistanceMeters { get; set; } = DefaultPartialNameMaxDistanceMeters;
 }
