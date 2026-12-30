@@ -39,6 +39,8 @@ public static class PlacesServiceRegistration
             .Validate(o => o.LookupBudgetSeconds is >= 1 and <= 15, "StopPhotos:LookupBudgetSeconds must be between 1 and 15.")
             .Validate(o => o.MaxConcurrentLookups is >= 1 and <= 10, "StopPhotos:MaxConcurrentLookups must be between 1 and 10.")
             .Validate(o => o.MaxDistanceKm is > 0 and <= 50, "StopPhotos:MaxDistanceKm must be between 0 and 50.")
+            .Validate(o => o.PartialNameMaxDistanceMeters is > 0 and <= 2000,
+                "StopPhotos:PartialNameMaxDistanceMeters must be between 0 and 2000.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.UserAgent), "StopPhotos:UserAgent is required by Wikimedia.")
             .ValidateOnStart();
         services.AddHttpClient<IStopPhotoFinder, WikipediaPhotoFinder>(client => client.Timeout = TimeSpan.FromSeconds(5))
