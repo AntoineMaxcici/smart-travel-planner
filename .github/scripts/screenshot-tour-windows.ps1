@@ -85,9 +85,13 @@ function TapOnce($automationId) {
             $known = -not ([double]::IsNaN($r.Y) -or [double]::IsInfinity($r.Y) -or $r.Height -le 0)
             if ($known -and $r.Y + $r.Height / 2 -lt $w.Y + $w.Height - 20 -and $r.Y -gt $w.Y + 40) { $visible = $true; break }
             $up = $known -and $r.Y -le $w.Y + 40
-            if ($scroller) {
-                $step = if ($up) { [System.Windows.Automation.ScrollAmount]::SmallDecrement } else { [System.Windows.Automation.ScrollAmount]::SmallIncrement }
-                try { $scroller.ScrollVertical($step) } catch { break }
+            # A page at a time while it is far away (no position yet), a little at a time once it is close; the
+            # wheel when there is no scroll pattern, or for the second half of the tries.
+            if ($scroller -and $i -lt 15) {
+                $step = if ($up) { [System.Windows.Automation.ScrollAmount]::SmallDecrement }
+                        elseif ($known) { [System.Windows.Automation.ScrollAmount]::SmallIncrement }
+                        else { [System.Windows.Automation.ScrollAmount]::LargeIncrement }
+                try { $scroller.ScrollVertical($step) } catch { $scroller = $null }
             } else {
                 [Win]::Wheel([int]($w.X + $w.Width / 2), [int]($w.Y + $w.Height / 2), $(if ($up) { 3 } else { -3 }))
             }
