@@ -11,8 +11,8 @@ public sealed record StayPrediction(string PlaceId, string Name, string? Address
 public interface IStayAutocomplete
 {
     bool IsConfigured { get; }
-    /// <summary>Up to five places to stay whose name matches <paramref name="input"/>, near the point when one is given.</summary>
-    Task<IReadOnlyList<StayPrediction>> SuggestAsync(string input, double? latitude, double? longitude, double radiusMeters,
+    /// <summary>Up to five places to stay whose name matches <paramref name="input"/>, only inside the circle around the point.</summary>
+    Task<IReadOnlyList<StayPrediction>> SuggestAsync(string input, double latitude, double longitude, double radiusMeters,
         CancellationToken cancellationToken = default);
 }
 
@@ -35,17 +35,17 @@ public sealed class GoogleStayAutocomplete(HttpClient client, IOptions<GooglePla
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.ApiKey) && !options.Value.ApiKey.Any(char.IsControl);
 
-    public async Task<IReadOnlyList<StayPrediction>> SuggestAsync(string input, double? latitude, double? longitude, double radiusMeters,
+    public async Task<IReadOnlyList<StayPrediction>> SuggestAsync(string input, double latitude, double longitude, double radiusMeters,
         CancellationToken cancellationToken = default)
     {
         if (!IsConfigured) return [];
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
         request.Headers.Add("X-Goog-Api-Key", options.Value.ApiKey);
         request.Headers.Add("X-Goog-FieldMask", FieldMask);
+        // A restriction, not a bias: Google only answers with places inside the circle, so a well-known hotel name
+        // doesn't bring up the same chain in other cities.
         request.Content = JsonContent.Create(new AutocompleteRequest(input, ["lodging"], "en",
-            latitude is double lat && longitude is double lng
-                ? new LocationBias(new Circle(new LatLng(lat, lng), Math.Clamp(radiusMeters, 100, 50_000)))
-                : null), options: Json);
+            new LocationRestriction(new Circle(new LatLng(latitude, longitude), Math.Clamp(radiusMeters, 100, 50_000)))), options: Json);
 
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
@@ -70,8 +70,8 @@ public sealed class GoogleStayAutocomplete(HttpClient client, IOptions<GooglePla
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private sealed record AutocompleteRequest(string Input, string[] IncludedPrimaryTypes, string LanguageCode, LocationBias? LocationBias);
-    private sealed record LocationBias(Circle Circle);
+    private sealed record AutocompleteRequest(string Input, string[] IncludedPrimaryTypes, string LanguageCode, LocationRestriction LocationRestriction);
+    private sealed record LocationRestriction(Circle Circle);
     private sealed record Circle(LatLng Center, double Radius);
     private sealed record LatLng(double Latitude, double Longitude);
     private sealed record AutocompleteResponse(List<Suggestion>? Suggestions);

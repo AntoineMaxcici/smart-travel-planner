@@ -4,7 +4,7 @@ using TravelPlanner.Core.Dtos;
 namespace TravelPlanner.Api.Places;
 
 /// <summary>
-/// Hotels offered under "Where are you staying?" as the traveller types: Google's lodging autocomplete, biased to
+/// Hotels offered under "Where are you staying?" as the traveller types: Google's lodging autocomplete, only inside
 /// the trip's destination. The destination's centre is looked up once and kept, and recent answers are kept too, so
 /// typing back and forth or two people planning the same city don't repeat the requests.
 /// </summary>
@@ -14,8 +14,8 @@ public sealed class StayPlaces(IStayAutocomplete autocomplete, IPlaceSearch plac
     public const int MinimumLength = 3;
     public const int MaximumLength = 100;
     public const int MaximumDestinationLength = 100;
-    /// <summary>A city and its outskirts: hotels further out still show, just lower down.</summary>
-    public const double BiasRadiusMeters = 30_000;
+    /// <summary>A city and its outskirts: only hotels within this distance of the destination's centre show.</summary>
+    public const double RadiusMeters = 30_000;
     public static readonly TimeSpan CenterCacheFor = TimeSpan.FromDays(30);
     /// <summary>A destination Google doesn't know is asked again later, in case it was a passing failure.</summary>
     public static readonly TimeSpan UnknownCenterCacheFor = TimeSpan.FromHours(1);
@@ -23,20 +23,21 @@ public sealed class StayPlaces(IStayAutocomplete autocomplete, IPlaceSearch plac
 
     private sealed record Center(double Latitude, double Longitude);
 
-    /// <summary>Empty for fewer than three letters, without a key or when Google can't be reached.</summary>
+    /// <summary>Empty for fewer than three letters, without a destination Google knows, without a key or when Google can't be reached.</summary>
     public async Task<IReadOnlyList<StayPlaceDto>> SuggestAsync(string? text, string? destination, CancellationToken cancellationToken)
     {
         var query = Clean(text);
         var near = Clean(destination);
-        if (query.Length is < MinimumLength or > MaximumLength || near.Length > MaximumDestinationLength) return [];
+        if (query.Length is < MinimumLength or > MaximumLength || near.Length is 0 or > MaximumDestinationLength) return [];
         if (!autocomplete.IsConfigured || access.IsPaused) return [];
 
         var key = (nameof(StayPlaces), query.ToUpperInvariant(), near.ToUpperInvariant());
         if (cache.TryGetValue(key, out IReadOnlyList<StayPlaceDto>? known) && known is not null) return known;
         try
         {
-            var center = near.Length == 0 ? null : await CenterAsync(near, cancellationToken);
-            var found = await autocomplete.SuggestAsync(query, center?.Latitude, center?.Longitude, BiasRadiusMeters, cancellationToken);
+            // No known place to search in: nothing is suggested rather than hotels from anywhere.
+            if (await CenterAsync(near, cancellationToken) is not { } center) return [];
+            var found = await autocomplete.SuggestAsync(query, center.Latitude, center.Longitude, RadiusMeters, cancellationToken);
             IReadOnlyList<StayPlaceDto> result = found
                 .Select(p => new StayPlaceDto { Name = p.Name, Address = p.Address, PlaceId = p.PlaceId })
                 .ToArray();

@@ -15,12 +15,12 @@ public sealed class StayPlacesTests(AuthApiFactory factory) : IClassFixture<Auth
 {
     private sealed class FakeAutocomplete : IStayAutocomplete
     {
-        public List<(string Input, double? Lat, double? Lng, double Radius)> Calls { get; } = [];
+        public List<(string Input, double Lat, double Lng, double Radius)> Calls { get; } = [];
         public bool IsConfigured { get; set; } = true;
         public Func<string, IReadOnlyList<StayPrediction>> Answer { get; set; } = input =>
             [new("ChIJAvenida", "Avenida Palace", "Rua 1º de Dezembro 123, Lisbon"), new("ChIJMemmo", "Memmo Alfama", null)];
         public Exception? Fail { get; set; }
-        public Task<IReadOnlyList<StayPrediction>> SuggestAsync(string input, double? latitude, double? longitude, double radiusMeters,
+        public Task<IReadOnlyList<StayPrediction>> SuggestAsync(string input, double latitude, double longitude, double radiusMeters,
             CancellationToken cancellationToken = default)
         {
             Calls.Add((input, latitude, longitude, radiusMeters));
@@ -88,7 +88,7 @@ public sealed class StayPlacesTests(AuthApiFactory factory) : IClassFixture<Auth
             new StayPlaceDto { Name = "Memmo Alfama", Address = null, PlaceId = "ChIJMemmo" }
         ], found);
         Assert.Equal("Lisbon", Assert.Single(places.Calls).Text);
-        Assert.Equal<(string, double?, double?, double)>(("Aven", 38.7223, -9.1393, StayPlaces.BiasRadiusMeters), Assert.Single(autocomplete.Calls));
+        Assert.Equal<(string, double, double, double)>(("Aven", 38.7223, -9.1393, StayPlaces.RadiusMeters), Assert.Single(autocomplete.Calls));
     }
 
     [Fact]
@@ -129,18 +129,19 @@ public sealed class StayPlacesTests(AuthApiFactory factory) : IClassFixture<Auth
     }
 
     [Fact]
-    public async Task AnUnknownDestinationOrNoneStillSuggestsWithoutTheBias()
+    public async Task AnUnknownDestinationOrNoneSuggestsNothing()
     {
         var (host, autocomplete, places) = Create();
         var client = await SignedIn(host);
 
-        Assert.NotEmpty(await Get(client, "Hilton", "Atlantis"));
-        Assert.NotEmpty(await Get(client, "Hilton", null));
-        Assert.NotEmpty(await Get(client, "Marriott", "Atlantis"));
+        Assert.Empty(await Get(client, "Hilton", "Atlantis"));
+        Assert.Empty(await Get(client, "Hilton", null));
+        Assert.Empty(await Get(client, "Hilton", "   "));
+        Assert.Empty(await Get(client, "Marriott", "Atlantis"));
 
-        // An unknown destination is remembered too, and no destination asks nothing.
+        // Hotels from anywhere are never offered. An unknown destination is remembered, and no destination asks nothing.
         Assert.Equal("Atlantis", Assert.Single(places.Calls).Text);
-        Assert.All(autocomplete.Calls, call => Assert.Null(call.Lat));
+        Assert.Empty(autocomplete.Calls);
     }
 
     [Fact]
